@@ -721,6 +721,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         except ValueError:
             raise HTTPException(503, "Отчёт о качестве сейчас пересобирается — обновите страницу через минуту")
 
+    from api.portal import register_portal
+    register_portal(app, eng, write_lock, houses, meta, d_max, weights_at, J)
+
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"], include_in_schema=False)
     def api_unknown(rest: str):
         raise HTTPException(404, "Такого адреса в API нет")
