@@ -12,3 +12,5 @@ web/node_modules/
 
 # черновые скрипты разработки
 scratch/
+.env
+

@@ -14,6 +14,7 @@ import smtplib
 import ssl
 from datetime import date as date_cls, datetime, timedelta
 from email.message import EmailMessage
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -28,6 +29,29 @@ from domovoy.rank import score
 from domovoy.topics import TOPICS, TOPIC_NAMES
 
 DEFAULT_DOMAIN_EMAIL = "anisim@anisim-site.ru"
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+
+def _load_env_file() -> dict[str, str]:
+    """Читает .env из корня проекта без внешних зависимостей."""
+    vals: dict[str, str] = {}
+    if not ENV_FILE.exists():
+        return vals
+    try:
+        for raw_line in ENV_FILE.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k:
+                vals[k] = v
+                os.environ.setdefault(k, v)
+    except Exception:
+        pass
+    return vals
+
 ROLES = ("admin", "administrator", "worker", "user")
 ROLE_LABELS = {
     "admin": "Админ",
@@ -289,14 +313,19 @@ def register_portal(
         if "notify_email" not in existing_cols:
             con.execute(text("ALTER TABLE portal_users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 1"))
 
-        # Настройки почты по умолчанию
+        # Настройки почты по умолчанию (из .env и переменных окружения)
+        env_vals = _load_env_file()
         defaults = {
-            "smtp_from": os.environ.get("SMTP_FROM", DEFAULT_DOMAIN_EMAIL),
-            "smtp_host": os.environ.get("SMTP_HOST", "mail.anisim-site.ru"),
-            "smtp_port": os.environ.get("SMTP_PORT", "465"),
-            "smtp_user": os.environ.get("SMTP_USER", DEFAULT_DOMAIN_EMAIL),
-            "smtp_password": os.environ.get("SMTP_PASSWORD", ""),
-            "smtp_security": os.environ.get("SMTP_SECURITY", "ssl"),
+            "smtp_from": env_vals.get("SMTP_FROM") or os.environ.get("SMTP_FROM", DEFAULT_DOMAIN_EMAIL),
+            "smtp_host": env_vals.get("SMTP_HOST") or os.environ.get("SMTP_HOST", "mail.anisim-site.ru"),
+            "smtp_port": env_vals.get("SMTP_PORT") or os.environ.get("SMTP_PORT", "465"),
+            "smtp_user": env_vals.get("SMTP_USER") or os.environ.get("SMTP_USER", DEFAULT_DOMAIN_EMAIL),
+            "smtp_password": (
+                ""
+                if (env_vals.get("SMTP_PASSWORD") in (None, "", "YOUR_SMTP_PASSWORD_HERE"))
+                else str(env_vals.get("SMTP_PASSWORD"))
+            ),
+            "smtp_security": env_vals.get("SMTP_SECURITY") or os.environ.get("SMTP_SECURITY", "ssl"),
         }
         for k, v in defaults.items():
             con.execute(
@@ -473,8 +502,21 @@ def register_portal(
                 )
 
     def get_settings() -> dict[str, str]:
+        env_vals = _load_env_file()
         rows = q_dicts("SELECT key, value FROM portal_settings")
         out = {r["key"]: r["value"] for r in rows}
+        if env_vals.get("SMTP_FROM"):
+            out["smtp_from"] = env_vals["SMTP_FROM"]
+        if env_vals.get("SMTP_HOST"):
+            out["smtp_host"] = env_vals["SMTP_HOST"]
+        if env_vals.get("SMTP_PORT"):
+            out["smtp_port"] = env_vals["SMTP_PORT"]
+        if env_vals.get("SMTP_USER"):
+            out["smtp_user"] = env_vals["SMTP_USER"]
+        if env_vals.get("SMTP_SECURITY"):
+            out["smtp_security"] = env_vals["SMTP_SECURITY"]
+        if env_vals.get("SMTP_PASSWORD") and env_vals["SMTP_PASSWORD"] != "YOUR_SMTP_PASSWORD_HERE":
+            out["smtp_password"] = env_vals["SMTP_PASSWORD"]
         out.setdefault("smtp_from", DEFAULT_DOMAIN_EMAIL)
         out.setdefault("smtp_user", DEFAULT_DOMAIN_EMAIL)
         out.setdefault("smtp_host", "mail.anisim-site.ru")
@@ -1095,7 +1137,7 @@ def register_portal(
             rot = secrets.randbelow(25) - 12
             chars_svg.append(
                 f"<text x='{x}' y='{y}' transform='rotate({rot} {x} {y})' "
-                "font-family='monospace' font-size='24' font-weight='bold' fill='#1c6f80'>"
+                "font-family='monospace' font-size='23' font-weight='bold' fill='currentColor'>"
                 f"{ch}</text>"
             )
         lines_svg = []
@@ -1103,11 +1145,11 @@ def register_portal(
             x1, y1 = secrets.randbelow(160), secrets.randbelow(48)
             x2, y2 = secrets.randbelow(160), secrets.randbelow(48)
             lines_svg.append(
-                f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#7fa3a0' stroke-width='1.3' opacity='0.55'/>"
+                f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='currentColor' stroke-width='1.2' opacity='0.28'/>"
             )
         svg = (
             "<svg xmlns='http://www.w3.org/2000/svg' width='168' height='48' viewBox='0 0 168 48'>"
-            "<rect width='168' height='48' rx='6' fill='#f3f0e8' stroke='#ddd7c9'/>"
+            "<rect width='168' height='48' rx='10' fill='rgba(69, 180, 200, 0.10)' stroke='rgba(69, 180, 200, 0.35)'/>"
             + "".join(lines_svg)
             + "".join(chars_svg)
             + "</svg>"

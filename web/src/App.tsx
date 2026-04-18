@@ -12,7 +12,7 @@ import { House } from './pages/House';
 import { Appeals } from './pages/Appeals';
 import { NewTopics } from './pages/NewTopics';
 import { Proof } from './pages/Proof';
-import { AuthPage } from './pages/AuthPage';
+import { AuthPage, LiquidBackdrop } from './pages/AuthPage';
 import { CitizenPortal } from './pages/CitizenPortal';
 import { WorkerPage } from './pages/WorkerPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
@@ -153,6 +153,7 @@ function Shell({
 
   return (
     <div className="app">
+      <LiquidBackdrop />
       <header className="topbar">
         <Brand />
         <nav className="nav" aria-label="Разделы">
