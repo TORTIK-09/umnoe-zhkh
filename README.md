@@ -22,7 +22,7 @@
 - Node.js 20 или новее — только если меняете интерфейс; собранный интерфейс уже лежит в `web/dist`.
 
 ```powershell
-git clone https://github.com/HackKLD/umnoe-zhkh.git
+git clone https://github.com/TORTIK-09/umnoe-zhkh.git
 cd umnoe-zhkh
 .\run.ps1 all
 ```
