@@ -23,6 +23,8 @@ export function ProfilePage({
   const [entrance, setEntrance] = useState(user.entrance ? String(user.entrance) : '');
   const [apartment, setApartment] = useState(user.apartment ? String(user.apartment) : '');
   const [notifyEmail, setNotifyEmail] = useState(user.notify_email !== false);
+  const [emailPassword, setEmailPassword] = useState('');
+  const emailChanged = email.trim().toLowerCase() !== (user.email || '').toLowerCase();
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +72,9 @@ export function ProfilePage({
         apartment: apartment ? Number(apartment) : null,
         district,
         notify_email: notifyEmail,
+        current_password: emailChanged ? emailPassword : undefined,
       });
+      setEmailPassword('');
       onUserUpdated(res.user);
       setSavedToast('Настройки профиля успешно сохранены.');
     } catch (err) {
@@ -154,6 +158,18 @@ export function ProfilePage({
                   placeholder="user@anisim-site.ru"
                 />
               </div>
+              {emailChanged && (
+                <div className="field">
+                  <label>Текущий пароль (нужен для смены почты) *</label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={emailPassword}
+                    onChange={(e) => setEmailPassword(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="form-row-2">
@@ -281,11 +297,11 @@ export function ProfilePage({
               />
             </div>
             <div className="field">
-              <label>Новый пароль (минимум 4 символа) *</label>
+              <label>Новый пароль (минимум 8 символов) *</label>
               <input
                 type="password"
                 required
-                minLength={4}
+                minLength={8}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Введите новый пароль"
@@ -296,7 +312,7 @@ export function ProfilePage({
               <input
                 type="password"
                 required
-                minLength={4}
+                minLength={8}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Повторите новый пароль"

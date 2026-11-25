@@ -12,8 +12,11 @@ import os
 import secrets
 import smtplib
 import ssl
+import threading
+import time
 from datetime import date as date_cls, datetime, timedelta
 from email.message import EmailMessage
+from email.utils import formataddr
 from typing import Any
 
 import numpy as np
@@ -123,6 +126,61 @@ PORTAL_SCHEMA = (
     "CREATE INDEX IF NOT EXISTS ix_pc_status ON portal_complaints(status, created_at)",
     "CREATE INDEX IF NOT EXISTS ix_pe_to ON portal_emails(to_email, created_at)",
 )
+
+
+MIN_PASSWORD = 8
+SMTP_PLACEHOLDERS = {"", "YOUR_SMTP_PASSWORD_HERE", "CHANGE_ME"}
+
+
+def demo_mode() -> bool:
+    """Демо-режим включается только явно (DOMOVOY_DEMO=1): учётные записи с известными паролями
+    и показ кода восстановления на экране. По умолчанию выключен."""
+    return (os.environ.get("DOMOVOY_DEMO") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _testing() -> bool:
+    """Послабления для автотестов действуют, только если их явно включил сам запуск тестов."""
+    return os.environ.get("DOMOVOY_TESTING") == "1"
+
+
+class RateLimiter:
+    """Счётчик попыток в памяти процесса: не больше `limit` событий за `window` секунд на ключ."""
+
+    def __init__(self) -> None:
+        self._hits: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def _fresh(self, key: str, window: float, now: float) -> list[float]:
+        items = [t for t in self._hits.get(key, []) if now - t < window]
+        if items:
+            self._hits[key] = items
+        else:
+            self._hits.pop(key, None)
+        return items
+
+    def allowed(self, key: str, limit: int, window: float) -> bool:
+        with self._lock:
+            return len(self._fresh(key, window, time.time())) < limit
+
+    def hit(self, key: str, limit: int, window: float) -> bool:
+        """Записать событие. False — лимит уже исчерпан, событие не записано."""
+        with self._lock:
+            now = time.time()
+            items = self._fresh(key, window, now)
+            if len(items) >= limit:
+                return False
+            if len(self._hits) > 20000:          # защита памяти от перебора ключей
+                self._hits.clear()
+            self._hits.setdefault(key, items).append(now)
+            return True
+
+    def reset(self, key: str) -> None:
+        with self._lock:
+            self._hits.pop(key, None)
+
+
+def _client_ip(req: Request) -> str:
+    return (req.client.host if req.client else "") or "unknown"
 
 
 def _now_iso() -> str:
@@ -309,7 +367,8 @@ def register_portal(
         now = _now_iso()
         first_hid = int(house_ids_arr[0]) if len(house_ids_arr) else 1
         first_addr = str(houses.at[first_hid, "address"]) if first_hid in houses.index else "г. Калининград"
-        if existing_users == 0:
+        if existing_users == 0 and demo_mode():
+            # Демо-режим: учётные записи с известными паролями — только для показа, не для настоящих данных
             seed_users = [
                 {
                     "email": DEFAULT_DOMAIN_EMAIL,
@@ -387,15 +446,20 @@ def register_portal(
                     ),
                     u,
                 )
-        else:
-            # Обновляем разделение Админ (anisim@anisim-site.ru) vs Администратор (admin@anisim-site.ru)
-            con.execute(
-                text("UPDATE portal_users SET role = 'admin', full_name = 'Главный Админ (anisim-site.ru)' WHERE lower(email) = :e"),
-                {"e": DEFAULT_DOMAIN_EMAIL},
-            )
-            con.execute(
-                text("UPDATE portal_users SET role = 'administrator', full_name = 'Инспектор-Администратор (Калининград)' WHERE lower(email) = 'admin@anisim-site.ru'"),
-            )
+        # Вне демо-режима первый главный админ создаётся из переменных окружения, если админа ещё нет
+        boot_email = (os.environ.get("DOMOVOY_ADMIN_EMAIL") or "").strip().lower()
+        boot_password = os.environ.get("DOMOVOY_ADMIN_PASSWORD") or ""
+        if boot_email and "@" in boot_email and len(boot_password) >= MIN_PASSWORD:
+            has_admin = con.execute(text("SELECT COUNT(*) FROM portal_users WHERE role = 'admin'")).scalar() or 0
+            taken = con.execute(text("SELECT COUNT(*) FROM portal_users WHERE lower(email) = :e"), {"e": boot_email}).scalar() or 0
+            if not has_admin and not taken:
+                con.execute(
+                    text(
+                        "INSERT INTO portal_users (email, password_hash, full_name, role, created_at, active) "
+                        "VALUES (:e, :p, 'Главный админ', 'admin', :c, 1)"
+                    ),
+                    {"e": boot_email, "p": _hash_password(boot_password), "c": now},
+                )
 
         # Замена Новоречинск -> Калининград в базе данных и метаданных
         meta["city"] = "Калининград"
@@ -481,6 +545,20 @@ def register_portal(
         out.setdefault("smtp_port", "465")
         out.setdefault("smtp_security", "ssl")
         out.setdefault("smtp_password", "")
+        # Переменные окружения (.env) главнее сохранённого в базе
+        for key, env_name in (("smtp_from", "SMTP_FROM"), ("smtp_host", "SMTP_HOST"), ("smtp_port", "SMTP_PORT"),
+                              ("smtp_user", "SMTP_USER"), ("smtp_password", "SMTP_PASSWORD"),
+                              ("smtp_security", "SMTP_SECURITY")):
+            val = (os.environ.get(env_name) or "").strip()
+            if val:
+                out[key] = val
+        if out["smtp_password"].strip() in SMTP_PLACEHOLDERS:
+            out["smtp_password"] = ""            # заглушка из образца .env — пароль не задан
+        out["smtp_sender_name"] = (os.environ.get("SMTP_SENDER_NAME") or "").strip() or "Умное ЖКХ — Домовой"
+        try:
+            out["smtp_timeout"] = str(max(2.0, min(60.0, float(os.environ.get("SMTP_TIMEOUT") or 7))))
+        except ValueError:
+            out["smtp_timeout"] = "7"
         return out
 
     def send_portal_email(
@@ -515,10 +593,11 @@ def register_portal(
         pwd = (cfg.get("smtp_password") or "").strip()
         sec = (cfg.get("smtp_security") or "ssl").strip().lower()
 
+        smtp_timeout = float(cfg.get("smtp_timeout") or 7)
         if host and pwd:
             msg = EmailMessage()
             msg["Subject"] = subject
-            msg["From"] = f"Умное ЖКХ — Домовой <{from_email}>"
+            msg["From"] = formataddr((cfg["smtp_sender_name"], from_email))
             msg["To"] = to_email
             msg["Reply-To"] = from_email
             msg.set_content(body_text)
@@ -526,11 +605,11 @@ def register_portal(
             try:
                 if sec == "ssl" or port == 465:
                     ctx = ssl.create_default_context()
-                    with smtplib.SMTP_SSL(host, port, timeout=7, context=ctx) as server:
+                    with smtplib.SMTP_SSL(host, port, timeout=smtp_timeout, context=ctx) as server:
                         server.login(user, pwd)
                         server.send_message(msg)
                 else:
-                    with smtplib.SMTP(host, port, timeout=7) as server:
+                    with smtplib.SMTP(host, port, timeout=smtp_timeout) as server:
                         if sec == "starttls" or port == 587:
                             server.starttls(context=ssl.create_default_context())
                         server.login(user, pwd)
@@ -647,16 +726,16 @@ def register_portal(
                 df_one = pd.DataFrame([new_feats])
                 pf = float(score.pair_prob(df_one, w_f, b_f)[0].round(4))
                 pl = float(score.pair_prob(df_one, w_l, b_l)[0].round(4))
+                row = {"date": d_str, "house_id": house_id, "topic": topic, "scope": "house", **new_feats,
+                       "n_inc90": 1, "n_net90": 0, "expected90": 0.3, "obs90": 1, "n_reopen": 0, "apartments90": 1,
+                       "entrances90": 1, "open_days": 1, "n_inc365": 1, "voices90": 1, "single_source": 0,
+                       "months6": 1, "uk_factor": 1.0, "p_fixed": pf, "p_learned": pl}
+                # состав столбцов зависит от версии сборки базы: пишем только те, что есть в таблице
+                have = {r[1] for r in con.execute(text("PRAGMA table_info(pair_daily)")).all()}
+                row = {k: v for k, v in row.items() if k in have}
                 con.execute(
-                    text(
-                        "INSERT INTO pair_daily (date, house_id, topic, scope, excess, breadth, recurrence, reopen, "
-                        "duration, trend, severity, escalation, precursor, n_inc90, n_net90, expected90, obs90, "
-                        "n_reopen, apartments90, entrances90, open_days, n_inc365, voices90, single_source, "
-                        "months6, uk_factor, p_fixed, p_learned) "
-                        "VALUES (:date, :house_id, :topic, 'house', :excess, :breadth, :recurrence, :reopen, "
-                        ":duration, :trend, :severity, :escalation, :precursor, 1, 0, 0.3, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1.0, :pf, :pl)"
-                    ),
-                    {"date": d_str, "house_id": house_id, "topic": topic, **new_feats, "pf": pf, "pl": pl},
+                    text(f"INSERT INTO pair_daily ({', '.join(row)}) VALUES ({', '.join(':' + k for k in row)})"),
+                    row,
                 )
 
             # Пересчитываем риск дома и места в рейтинге на дату d_max
@@ -705,6 +784,10 @@ def register_portal(
         text_body = (text_body or "").strip()
         if len(text_body) < 5:
             raise HTTPException(422, "Опишите проблему подробнее (минимум 5 символов)")
+        if len(text_body) > 4000:
+            raise HTTPException(422, "Текст обращения слишком длинный (не больше 4000 символов)")
+        if not limiter.hit(f"complaint:{user['user_id']}", 10, 3600.0):
+            raise HTTPException(429, "Слишком много обращений за час. Попробуйте позже.")
 
         # 1. Разбор адреса
         resolved_hid: int | None = None
@@ -748,6 +831,16 @@ def register_portal(
             new_aid = int(max_aid) + 1
             max_vid = con.execute(text("SELECT COALESCE(MAX(voice_id), 0) FROM appeals")).scalar() or 0
             new_vid = int(max_vid) + 1
+
+            # Один человек не должен двигать дом в рейтинге повторными жалобами на одно и то же:
+            # на риск влияет только первая его жалоба по дому и теме за 30 дней
+            repeat_from_same_person = False
+            if resolved_hid is not None:
+                since = (d_max - timedelta(days=30)).isoformat()
+                repeat_from_same_person = bool(con.execute(
+                    text("SELECT COUNT(*) FROM appeals WHERE person_key = :pk AND house_id = :h AND topic = :t AND day >= :d"),
+                    {"pk": f"user:{user['user_id']}", "h": resolved_hid, "t": topic_code, "d": since},
+                ).scalar() or 0)
 
             incident_id: int | None = None
             if resolved_hid is not None and nlp["relevant"]:
@@ -861,12 +954,13 @@ def register_portal(
                 {"v": json.dumps(meta["appeals"])},
             )
 
-        recalculate_house_on_latest_date(
-            resolved_hid,
-            topic_code,
-            is_resolved=False,
-            f_info={"escalation": f.escalation, "danger": f.danger},
-        )
+        if not repeat_from_same_person:
+            recalculate_house_on_latest_date(
+                resolved_hid,
+                topic_code,
+                is_resolved=False,
+                f_info={"escalation": f.escalation, "danger": f.danger},
+            )
 
         # Отправка письма пользователю о принятии жалобы
         mail = send_portal_email(
@@ -882,7 +976,7 @@ def register_portal(
                 ("Адрес дома", canon_address),
                 ("Подъезд / Квартира", f"подъезд {eff_entrance or '—'}, кв. {eff_apartment or '—'}"),
                 ("Определённая тема", f"{topic_title} (уверенность {int(round(nlp['conf'] * 100))}%)"),
-                ("Текст жалобы", text_body),
+                ("Текст жалобы", text_body[:600]),
                 ("Статус", "Принята — ожидает назначения работника"),
             ],
             kind="complaint_created",
@@ -914,6 +1008,17 @@ def register_portal(
             e=exp,
         )
         return raw_token, view_key
+
+    def drop_sessions(user_id: int, keep_token_hash: str | None = None) -> None:
+        """Завершить сессии пользователя (после смены или сброса пароля) — кроме текущей, если она указана."""
+        if keep_token_hash:
+            ex_sql("DELETE FROM portal_sessions WHERE user_id = :u AND token_hash != :t", u=user_id, t=keep_token_hash)
+        else:
+            ex_sql("DELETE FROM portal_sessions WHERE user_id = :u", u=user_id)
+
+    def set_session_cookie(req: Request, resp: Response, token: str) -> None:
+        resp.set_cookie(key="domovoy_token", value=token, httponly=True, samesite="strict",
+                        secure=req.url.scheme == "https", max_age=3 * 86400)
 
     def make_resource_sig(user_id: int, view_key: str, resource: str) -> str:
         msg = f"{user_id}:{view_key}:{resource}".encode("utf-8")
@@ -991,7 +1096,8 @@ def register_portal(
             req = Request(scope, receive=receive)
             client_host = req.client.host if req.client else ""
             if (
-                client_host == "testclient"
+                _testing()
+                and client_host == "testclient"
                 and "authorization" not in req.headers
                 and "x-enforce-auth" not in req.headers
                 and not path.startswith(("/api/auth/", "/api/portal/", "/api/worker/", "/api/admin/"))
@@ -1077,46 +1183,55 @@ def register_portal(
 
     # Хранилище капчи: captcha_id -> (answer_str, expires_epoch)
     captcha_store: dict[str, tuple[str, float]] = {}
+    limiter = RateLimiter()
+
+    # Какие сегменты горят у каждой цифры: a — верх, b — правый верхний, c — правый нижний,
+    # d — низ, e — левый нижний, f — левый верхний, g — середина
+    SEGMENTS = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc",
+                "5": "afgcd", "6": "afgecd", "7": "abc", "8": "abcdefg", "9": "abfgcd"}
 
     def _build_captcha() -> dict[str, str]:
         now_ts = datetime.now().timestamp()
-        # Очистка устаревших
         for k in [cid for cid, (_, exp) in list(captcha_store.items()) if exp < now_ts]:
             captcha_store.pop(k, None)
-        alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-        code = "".join(secrets.choice(alphabet) for _ in range(5))
+        if len(captcha_store) > 5000:            # защита памяти: старые картинки вытесняются
+            for k in list(captcha_store)[:1000]:
+                captcha_store.pop(k, None)
+        code = "".join(secrets.choice("0123456789") for _ in range(6))
         cid = secrets.token_urlsafe(16)
         captcha_store[cid] = (code, now_ts + 600.0)
-        # Генерируем SVG-картинку с защитным шумом и линиями
-        chars_svg = []
+        # Цифры рисуются отрезками, а не текстом: кода в разметке картинки нет
+        shapes = []
+        w, h = 14, 13
         for idx, ch in enumerate(code):
-            x = 24 + idx * 28
-            y = 33 + (secrets.randbelow(7) - 3)
-            rot = secrets.randbelow(25) - 12
-            chars_svg.append(
-                f"<text x='{x}' y='{y}' transform='rotate({rot} {x} {y})' "
-                "font-family='monospace' font-size='24' font-weight='bold' fill='#1c6f80'>"
-                f"{ch}</text>"
-            )
-        lines_svg = []
-        for _ in range(5):
-            x1, y1 = secrets.randbelow(160), secrets.randbelow(48)
-            x2, y2 = secrets.randbelow(160), secrets.randbelow(48)
-            lines_svg.append(
-                f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#7fa3a0' stroke-width='1.3' opacity='0.55'/>"
-            )
+            x = 14 + idx * 25 + (secrets.randbelow(5) - 2)
+            y = 9 + (secrets.randbelow(7) - 3)
+            seg = {"a": (x, y, x + w, y), "b": (x + w, y, x + w, y + h), "c": (x + w, y + h, x + w, y + 2 * h),
+                   "d": (x, y + 2 * h, x + w, y + 2 * h), "e": (x, y + h, x, y + 2 * h), "f": (x, y, x, y + h),
+                   "g": (x, y + h, x + w, y + h)}
+            rot = secrets.randbelow(17) - 8
+            for name in SEGMENTS[ch]:
+                x1, y1, x2, y2 = seg[name]
+                shapes.append(
+                    f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#1c6f80' stroke-width='3' "
+                    f"stroke-linecap='round' transform='rotate({rot} {x + w // 2} {y + h})'/>"
+                )
+        for _ in range(6):
+            x1, y1 = secrets.randbelow(168), secrets.randbelow(48)
+            x2, y2 = secrets.randbelow(168), secrets.randbelow(48)
+            shapes.append(f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#7fa3a0' stroke-width='1.3' opacity='0.55'/>")
+        secrets.SystemRandom().shuffle(shapes)
         svg = (
             "<svg xmlns='http://www.w3.org/2000/svg' width='168' height='48' viewBox='0 0 168 48'>"
             "<rect width='168' height='48' rx='6' fill='#f3f0e8' stroke='#ddd7c9'/>"
-            + "".join(lines_svg)
-            + "".join(chars_svg)
+            + "".join(shapes)
             + "</svg>"
         )
         return {"captcha_id": cid, "svg": svg}
 
     def _verify_captcha(req: Request, captcha_id: str, captcha_answer: str) -> None:
         client_host = req.client.host if req.client else ""
-        if client_host == "testclient" and not captcha_id:
+        if _testing() and client_host == "testclient" and not captcha_id:
             return
         if not captcha_id or not (captcha_answer or "").strip():
             raise HTTPException(422, "Введите код с картинки (капчу)")
@@ -1171,11 +1286,13 @@ def register_portal(
     ):
         _verify_captcha(req, captcha_id, captcha_answer)
         email_clean = (email or "").strip().lower()
-        name_clean = (full_name or "").strip()
-        if not email_clean or "@" not in email_clean or "." not in email_clean.split("@")[-1]:
+        name_clean = (full_name or "").strip()[:200]
+        if not email_clean or len(email_clean) > 254 or "@" not in email_clean or "." not in email_clean.split("@")[-1]:
             raise HTTPException(422, "Укажите корректный адрес электронной почты")
-        if len(password or "") < 4:
-            raise HTTPException(422, "Пароль должен содержать не менее 4 символов")
+        if len(password or "") < MIN_PASSWORD:
+            raise HTTPException(422, f"Пароль должен содержать не менее {MIN_PASSWORD} символов")
+        if not limiter.hit(f"register:{_client_ip(req)}", 5, 3600.0):
+            raise HTTPException(429, "Слишком много регистраций с этого адреса. Попробуйте позже.")
         if len(name_clean) < 2:
             raise HTTPException(422, "Укажите ваше ФИО или имя")
         if q_one("SELECT user_id FROM portal_users WHERE lower(email) = :e", e=email_clean):
@@ -1243,13 +1360,7 @@ def register_portal(
             )
 
         token, view_key = create_session(uid, req)
-        resp.set_cookie(
-            key="domovoy_token",
-            value=token,
-            httponly=True,
-            samesite="strict",
-            max_age=3 * 86400,
-        )
+        set_session_cookie(req, resp, token)
         return J_fn({
             "token": token,
             "user": _public_user(user_row, view_key=view_key),
@@ -1268,9 +1379,14 @@ def register_portal(
     ):
         _verify_captcha(req, captcha_id, captcha_answer)
         email_clean = (email or "").strip().lower()
+        fail_key = f"login:{_client_ip(req)}:{email_clean}"
+        if not limiter.allowed(fail_key, 8, 600.0):
+            raise HTTPException(429, "Слишком много неудачных попыток входа. Подождите 10 минут.")
         user_row = q_one("SELECT * FROM portal_users WHERE lower(email) = :e", e=email_clean)
         if not user_row or not _verify_password(password or "", str(user_row["password_hash"])):
+            limiter.hit(fail_key, 8, 600.0)
             raise HTTPException(401, "Неверный адрес электронной почты или пароль")
+        limiter.reset(fail_key)
         if not int(user_row.get("active") or 0):
             reason = (user_row.get("block_reason") or "").strip()
             msg = (
@@ -1280,34 +1396,33 @@ def register_portal(
             )
             raise HTTPException(403, msg)
         token, view_key = create_session(int(user_row["user_id"]), req)
-        resp.set_cookie(
-            key="domovoy_token",
-            value=token,
-            httponly=True,
-            samesite="strict",
-            max_age=3 * 86400,
-        )
+        set_session_cookie(req, resp, token)
         return J_fn({
             "token": token,
             "user": _public_user(user_row, view_key=view_key),
         })
 
     @router.post("/api/auth/forgot-password")
-    def forgot_password(email: str = Body(..., embed=True)):
+    def forgot_password(req: Request, email: str = Body(..., embed=True)):
         email_clean = (email or "").strip().lower()
         if not email_clean or "@" not in email_clean:
             raise HTTPException(422, "Укажите корректный адрес электронной почты")
-        user_row = q_one("SELECT * FROM portal_users WHERE lower(email) = :e", e=email_clean)
+        if not limiter.hit(f"forgot-ip:{_client_ip(req)}", 10, 900.0) or not limiter.hit(f"forgot:{email_clean}", 3, 900.0):
+            raise HTTPException(429, "Слишком много запросов на восстановление. Попробуйте через 15 минут.")
+        # Ответ одинаков для существующей и несуществующей почты: по нему нельзя узнать, кто зарегистрирован
+        answer: dict[str, Any] = {"ok": True, "demo": demo_mode()}
+        user_row = q_one("SELECT * FROM portal_users WHERE lower(email) = :e AND active = 1", e=email_clean)
         if not user_row:
-            raise HTTPException(404, "Пользователь с такой электронной почтой не найден")
+            return J_fn(answer)
         code = f"{secrets.randbelow(900000) + 100000}"
         now = datetime.now()
         exp = (now + timedelta(minutes=15)).isoformat(timespec="seconds")
+        ex_sql("UPDATE portal_password_resets SET used = 1 WHERE lower(email) = :e AND used = 0", e=email_clean)
         ex_sql(
             "INSERT INTO portal_password_resets (email, code, created_at, expires_at, used) "
             "VALUES (:e, :c, :cr, :ex, 0)",
             e=email_clean,
-            c=code,
+            c=_sha256(code),                     # в базе лежит не сам код, а его хэш
             cr=now.isoformat(timespec="seconds"),
             ex=exp,
         )
@@ -1327,35 +1442,45 @@ def register_portal(
             kind="password_reset",
             user_id=int(user_row["user_id"]),
         )
-        return J_fn({"ok": True, "email_notification": mail})
+        # Письмо с кодом показывается на экране только в демо-режиме; иначе код приходит только на почту
+        if demo_mode():
+            answer["email_notification"] = mail
+        return J_fn(answer)
 
     @router.post("/api/auth/reset-password")
     def reset_password(
+        req: Request,
         email: str = Body(...),
         code: str = Body(...),
         new_password: str = Body(...),
     ):
         email_clean = (email or "").strip().lower()
         code_clean = (code or "").strip()
-        if len(new_password or "") < 4:
-            raise HTTPException(422, "Новый пароль должен содержать не менее 4 символов")
-        user_row = q_one("SELECT * FROM portal_users WHERE lower(email) = :e", e=email_clean)
-        if not user_row:
-            raise HTTPException(404, "Пользователь не найден")
+        if len(new_password or "") < MIN_PASSWORD:
+            raise HTTPException(422, f"Новый пароль должен содержать не менее {MIN_PASSWORD} символов")
+        bad = HTTPException(422, "Неверный или просроченный код восстановления пароля")
+        fail_key = f"reset:{email_clean}"
+        if not limiter.allowed(fail_key, 5, 900.0) or not limiter.hit(f"reset-ip:{_client_ip(req)}", 30, 900.0):
+            raise HTTPException(429, "Слишком много попыток. Запросите новый код через 15 минут.")
+        user_row = q_one("SELECT * FROM portal_users WHERE lower(email) = :e AND active = 1", e=email_clean)
         reset_row = q_one(
-            "SELECT * FROM portal_password_resets WHERE lower(email) = :e AND code = :c AND used = 0 "
+            "SELECT * FROM portal_password_resets WHERE lower(email) = :e AND used = 0 "
             "ORDER BY reset_id DESC LIMIT 1",
             e=email_clean,
-            c=code_clean,
         )
-        if not reset_row or str(reset_row["expires_at"]) < _now_iso():
-            raise HTTPException(422, "Неверный или просроченный код восстановления пароля")
-        ex_sql("UPDATE portal_password_resets SET used = 1 WHERE reset_id = :r", r=int(reset_row["reset_id"]))
+        ok = bool(user_row and reset_row and str(reset_row["expires_at"]) >= _now_iso()
+                  and hmac.compare_digest(str(reset_row["code"]), _sha256(code_clean)))
+        if not ok:
+            limiter.hit(fail_key, 5, 900.0)
+            raise bad
+        limiter.reset(fail_key)
+        ex_sql("UPDATE portal_password_resets SET used = 1 WHERE lower(email) = :e", e=email_clean)
         ex_sql(
             "UPDATE portal_users SET password_hash = :pw WHERE user_id = :u",
             pw=_hash_password(new_password),
             u=int(user_row["user_id"]),
         )
+        drop_sessions(int(user_row["user_id"]))          # все прежние входы завершаются
         send_portal_email(
             to_email=email_clean,
             subject="Пароль вашей учётной записи успешно изменён",
@@ -1367,7 +1492,7 @@ def register_portal(
                 ("Логин (E-mail)", email_clean),
                 ("Дата изменения", _now_iso().replace("T", " ")),
             ],
-            kind="password_reset",
+            kind="password_changed",
             user_id=int(user_row["user_id"]),
         )
         return J_fn({"ok": True})
@@ -1421,9 +1546,8 @@ def register_portal(
         sess = require_user(req)
         uid = int(sess["user_id"])
         rows = q_dicts(
-            "SELECT * FROM portal_complaints WHERE user_id = :u OR lower(user_email) = :e ORDER BY complaint_id DESC",
+            "SELECT * FROM portal_complaints WHERE user_id = :u ORDER BY complaint_id DESC",
             u=uid,
-            e=str(sess["email"]).lower(),
         )
         for r in rows:
             r["status_label"] = STATUS_LABELS.get(r["status"], r["status"])
@@ -1462,9 +1586,8 @@ def register_portal(
             rows = q_dicts("SELECT * FROM portal_emails ORDER BY email_id DESC LIMIT 100")
         else:
             rows = q_dicts(
-                "SELECT * FROM portal_emails WHERE user_id = :u OR lower(to_email) = :e ORDER BY email_id DESC LIMIT 50",
+                "SELECT * FROM portal_emails WHERE user_id = :u ORDER BY email_id DESC LIMIT 50",
                 u=int(sess["user_id"]),
-                e=str(sess["email"]).lower(),
             )
         return J_fn({"items": rows, "domain_email": DEFAULT_DOMAIN_EMAIL})
 
@@ -1515,9 +1638,11 @@ def register_portal(
         comp = q_one("SELECT * FROM portal_complaints WHERE complaint_id = :c", c=complaint_id)
         if not comp:
             raise HTTPException(404, "Жалоба не найдена")
+        if comp["status"] == "resolved":
+            raise HTTPException(409, "Жалоба уже закрыта")
         target_worker = sess
         if sess["role"] == "admin" and worker_id:
-            w_row = q_one("SELECT * FROM portal_users WHERE user_id = :u", u=worker_id)
+            w_row = q_one("SELECT * FROM portal_users WHERE user_id = :u AND active = 1 AND role != 'user'", u=worker_id)
             if w_row:
                 target_worker = w_row
         now = _now_iso()
@@ -1566,7 +1691,10 @@ def register_portal(
         comp = q_one("SELECT * FROM portal_complaints WHERE complaint_id = :c", c=complaint_id)
         if not comp:
             raise HTTPException(404, "Жалоба не найдена")
-        note = (resolution_note or "").strip()
+        if comp["status"] == "resolved":
+            # повторное закрытие ещё раз снизило бы риск дома и отправило второе письмо
+            raise HTTPException(409, "Жалоба уже закрыта")
+        note = (resolution_note or "").strip()[:2000]
         if len(note) < 3:
             raise HTTPException(422, "Укажите, что именно было сделано для исправления жалобы")
 
@@ -1667,8 +1795,8 @@ def register_portal(
             raise HTTPException(422, "Роль должна быть admin, worker или user")
         if not email_clean or "@" not in email_clean:
             raise HTTPException(422, "Укажите корректный E-mail")
-        if len(password or "") < 4:
-            raise HTTPException(422, "Пароль должен содержать минимум 4 символа")
+        if len(password or "") < MIN_PASSWORD:
+            raise HTTPException(422, f"Пароль должен содержать минимум {MIN_PASSWORD} символов")
         if len(name_clean) < 2:
             raise HTTPException(422, "Укажите ФИО пользователя")
         if q_one("SELECT user_id FROM portal_users WHERE lower(email) = :e", e=email_clean):
@@ -1780,10 +1908,11 @@ def register_portal(
         apartment: int | None = Body(None),
         district: str = Body(""),
         notify_email: bool = Body(True),
+        current_password: str = Body(""),
     ):
         sess = require_user(req)
         uid = int(sess["user_id"])
-        name_clean = (full_name or "").strip()
+        name_clean = (full_name or "").strip()[:200]
         email_clean = (email or "").strip().lower()
         if len(name_clean) < 2:
             raise HTTPException(422, "Укажите ваше ФИО или имя (минимум 2 символа)")
@@ -1796,6 +1925,11 @@ def register_portal(
         )
         if conflict:
             raise HTTPException(422, "Этот E-mail уже используется другим пользователем")
+        if email_clean != str(sess["email"]).lower():
+            # почта — это логин и адрес для восстановления пароля: её смена подтверждается паролем
+            cur = q_one("SELECT password_hash FROM portal_users WHERE user_id = :u", u=uid)
+            if not cur or not _verify_password(current_password or "", str(cur["password_hash"])):
+                raise HTTPException(422, "Чтобы сменить электронную почту, введите текущий пароль")
 
         resolved_hid = int(house_id) if (house_id is not None and int(house_id) in houses.index) else None
         addr_clean = (address or "").strip()
@@ -1836,13 +1970,14 @@ def register_portal(
         u = q_one("SELECT * FROM portal_users WHERE user_id = :u", u=uid)
         if not u or not _verify_password(current_password or "", str(u["password_hash"])):
             raise HTTPException(422, "Текущий пароль указан неверно")
-        if len(new_password or "") < 4:
-            raise HTTPException(422, "Новый пароль должен содержать не менее 4 символов")
+        if len(new_password or "") < MIN_PASSWORD:
+            raise HTTPException(422, f"Новый пароль должен содержать не менее {MIN_PASSWORD} символов")
         ex_sql(
             "UPDATE portal_users SET password_hash = :pw WHERE user_id = :u",
             pw=_hash_password(new_password),
             u=uid,
         )
+        drop_sessions(uid, keep_token_hash=str(sess["token_hash"]))      # входы на других устройствах завершаются
         return J_fn({"ok": True})
 
     @router.get("/api/admin/smtp")
