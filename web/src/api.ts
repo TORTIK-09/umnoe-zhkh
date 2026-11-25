@@ -674,7 +674,7 @@ export const api = {
       initial_complaint?: PortalComplaint | null;
     }>('POST', '/auth/register', undefined, body),
   authForgotPassword: (email: string) =>
-    request<{ ok: boolean; email_notification: PortalEmail }>('POST', '/auth/forgot-password', undefined, { email }),
+    request<{ ok: boolean; demo?: boolean; email_notification?: PortalEmail }>('POST', '/auth/forgot-password', undefined, { email }),
   authResetPassword: (body: { email: string; code: string; new_password: string }) =>
     request<Ok>('POST', '/auth/reset-password', undefined, body),
   authLogout: () => request<Ok>('POST', '/auth/logout', undefined, {}),
@@ -693,6 +693,7 @@ export const api = {
     apartment?: number | null;
     district?: string;
     notify_email?: boolean;
+    current_password?: string;
   }) => request<{ ok: boolean; user: PortalUser }>('POST', '/profile', undefined, body),
   updateProfilePassword: (body: { current_password: string; new_password: string }) =>
     request<Ok>('POST', '/profile/password', undefined, body),

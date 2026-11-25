@@ -179,7 +179,7 @@ export function AdminUsersPage() {
                 <input
                   type="password"
                   required
-                  minLength={4}
+                  minLength={8}
                   placeholder="Минимум 4 символа"
                   value={newPass}
                   onChange={(e) => setNewPass(e.target.value)}

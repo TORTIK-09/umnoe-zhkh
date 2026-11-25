@@ -164,9 +164,9 @@ export function AuthPage({
     setLoading(true);
     try {
       const res = await api.authForgotPassword(email);
-      setResetMail(res.email_notification);
+      setResetMail(res.email_notification ?? null);
       setResetStep('code');
-      setSuccessMsg(`Код восстановления отправлен на ${email} с адреса anisim@anisim-site.ru.`);
+      setSuccessMsg(`Если почта ${email} зарегистрирована, код восстановления отправлен на неё.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось отправить код восстановления');
     } finally {
@@ -232,7 +232,7 @@ export function AuthPage({
         </div>
       </div>
       <div className="field" style={{ flex: 1 }}>
-        <label>Введите 5 символов с картинки *</label>
+        <label>Введите 6 цифр с картинки *</label>
         <input
           type="text"
           required
@@ -612,11 +612,11 @@ export function AuthPage({
                     />
                   </div>
                   <div className="field">
-                    <label>Пароль (минимум 4 символа) *</label>
+                    <label>Пароль (минимум 8 символов) *</label>
                     <input
                       type="password"
                       required
-                      minLength={4}
+                      minLength={8}
                       placeholder="Придумайте пароль"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -756,11 +756,11 @@ export function AuthPage({
                         />
                       </div>
                       <div className="field">
-                        <label>Новый пароль (от 4 символов) *</label>
+                        <label>Новый пароль (от 8 символов) *</label>
                         <input
                           type="password"
                           required
-                          minLength={4}
+                          minLength={8}
                           placeholder="Введите новый пароль"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}

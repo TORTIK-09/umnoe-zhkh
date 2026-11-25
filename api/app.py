@@ -111,8 +111,45 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         cur.execute("PRAGMA temp_store = MEMORY")
         cur.close()
 
-    app = FastAPI(title="Домовой")
+    # Описание API (/docs, /openapi.json) наружу не отдаём
+    app = FastAPI(title="Домовой", docs_url=None, redoc_url=None, openapi_url=None)
     write_lock = threading.Lock()
+
+    allowed_hosts = {"127.0.0.1", "localhost", "[::1]", "::1"}
+    allowed_hosts |= {h.strip().lower() for h in (os.environ.get("DOMOVOY_ALLOWED_HOSTS") or "").split(",") if h.strip()}
+    if os.environ.get("DOMOVOY_TESTING") == "1":
+        allowed_hosts.add("testserver")
+
+    def _hostname(value: str) -> str:
+        value = (value or "").strip().lower()
+        if value.startswith("["):                       # IPv6 в квадратных скобках
+            return value.split("]", 1)[0] + "]"
+        return value.rsplit(":", 1)[0] if ":" in value else value
+
+    @app.middleware("http")
+    async def _origin_guard(request: Request, call_next):
+        # 1) Сервер отвечает только на свои имена: подмена адреса через DNS не даёт чужому сайту читать API.
+        host = _hostname(request.headers.get("host") or "")
+        if host not in allowed_hosts:
+            return JSONResponse({"detail": "Недопустимый адрес сервера. Разрешённые имена задаются в DOMOVOY_ALLOWED_HOSTS."},
+                                status_code=403)
+        # 2) Изменяющие запросы принимаются только со своих страниц.
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            if origin and _hostname(origin.split("://", 1)[-1]) not in allowed_hosts:
+                return JSONResponse({"detail": "Запрос с чужого сайта отклонён"}, status_code=403)
+            if (request.headers.get("sec-fetch-site") or "").lower() == "cross-site":
+                return JSONResponse({"detail": "Запрос с чужого сайта отклонён"}, status_code=403)
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+            "base-uri 'self'; form-action 'self'")
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def _bad_request(_: Request, exc: RequestValidationError):
@@ -736,9 +773,14 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str):
-            f = (root / path).resolve()
-            if path and f.is_file() and root in f.parents:
-                return FileResponse(f)
+            # Путь проверяется как текст ДО обращения к диску: обратная косая черта, двоеточие или ведущая
+            # косая превращают его в сетевой путь Windows или путь на другом диске.
+            safe = bool(path) and not any(ch in path for ch in ("\\", ":", "\0")) and not path.startswith("/") \
+                and ".." not in path.split("/")
+            if safe:
+                f = (root / path).resolve()
+                if f.is_file() and root in f.parents:
+                    return FileResponse(f)
             # index.html не кэшируем: после пересборки интерфейса браузер сразу берёт новые файлы
             return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
     else:
@@ -750,5 +792,23 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     return app
 
 
+def load_env_file(path: Path | None = None) -> None:
+    """Читает файл .env в корне проекта. Уже заданные переменные окружения не перезаписываются."""
+    path = path or ROOT / ".env"
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
 def app_factory() -> FastAPI:
+    load_env_file()
     return create_app()
