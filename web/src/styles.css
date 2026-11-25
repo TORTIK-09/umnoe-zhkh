@@ -4814,3 +4814,133 @@ body {
   --glass-border: rgba(190, 215, 245, 0.18);
   --glass-shine: rgba(220, 235, 255, 0.36);
 }
+
+/* ================================================================
+   Сведение с дизайном «Домового»
+   Вёрстка и компоненты — из редизайна портала; палитра и характер — исходные:
+   тёплая бумага и приглушённый бирюзовый в светлой теме, графит в тёмной.
+   Это сервис жилищной инспекции, а не витрина IT-продукта: без неоновых свечений,
+   цветных градиентов и «стекла». Заодно убрано размытие фона — на слабых
+   видеокартах оно подвешивало страницу.
+   ================================================================ */
+:root {
+  --bg: #f1eee6;
+  --surface: #fbfaf6;
+  --surface-2: #f3f0e8;
+  --surface-3: #e9e5da;
+  --line: #ddd7c9;
+  --line-soft: #e8e3d7;
+  --ink: #1a2327;
+  --ink-2: #48565b;
+  --ink-3: #7a8588;
+  --accent: #1c6f80;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(28, 111, 128, 0.1);
+
+  --glass-blur: none;
+  --glass-blur-heavy: none;
+  --glass-bg: var(--surface);
+  --glass-bg-sub: var(--surface-2);
+  --glass-border: var(--line);
+  --glass-shine: transparent;
+  --glass-shadow: 0 1px 0 rgba(26, 35, 39, 0.04), 0 1px 3px rgba(26, 35, 39, 0.06);
+  --glass-shadow-hover: 0 6px 18px -6px rgba(26, 35, 39, 0.18), 0 0 0 1px rgba(28, 111, 128, 0.28);
+
+  --bd-base-1: #f4f1e9;
+  --bd-base-2: #f1eee6;
+  --bd-base-3: #ece8dd;
+  --bd-top-glow: rgba(28, 111, 128, 0.07);
+  --bd-veil: none;
+}
+:root[data-theme='dark'] {
+  --bg: #11171a;
+  --surface: #182024;
+  --surface-2: #1e282d;
+  --surface-3: #26333a;
+  --line: #2d3a41;
+  --line-soft: #243037;
+  --ink: #ebe8e0;
+  --ink-2: #aab4b5;
+  --ink-3: #74817f;
+  --accent: #45b4c8;
+  --accent-ink: #0b1518;
+  --accent-soft: rgba(69, 180, 200, 0.13);
+
+  --glass-bg: var(--surface);
+  --glass-bg-sub: var(--surface-2);
+  --glass-border: var(--line);
+  --glass-shine: transparent;
+  --glass-shadow: 0 1px 0 rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.22);
+  --glass-shadow-hover: 0 8px 22px -6px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(69, 180, 200, 0.3);
+
+  --bd-base-1: #131a1d;
+  --bd-base-2: #11171a;
+  --bd-base-3: #0f1417;
+  --bd-top-glow: rgba(69, 180, 200, 0.06);
+  --bd-veil: none;
+}
+
+/* фон: спокойная подложка без плавающих сфер и бликов */
+.liquid-orb,
+.liquid-caustics,
+.liquid-backdrop::after {
+  display: none !important;
+}
+
+/* без размытия подложки: непрозрачные поверхности читаются лучше и не нагружают видеокарту */
+*,
+*::before,
+*::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* углы и тени — как у служебного документа, а не у карточки приложения */
+.card,
+.auth-card,
+.landing-hero-preview,
+.landing-feature-card,
+.landing-cat-card,
+.worker-kpi,
+.mail-banner,
+.state-wrap {
+  border-radius: 10px;
+}
+.card-head {
+  background: none;
+  border-radius: 10px 10px 0 0;
+}
+.worker-kpi:hover,
+.landing-feature-card:hover,
+.landing-cat-card:hover {
+  transform: translateY(-2px);
+}
+
+/* акцент — одним цветом */
+.text-gradient,
+:root:not([data-theme='dark']) .text-gradient {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  color: var(--accent);
+}
+.btn-primary,
+.btn-primary:hover:not(:disabled),
+.segmented button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  box-shadow: none;
+}
+.btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+}
+.brand-Orb {
+  background: var(--accent);
+  box-shadow: none;
+}
+.preview-spark-svg {
+  color: var(--accent);
+}
+

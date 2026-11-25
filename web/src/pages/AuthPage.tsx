@@ -33,7 +33,7 @@ const LANDING_CATEGORIES = [
     tag: 'КОНСТРУКТИВ И ОСАДКИ',
     title: 'Кровля, чердаки и водостоки',
     desc: 'Раннее выявление протечек крыши, неисправности ливневых воронок, сырости чердачных перекрытий и наледи.',
-    color: '#38bdf8',
+    color: 'currentColor',
     icon: 'M3 13 12 4l9 9M5 11v9h14v-9',
   },
   {
@@ -80,13 +80,13 @@ export function LiquidBackdrop() {
       <svg className="liquid-caustics" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
         <defs>
           <linearGradient id="lg-rib-1" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.48" />
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0.48" />
             <stop offset="50%" stopColor="#818cf8" stopOpacity="0.22" />
             <stop offset="100%" stopColor="#2dd4bf" stopOpacity="0.0" />
           </linearGradient>
           <linearGradient id="lg-rib-2" x1="100%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#fb923c" stopOpacity="0.38" />
-            <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.24" />
+            <stop offset="55%" stopColor="currentColor" stopOpacity="0.24" />
             <stop offset="100%" stopColor="#6366f1" stopOpacity="0.0" />
           </linearGradient>
           <pattern id="lg-grid" width="64" height="64" patternUnits="userSpaceOnUse">
@@ -449,23 +449,15 @@ export function AuthPage({
                   <div className="landing-stat-label">Математических признаков риска дома</div>
                 </div>
                 <div className="landing-stat glass-pill-card">
-                  <div className="landing-stat-num num">Live</div>
-                  <div className="landing-stat-label">Диспетчеризация и почта anisim-site.ru</div>
+                  <div className="landing-stat-num num">5</div>
+                  <div className="landing-stat-label">Каналов, из которых собираются обращения</div>
                 </div>
               </div>
             </div>
 
             <div className="landing-hero-preview card">
               <div className="preview-window-bar">
-                <div className="window-dots">
-                  <i className="wd-1" />
-                  <i className="wd-2" />
-                  <i className="wd-3" />
-                </div>
-                <span className="preview-window-title num">DOMOVOY OS · КАЛИНИНГРАД LIVE</span>
-                <span className="live-pill">
-                  <i className="live-dot" /> Online
-                </span>
+                <span className="preview-window-title">Как работает система</span>
               </div>
 
               <div className="preview-telemetry-card">
@@ -482,8 +474,8 @@ export function AuthPage({
                 <svg className="preview-spark-svg" viewBox="0 0 360 74" preserveAspectRatio="none">
                   <defs>
                     <linearGradient id="prev-area" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.45" />
-                      <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.0" />
+                      <stop offset="0%" stopColor="currentColor" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="currentColor" stopOpacity="0.0" />
                     </linearGradient>
                   </defs>
                   <path
@@ -493,7 +485,7 @@ export function AuthPage({
                   <path
                     d="M0,58 C40,54 65,42 95,46 C130,50 155,26 190,30 C225,34 255,14 295,18 C325,21 345,8 360,10"
                     fill="none"
-                    stroke="#38bdf8"
+                    stroke="currentColor"
                     strokeWidth="2.4"
                     strokeLinecap="round"
                   />
@@ -551,7 +543,7 @@ export function AuthPage({
             </p>
             <div className="landing-features-grid">
               <div className="card landing-feature-card">
-                <div className="feature-icon-box" style={{ '--ic': '#38bdf8' } as React.CSSProperties}>
+                <div className="feature-icon-box" style={{ '--ic': 'currentColor' } as React.CSSProperties}>
                   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M3 3v18h18M7 14l4-4 4 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
