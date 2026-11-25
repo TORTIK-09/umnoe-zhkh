@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api';
 import type { PortalEmail, PortalUser, SmtpConfig, UserRole } from '../api';
+import { PasswordInput } from '../LegalDocs';
 import { Card, Segmented } from '../ui';
 
 export function AdminUsersPage() {
@@ -176,11 +177,10 @@ export function AdminUsersPage() {
               </div>
               <div className="field">
                 <label>Пароль *</label>
-                <input
-                  type="password"
+                <PasswordInput
                   required
                   minLength={8}
-                  placeholder="Минимум 4 символа"
+                  placeholder="Минимум 8 символов"
                   value={newPass}
                   onChange={(e) => setNewPass(e.target.value)}
                 />
@@ -259,8 +259,7 @@ export function AdminUsersPage() {
                 </div>
                 <div className="field">
                   <label>Пароль SMTP {smtp.has_password ? '(задан)' : '(не задан)'}</label>
-                  <input
-                    type="password"
+                  <PasswordInput
                     placeholder="Пароль ящика anisim@anisim-site.ru"
                     value={smtpPass}
                     onChange={(e) => setSmtpPass(e.target.value)}
