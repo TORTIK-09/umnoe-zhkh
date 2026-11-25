@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../api';
 import type { HouseDirectoryItem, PortalUser } from '../api';
+import { PasswordInput } from '../LegalDocs';
 import { Card } from '../ui';
 
 export function ProfilePage({
@@ -288,8 +289,7 @@ export function ProfilePage({
           <form onSubmit={handleChangePassword} className="portal-form">
             <div className="field">
               <label>Текущий пароль *</label>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -298,8 +298,7 @@ export function ProfilePage({
             </div>
             <div className="field">
               <label>Новый пароль (минимум 8 символов) *</label>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 minLength={8}
                 value={newPassword}
@@ -309,8 +308,7 @@ export function ProfilePage({
             </div>
             <div className="field">
               <label>Повторите новый пароль *</label>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 minLength={8}
                 value={confirmPassword}

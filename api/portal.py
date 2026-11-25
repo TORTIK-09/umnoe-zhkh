@@ -1213,17 +1213,17 @@ def register_portal(
             for name in SEGMENTS[ch]:
                 x1, y1, x2, y2 = seg[name]
                 shapes.append(
-                    f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#1c6f80' stroke-width='3' "
+                    f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='currentColor' stroke-width='3' "
                     f"stroke-linecap='round' transform='rotate({rot} {x + w // 2} {y + h})'/>"
                 )
         for _ in range(6):
             x1, y1 = secrets.randbelow(168), secrets.randbelow(48)
             x2, y2 = secrets.randbelow(168), secrets.randbelow(48)
-            shapes.append(f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#7fa3a0' stroke-width='1.3' opacity='0.55'/>")
+            shapes.append(f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='currentColor' stroke-width='1.2' opacity='0.28'/>")
         secrets.SystemRandom().shuffle(shapes)
         svg = (
             "<svg xmlns='http://www.w3.org/2000/svg' width='168' height='48' viewBox='0 0 168 48'>"
-            "<rect width='168' height='48' rx='6' fill='#f3f0e8' stroke='#ddd7c9'/>"
+            "<rect width='168' height='48' rx='10' fill='rgba(69, 180, 200, 0.10)' stroke='rgba(69, 180, 200, 0.35)'/>"
             + "".join(shapes)
             + "</svg>"
         )

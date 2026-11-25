@@ -3769,5 +3769,1048 @@ mark {
   animation: pending-pulse 1.5s ease-in-out infinite;
 }
 
+/* =========================================================================
+   APPLE LIQUID GLASS & SPATIAL TELEMETRY DESIGN SYSTEM
+   ========================================================================= */
+
+:root {
+  --ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --glass-blur: blur(26px) saturate(195%);
+  --glass-blur-heavy: blur(38px) saturate(215%);
+
+  --bg: #e7eef6;
+  --surface: #f8fafd;
+  --surface-2: rgba(255, 255, 255, 0.45);
+  --surface-3: rgba(255, 255, 255, 0.68);
+  --line: rgba(15, 23, 42, 0.09);
+  --line-soft: rgba(15, 23, 42, 0.06);
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --ink-3: #64748b;
+  --accent: #0284c7;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(2, 132, 199, 0.12);
+
+  --glass-bg: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.34) 52%,
+    rgba(255, 255, 255, 0.48) 100%
+  );
+  --glass-bg-sub: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(255, 255, 255, 0.26) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --glass-shine: rgba(255, 255, 255, 0.98);
+  --glass-shadow:
+    0 24px 54px -14px rgba(15, 23, 42, 0.10),
+    0 4px 16px -2px rgba(15, 23, 42, 0.05),
+    0 0 0 1px rgba(15, 23, 42, 0.05),
+    inset 0 1.5px 1px 0 #ffffff,
+    inset 1px 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 2px 0 rgba(255, 255, 255, 0.55);
+  --glass-shadow-hover:
+    0 30px 64px -14px rgba(2, 132, 199, 0.16),
+    0 8px 24px -4px rgba(15, 23, 42, 0.08),
+    0 0 0 1px rgba(2, 132, 199, 0.22),
+    inset 0 2px 1.5px 0 #ffffff,
+    inset 0 0 28px 0 rgba(255, 255, 255, 0.55);
+}
+
+:root[data-theme='dark'] {
+  --bg: #05080d;
+  --surface: #111823;
+  --surface-2: rgba(255, 255, 255, 0.055);
+  --surface-3: rgba(255, 255, 255, 0.10);
+  --line: rgba(255, 255, 255, 0.11);
+  --line-soft: rgba(255, 255, 255, 0.065);
+  --ink: #f1f5f9;
+  --ink-2: #94a3b8;
+  --ink-3: #64748b;
+  --accent: #38bdf8;
+  --accent-ink: #041019;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+
+  --glass-bg: linear-gradient(
+    135deg,
+    rgba(24, 36, 52, 0.56) 0%,
+    rgba(13, 20, 30, 0.36) 52%,
+    rgba(20, 31, 46, 0.46) 100%
+  );
+  --glass-bg-sub: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(255, 255, 255, 0.028) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.15);
+  --glass-shine: rgba(255, 255, 255, 0.32);
+  --glass-shadow:
+    0 26px 64px -14px rgba(0, 0, 0, 0.68),
+    0 6px 20px -4px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.28),
+    inset 1px 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 2px 0 rgba(56, 189, 248, 0.08);
+  --glass-shadow-hover:
+    0 32px 72px -12px rgba(0, 0, 0, 0.82),
+    0 10px 30px -4px rgba(56, 189, 248, 0.18),
+    0 0 0 1px rgba(56, 189, 248, 0.32),
+    inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 32px 0 rgba(56, 189, 248, 0.07);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  position: relative;
+  min-height: 100vh;
+}
+
+/* --- Живой оптический холст LiquidBackdrop позади стекла --- */
+.liquid-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% -15%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+    var(--bg);
+}
+
+@keyframes orbFloatA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5vw, 3vh, 0) scale(1.1);
+  }
+  100% {
+    transform: translate3d(-3vw, 6vh, 0) scale(0.96);
+  }
+}
+@keyframes orbFloatB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-6vw, -4vh, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(4vw, -2vh, 0) scale(1.02);
+  }
+}
+
+.liquid-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(76px);
+  will-change: transform;
+}
+.orb-1 {
+  width: 44vw;
+  height: 44vw;
+  min-width: 420px;
+  min-height: 420px;
+  top: -10%;
+  left: -6%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.38) 0%, rgba(99, 102, 241, 0.18) 55%, transparent 74%);
+  animation: orbFloatA 22s ease-in-out infinite alternate;
+}
+.orb-2 {
+  width: 40vw;
+  height: 40vw;
+  min-width: 380px;
+  min-height: 380px;
+  top: 12%;
+  right: -8%;
+  background: radial-gradient(circle, rgba(251, 146, 60, 0.26) 0%, rgba(236, 72, 153, 0.12) 55%, transparent 74%);
+  animation: orbFloatB 26s ease-in-out infinite alternate;
+}
+.orb-3 {
+  width: 46vw;
+  height: 46vw;
+  min-width: 420px;
+  min-height: 420px;
+  bottom: -16%;
+  left: 22%;
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.28) 0%, rgba(56, 189, 248, 0.14) 55%, transparent 74%);
+  animation: orbFloatA 28s ease-in-out infinite alternate-reverse;
+}
+.orb-4 {
+  width: 32vw;
+  height: 32vw;
+  min-width: 300px;
+  min-height: 300px;
+  top: 44%;
+  left: 42%;
+  background: radial-gradient(circle, rgba(129, 140, 248, 0.22) 0%, transparent 70%);
+  animation: orbFloatB 19s ease-in-out infinite alternate;
+}
+
+.liquid-caustics {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--ink);
+  opacity: 0.85;
+}
+
+.app,
+.landing-wrap,
+.auth-wrap {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+}
+
+.main,
+.landing-section,
+.landing-section-alt,
+.landing-hero {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  border-bottom-color: var(--line-soft);
+}
+
+/* Плавное появление экранов */
+@keyframes liquidEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.main > *,
+.portal-page,
+.worker-page,
+.admin-page,
+.page,
+.auth-card,
+.landing-hero-copy,
+.landing-hero-preview {
+  animation: liquidEnter 0.44s var(--ease-liquid) both;
+}
+
+/* --- Верхняя панель (архитектурное стекло во всю ширину) --- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  margin: 0;
+  border-radius: 0;
+  padding: 0.5rem 1.5rem;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow:
+    0 10px 30px -10px rgba(0, 0, 0, 0.25),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.14);
+}
+
+.brand-Orb {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.24) 0%, rgba(56, 189, 248, 0.06) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  box-shadow:
+    0 4px 14px -2px rgba(56, 189, 248, 0.25),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.4);
+  color: var(--accent);
+}
+
+/* Стеклянный док-трек навигации */
+.nav {
+  background: rgba(0, 0, 0, 0.14);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+:root:not([data-theme='dark']) .nav {
+  background: rgba(15, 23, 42, 0.05);
+}
+.nav a {
+  border-radius: 9px;
+  border-bottom: none;
+  padding: 0.36rem 0.82rem;
+  font-size: 0.88rem;
+  transition:
+    background 0.25s var(--ease-liquid),
+    color 0.25s var(--ease-liquid),
+    box-shadow 0.25s var(--ease-liquid);
+}
+.nav a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+.nav a.on {
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--ink);
+  box-shadow:
+    0 2px 10px -2px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 0 var(--glass-shine),
+    0 0 0 1px var(--glass-border);
+}
+
+.timebar {
+  position: sticky;
+  top: 3.4rem;
+  z-index: 40;
+  margin: 0;
+  border-radius: 0;
+  background: var(--glass-bg-sub);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.18);
+}
+
+/* --- Карточки Apple Liquid Glass с оптическим бликом --- */
+.card,
+.auth-card,
+.landing-hero-preview,
+.landing-feature-card,
+.landing-cat-card,
+.worker-kpi,
+.mail-banner,
+.state-wrap {
+  position: relative;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  box-shadow: var(--glass-shadow);
+  transition:
+    transform 0.32s var(--ease-liquid),
+    box-shadow 0.32s var(--ease-liquid),
+    border-color 0.32s var(--ease-liquid);
+}
+
+.card-head {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, transparent 100%);
+  border-bottom: 1px solid var(--line);
+  padding: 0.85rem 1.25rem 0.72rem;
+  border-radius: 18px 18px 0 0;
+}
+
+.worker-kpi:hover,
+.landing-feature-card:hover,
+.landing-cat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--glass-shadow-hover);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+}
+
+/* --- Фотогеничный Hero и витрина телеметрии на главной --- */
+.landing-hero {
+  padding: 4.2rem 1.5rem 3.8rem;
+}
+.landing-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: var(--glass-bg-sub);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 4px 16px -4px rgba(0, 0, 0, 0.15),
+    inset 0 1px 0 0 var(--glass-shine);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.82rem;
+  margin-bottom: 1.25rem;
+}
+.landing-title {
+  font-size: 2.75rem;
+  line-height: 1.12;
+  letter-spacing: -0.032em;
+  font-weight: 700;
+  margin-bottom: 1.15rem;
+}
+.text-gradient {
+  background: linear-gradient(135deg, #38bdf8 0%, #818cf8 52%, #2dd4bf 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root:not([data-theme='dark']) .text-gradient {
+  background: linear-gradient(135deg, #0284c7 0%, #4f46e5 55%, #0d9488 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.landing-lead {
+  font-size: 1.08rem;
+  line-height: 1.62;
+  color: var(--ink-2);
+  margin-bottom: 1.85rem;
+  max-width: 640px;
+}
+.glass-pill-card {
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
+  background: var(--glass-bg-sub);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 8px 24px -6px rgba(0, 0, 0, 0.12),
+    inset 0 1px 0 0 var(--glass-shine);
+  transition: transform 0.28s var(--ease-liquid);
+}
+.glass-pill-card:hover {
+  transform: translateY(-2px);
+}
+.landing-stats-grid {
+  border-top: none;
+  padding-top: 0.4rem;
+}
+
+/* Окно телеметрии справа в Hero */
+.landing-hero-preview {
+  padding: 1.25rem;
+  border-radius: 22px;
+}
+.preview-window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  margin-bottom: 0.95rem;
+  border-bottom: 1px solid var(--line);
+}
+.window-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+.window-dots i {
+  width: 0.68rem;
+  height: 0.68rem;
+  border-radius: 50%;
+  display: inline-block;
+}
+.wd-1 {
+  background: #fb7185;
+  box-shadow: 0 0 8px rgba(251, 113, 133, 0.5);
+}
+.wd-2 {
+  background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.5);
+}
+.wd-3 {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.5);
+}
+.preview-window-title {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+.preview-telemetry-card {
+  padding: 0.95rem 1.05rem 0.65rem;
+  border-radius: 15px;
+  background: var(--glass-bg-sub);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 0 var(--glass-shine);
+  margin-bottom: 0.9rem;
+}
+.preview-telemetry-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-bottom: 0.35rem;
+}
+.preview-telemetry-caption {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--accent);
+}
+.preview-telemetry-addr {
+  font-weight: 700;
+  font-size: 0.96rem;
+  margin-top: 0.1rem;
+}
+.preview-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.preview-gauge-val {
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+.preview-gauge-sub {
+  font-size: 0.7rem;
+  color: var(--ink-3);
+  margin-top: 0.15rem;
+}
+.preview-spark-svg {
+  width: 100%;
+  height: 54px;
+  display: block;
+}
+
+.section-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--accent);
+  margin-bottom: 0.45rem;
+}
+.feature-icon-box {
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ic, var(--accent));
+  background: color-mix(in srgb, var(--ic, var(--accent)) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ic, var(--accent)) 38%, transparent);
+  box-shadow:
+    0 6px 18px -4px color-mix(in srgb, var(--ic, var(--accent)) 30%, transparent),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.35);
+  margin-bottom: 0.35rem;
+}
+.cat-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+/* Внутренние стеклянные карточки */
+.complaint-card,
+.email-item,
+.complaint-reg-box,
+.captcha-box,
+.worker-resolve-box,
+.preview-step,
+.complaint-text,
+.mail-preview-text {
+  background: var(--glass-bg-sub);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  box-shadow:
+    0 6px 20px -6px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 0 var(--glass-shine);
+  transition:
+    transform 0.26s var(--ease-liquid),
+    box-shadow 0.26s var(--ease-liquid),
+    border-color 0.26s var(--ease-liquid),
+    background 0.26s var(--ease-liquid);
+}
+
+.complaint-card:hover,
+.email-item:hover,
+.preview-step:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--glass-shadow-hover);
+}
+
+.complaint-card {
+  border-left-width: 4px;
+}
+
+/* --- Кнопки и элементы управления (точная геометрия macOS / visionOS) --- */
+.btn,
+.icon-btn,
+.pill-btn,
+.user-pill,
+.segmented,
+.select,
+.toggle {
+  background: var(--glass-bg-sub);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  box-shadow:
+    0 4px 12px -2px rgba(0, 0, 0, 0.12),
+    inset 0 1px 0 0 var(--glass-shine);
+  transition:
+    transform 0.24s var(--ease-liquid),
+    box-shadow 0.24s var(--ease-liquid),
+    background 0.24s var(--ease-liquid),
+    border-color 0.24s var(--ease-liquid),
+    color 0.24s var(--ease-liquid);
+}
+
+.pill-btn {
+  border-radius: 999px;
+}
+
+.btn:hover:not(:disabled),
+.icon-btn:hover:not(:disabled),
+.pill-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--glass-border));
+  box-shadow:
+    0 8px 20px -4px rgba(0, 0, 0, 0.2),
+    inset 0 1px 1px 0 var(--glass-shine);
+}
+
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.pill-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 55%, #0369a1 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.38);
+  box-shadow:
+    0 8px 24px -4px rgba(14, 165, 233, 0.45),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 12px 30px -4px rgba(56, 189, 248, 0.62),
+    inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.75);
+}
+
+.segmented {
+  padding: 3px;
+  border-radius: 11px;
+}
+.segmented button {
+  border-radius: 8px;
+  padding: 0.28rem 0.72rem;
+  transition:
+    background 0.24s var(--ease-liquid),
+    color 0.24s var(--ease-liquid),
+    box-shadow 0.24s var(--ease-liquid);
+}
+.segmented button.on {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  color: #ffffff;
+  box-shadow:
+    0 3px 10px -2px rgba(14, 165, 233, 0.45),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.45);
+}
+
+/* --- Окно Авторизации и поля ввода --- */
+.auth-card-header {
+  padding: 1.35rem 1.5rem 0.85rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+.auth-card-title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.auth-tabs {
+  margin: 0.85rem 1.5rem 0;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--line);
+}
+:root:not([data-theme='dark']) .auth-tabs {
+  background: rgba(15, 23, 42, 0.055);
+}
+.auth-tab {
+  border-radius: 9px;
+  padding: 0.62rem 0.85rem;
+  border-bottom: none;
+  font-size: 0.88rem;
+  transition:
+    background 0.25s var(--ease-liquid),
+    color 0.25s var(--ease-liquid),
+    box-shadow 0.25s var(--ease-liquid);
+}
+.auth-tab.on {
+  background: var(--glass-bg);
+  color: var(--ink);
+  box-shadow:
+    0 3px 12px -2px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 0 var(--glass-shine),
+    0 0 0 1px var(--glass-border);
+}
+
+.field input,
+.field select,
+.field textarea,
+.worker-search,
+.input {
+  background: var(--surface-2);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border);
+  border-radius: 11px;
+  padding: 0.58rem 0.8rem;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition:
+    border-color 0.24s var(--ease-liquid),
+    box-shadow 0.24s var(--ease-liquid),
+    background 0.24s var(--ease-liquid);
+}
+
+.field select option {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.worker-search:focus,
+.input:focus {
+  outline: none;
+  background: var(--surface-3);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3.5px color-mix(in srgb, var(--accent) 24%, transparent),
+    inset 0 1px 0 0 var(--glass-shine);
+}
+
+.captcha-svg {
+  color: var(--accent);
+}
+
+/* Таблицы */
+.table th {
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--line);
+}
+.table tbody tr {
+  transition: background 0.2s var(--ease-liquid);
+}
+.table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.landing-footer {
+  background: var(--glass-bg-sub);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-top: 1px solid var(--glass-border);
+}
 
 
+
+
+
+/* ================================================================
+   Пароль с «глазиком», чекбоксы согласий и правовые документы
+   ================================================================ */
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.password-input-wrap > input {
+  width: 100%;
+  padding-right: 2.6rem !important;
+}
+.password-eye-btn {
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3, var(--muted));
+  cursor: pointer;
+  transition:
+    color 0.2s var(--ease-liquid),
+    background 0.2s var(--ease-liquid);
+}
+.password-eye-btn:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.password-eye-btn.is-visible {
+  color: var(--accent);
+}
+
+.consent-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-sub, var(--surface-2));
+}
+.checkbox-line.consent-line {
+  align-items: flex-start;
+  font-weight: 500;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.checkbox-line input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 0.12rem;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.legal-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.legal-link:hover {
+  text-decoration-color: var(--accent);
+}
+.auth-legal-footer,
+.legal-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  justify-content: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.auth-legal-footer {
+  padding: 0.9rem 1.5rem 1.2rem;
+  border-top: 1px solid var(--line);
+}
+.legal-footer-links {
+  justify-content: flex-start;
+  margin-top: 0.4rem;
+}
+
+.legal-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(5, 10, 20, 0.5);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  animation: legal-fade 0.25s var(--ease-liquid);
+}
+.legal-modal {
+  width: min(920px, 100%);
+  max-height: calc(100vh - 3rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  animation: legal-pop 0.32s var(--ease-liquid);
+}
+.legal-modal-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.75rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+.legal-modal-topbar .preview-window-title {
+  flex: 1;
+}
+.legal-modal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0.8rem 1.1rem 0;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.1);
+}
+.legal-modal-tabs .auth-tab {
+  flex: 1 1 auto;
+}
+.legal-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.2rem 1.6rem 1.4rem;
+}
+.legal-doc-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 0.35rem 0 0.4rem;
+  line-height: 1.3;
+}
+.legal-doc-sub {
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+}
+.legal-doc-meta {
+  font-size: 0.76rem;
+  color: var(--muted);
+  padding-bottom: 0.9rem;
+  border-bottom: 1px dashed var(--line);
+}
+.legal-doc-section h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 1.1rem 0 0.45rem;
+}
+.legal-doc-section p {
+  margin: 0 0 0.45rem;
+  line-height: 1.6;
+  font-size: 0.9rem;
+}
+.legal-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.85rem 1.1rem;
+  border-top: 1px solid var(--line);
+}
+@keyframes legal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes legal-pop {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ================================================================
+   Единый фон для светлой и тёмной темы
+   Одинаковая композиция слоёв (подложка → сферы → каустики → вуаль),
+   в тёмной теме — та же палитра в «сумеречной» тональности.
+   ================================================================ */
+:root {
+  --bd-base-1: #eef3f9;
+  --bd-base-2: #e3ebf5;
+  --bd-base-3: #eae6f3;
+  --bd-top-glow: rgba(56, 189, 248, 0.22);
+  --bd-orb-1a: rgba(56, 189, 248, 0.38);
+  --bd-orb-1b: rgba(99, 102, 241, 0.18);
+  --bd-orb-2a: rgba(251, 146, 60, 0.26);
+  --bd-orb-2b: rgba(236, 72, 153, 0.12);
+  --bd-orb-3a: rgba(45, 212, 191, 0.28);
+  --bd-orb-3b: rgba(56, 189, 248, 0.14);
+  --bd-orb-4a: rgba(129, 140, 248, 0.22);
+  --bd-orb-blend: normal;
+  --bd-caustics-opacity: 0.85;
+  --bd-veil: radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(148, 163, 184, 0.12) 100%);
+}
+
+:root[data-theme='dark'] {
+  --bg: #0a1220;
+  --bd-base-1: #0d1728;
+  --bd-base-2: #0a1220;
+  --bd-base-3: #120f26;
+  --bd-top-glow: rgba(56, 189, 248, 0.20);
+  --bd-orb-1a: rgba(56, 189, 248, 0.30);
+  --bd-orb-1b: rgba(99, 102, 241, 0.20);
+  --bd-orb-2a: rgba(251, 146, 60, 0.16);
+  --bd-orb-2b: rgba(236, 72, 153, 0.14);
+  --bd-orb-3a: rgba(45, 212, 191, 0.22);
+  --bd-orb-3b: rgba(56, 189, 248, 0.12);
+  --bd-orb-4a: rgba(129, 140, 248, 0.22);
+  --bd-orb-blend: screen;
+  --bd-caustics-opacity: 0.7;
+  --bd-veil: radial-gradient(ellipse 120% 90% at 50% 50%, transparent 50%, rgba(2, 6, 14, 0.55) 100%);
+}
+
+body {
+  background-color: var(--bg);
+  transition: background-color 0.5s var(--ease-liquid);
+}
+
+.liquid-backdrop {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% -15%, var(--bd-top-glow), transparent 70%),
+    linear-gradient(160deg, var(--bd-base-1) 0%, var(--bd-base-2) 50%, var(--bd-base-3) 100%);
+  transition: background 0.5s var(--ease-liquid);
+}
+.liquid-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bd-veil);
+  pointer-events: none;
+}
+
+.liquid-orb {
+  mix-blend-mode: var(--bd-orb-blend);
+  transition: background 0.5s var(--ease-liquid);
+}
+.orb-1 {
+  background: radial-gradient(circle, var(--bd-orb-1a) 0%, var(--bd-orb-1b) 55%, transparent 74%);
+}
+.orb-2 {
+  background: radial-gradient(circle, var(--bd-orb-2a) 0%, var(--bd-orb-2b) 55%, transparent 74%);
+}
+.orb-3 {
+  background: radial-gradient(circle, var(--bd-orb-3a) 0%, var(--bd-orb-3b) 55%, transparent 74%);
+}
+.orb-4 {
+  background: radial-gradient(circle, var(--bd-orb-4a) 0%, transparent 70%);
+}
+.liquid-caustics {
+  opacity: var(--bd-caustics-opacity);
+}
+
+/* Стекло в тёмной теме — тот же светлый «молочный» характер, что и в светлой,
+   только приглушённый, чтобы карточки не превращались в чёрные плашки */
+:root[data-theme='dark'] {
+  --surface: #111c2e;
+  --glass-bg: linear-gradient(
+    135deg,
+    rgba(148, 178, 220, 0.16) 0%,
+    rgba(100, 130, 175, 0.08) 52%,
+    rgba(148, 178, 220, 0.12) 100%
+  );
+  --glass-bg-sub: linear-gradient(
+    135deg,
+    rgba(148, 178, 220, 0.12) 0%,
+    rgba(148, 178, 220, 0.04) 100%
+  );
+  --glass-border: rgba(190, 215, 245, 0.18);
+  --glass-shine: rgba(220, 235, 255, 0.36);
+}
