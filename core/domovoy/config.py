@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-CITY_NAME = "Новоречинск"
+CITY_NAME = "Калининград"
 
 
 @dataclass(frozen=True)

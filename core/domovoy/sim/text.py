@@ -250,7 +250,7 @@ def address_variant(house, apartment: int, channel: str, R: Rand, env: TextEnv, 
             else:
                 out += f", квартира {apartment}"
     if channel in ("portal", "email") and R.chance(0.08):
-        out = R.choice(["г. Новоречинск, ", "Новоречинск, ", "г.Новоречинск "]) + out
+        out = R.choice(["г. Калининград, ", "Калининград, ", "г.Калининград "]) + out
     if R.chance(0.55 if channel == "social" else 0.15):
         out = out.lower()
     return out, has_number, old

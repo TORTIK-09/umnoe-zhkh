@@ -1,5 +1,7 @@
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { IS_MOCK } from './api';
+import { useEffect, useState } from 'react';
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { IS_MOCK, api, clearAuthSession, getAuthToken, isTabInitialized, markTabInitialized } from './api';
+import type { PortalEmail, PortalUser } from './api';
 import { fmtNum } from './lib';
 import { AppProvider, useApp, useMetaLoader, useTheme } from './state';
 import { ErrorBoundary, ErrorBox } from './ui';
@@ -10,14 +12,47 @@ import { House } from './pages/House';
 import { Appeals } from './pages/Appeals';
 import { NewTopics } from './pages/NewTopics';
 import { Proof } from './pages/Proof';
+import { AuthPage } from './pages/AuthPage';
+import { CitizenPortal } from './pages/CitizenPortal';
+import { WorkerPage } from './pages/WorkerPage';
+import { AdminUsersPage } from './pages/AdminUsersPage';
+import { ProfilePage } from './pages/ProfilePage';
 
-const NAV: { to: string; label: string }[] = [
+const ADMIN_NAV: { to: string; label: string }[] = [
   { to: '/', label: 'Приоритеты' },
   { to: '/map', label: 'Карта' },
   { to: '/appeals', label: 'Обращения' },
   { to: '/topics', label: 'Новые темы' },
   { to: '/proof', label: 'Доказательство' },
+  { to: '/admin', label: 'Пользователи и почта' },
+  { to: '/worker', label: 'Жалобы (Работник)' },
+  { to: '/portal', label: 'Портал жителя' },
+  { to: '/profile', label: 'Профиль' },
 ];
+
+const ADMINISTRATOR_NAV: { to: string; label: string }[] = [
+  { to: '/', label: 'Приоритеты' },
+  { to: '/map', label: 'Карта' },
+  { to: '/appeals', label: 'Обращения' },
+  { to: '/topics', label: 'Новые темы' },
+  { to: '/proof', label: 'Доказательство' },
+  { to: '/worker', label: 'Жалобы (Работник)' },
+  { to: '/portal', label: 'Портал жителя' },
+  { to: '/profile', label: 'Профиль' },
+];
+
+const WORKER_NAV: { to: string; label: string }[] = [
+  { to: '/worker', label: 'Жалобы на исправление' },
+  { to: '/portal', label: 'Подать обращение' },
+  { to: '/profile', label: 'Профиль' },
+];
+
+const USER_NAV: { to: string; label: string }[] = [
+  { to: '/portal', label: 'Подача жалобы и мои обращения' },
+  { to: '/profile', label: 'Настройки профиля' },
+];
+
+const ANALYTICS_PATHS = new Set(['/', '/map', '/appeals', '/topics', '/proof']);
 
 function Brand() {
   return (
@@ -48,16 +83,86 @@ function ThemeToggle({ theme, toggle }: { theme: string; toggle: () => void }) {
   );
 }
 
-function Shell() {
+function isRouteAllowedForRole(pathname: string, role: PortalUser['role']): boolean {
+  if (pathname === '/profile') return true;
+  if (role === 'admin') return true;
+  if (role === 'administrator') {
+    return pathname !== '/admin' && !pathname.startsWith('/admin/');
+  }
+  if (role === 'worker') {
+    return pathname === '/worker' || pathname === '/portal';
+  }
+  return pathname === '/portal';
+}
+
+function defaultHomeForRole(role: PortalUser['role']): string {
+  if (role === 'admin' || role === 'administrator') return '/';
+  if (role === 'worker') return '/worker';
+  return '/portal';
+}
+
+function Shell({
+  user,
+  onUserUpdated,
+  onLogout,
+  welcomeMail,
+  onClearWelcomeMail,
+}: {
+  user: PortalUser;
+  onUserUpdated: (u: PortalUser) => void;
+  onLogout: () => void;
+  welcomeMail?: PortalEmail | null;
+  onClearWelcomeMail?: () => void;
+}) {
   const { meta, theme, toggleTheme } = useApp();
   const loc = useLocation();
+  const nav = useNavigate();
+  const [roleBlockBanner, setRoleBlockBanner] = useState<string | null>(null);
+
+  const navItems =
+    user.role === 'admin'
+      ? ADMIN_NAV
+      : user.role === 'administrator'
+        ? ADMINISTRATOR_NAV
+        : user.role === 'worker'
+          ? WORKER_NAV
+          : USER_NAV;
+  const showTimeBar =
+    (user.role === 'admin' || user.role === 'administrator') &&
+    (ANALYTICS_PATHS.has(loc.pathname) || loc.pathname.startsWith('/house/'));
+
+  // Защита от пересылки ссылок между пользователями с разными ролями
+  useEffect(() => {
+    const p = loc.pathname;
+    if (!isRouteAllowedForRole(p, user.role)) {
+      const target = defaultHomeForRole(user.role);
+      if (p !== '/') {
+        setRoleBlockBanner(
+          `Защита от пересылки ссылок: прямая ссылка «${p}» недоступна для вашей роли (${user.role_label}). Выполнен переход в ваш рабочий раздел.`,
+        );
+      }
+      nav(target, { replace: true });
+      return;
+    }
+    api.verifyLink(p).catch((err) => {
+      if (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 401) {
+        onLogout();
+      }
+    });
+  }, [loc.pathname, user.role]);
+
   return (
     <div className="app">
       <header className="topbar">
         <Brand />
         <nav className="nav" aria-label="Разделы">
-          {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => (isActive || (n.to === '/' && loc.pathname.startsWith('/house/')) ? 'on' : '')}>
+          {navItems.map((n) => (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.to === '/'}
+              className={({ isActive }) => (isActive || (n.to === '/' && loc.pathname.startsWith('/house/')) ? 'on' : '')}
+            >
               {n.label}
             </NavLink>
           ))}
@@ -72,20 +177,63 @@ function Shell() {
             <b>{meta.city || 'Город'}</b>
             <span className="num">{fmtNum(meta.houses)}</span> домов · <span className="num">{fmtNum(meta.appeals)}</span> обращений
           </span>
+          <div className="user-pill">
+            <span className="user-pill-role">{user.role_label}</span>
+            <span
+              className="user-pill-name"
+              title="Открыть настройки профиля"
+              style={{ cursor: 'pointer' }}
+              onClick={() => nav('/profile')}
+            >
+              {user.full_name}
+            </span>
+            <button type="button" className="btn btn-small" onClick={onLogout}>
+              Выйти
+            </button>
+          </div>
           <ThemeToggle theme={theme} toggle={toggleTheme} />
         </div>
       </header>
-      <TimeBar />
+      {showTimeBar && <TimeBar />}
       <main className="main">
+        {roleBlockBanner && (
+          <div className="security-alert" role="alert" style={{ marginBottom: '0.9rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+              <span>{roleBlockBanner}</span>
+              <button type="button" className="btn btn-small" onClick={() => setRoleBlockBanner(null)}>
+                Понятно
+              </button>
+            </div>
+          </div>
+        )}
         <ErrorBoundary resetKey={loc.pathname}>
           <Routes>
-            <Route path="/" element={<Priorities />} />
-            <Route path="/map" element={<MapPage />} />
-            <Route path="/house/:id" element={<House />} />
-            <Route path="/appeals" element={<Appeals />} />
-            <Route path="/topics" element={<NewTopics />} />
-            <Route path="/proof" element={<Proof />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            {(user.role === 'admin' || user.role === 'administrator') && (
+              <>
+                <Route path="/" element={<Priorities />} />
+                <Route path="/map" element={<MapPage />} />
+                <Route path="/house/:id" element={<House />} />
+                <Route path="/appeals" element={<Appeals />} />
+                <Route path="/topics" element={<NewTopics />} />
+                <Route path="/proof" element={<Proof />} />
+              </>
+            )}
+            {user.role === 'admin' && <Route path="/admin" element={<AdminUsersPage />} />}
+            {(user.role === 'worker' || user.role === 'administrator' || user.role === 'admin') && (
+              <Route path="/worker" element={<WorkerPage user={user} />} />
+            )}
+            <Route
+              path="/portal"
+              element={
+                <CitizenPortal
+                  user={user}
+                  initialMail={welcomeMail}
+                  onClearInitialMail={onClearWelcomeMail}
+                />
+              }
+            />
+            <Route path="/profile" element={<ProfilePage user={user} onUserUpdated={onUserUpdated} />} />
+            <Route path="*" element={<Navigate to={defaultHomeForRole(user.role)} replace />} />
           </Routes>
         </ErrorBoundary>
       </main>
@@ -95,6 +243,110 @@ function Shell() {
 
 export function App() {
   const [theme, toggleTheme] = useTheme();
+  const [user, setUser] = useState<PortalUser | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [blockedLink, setBlockedLink] = useState<string | null>(null);
+  const [welcomeMail, setWelcomeMail] = useState<PortalEmail | null>(null);
+  const loc = useLocation();
+  const nav = useNavigate();
+
+  useEffect(() => {
+    const token = getAuthToken();
+    const tabReady = isTabInitialized();
+    const initialHashPath = loc.pathname;
+
+    if (!token || !tabReady) {
+      if (initialHashPath && initialHashPath !== '/' && initialHashPath !== '/login') {
+        setBlockedLink(initialHashPath);
+      }
+      clearAuthSession();
+      setAuthChecking(false);
+      return;
+    }
+
+    api
+      .authMe()
+      .then((res) => {
+        markTabInitialized();
+        setUser(res.user);
+      })
+      .catch(() => {
+        if (initialHashPath && initialHashPath !== '/') {
+          setBlockedLink(initialHashPath);
+        }
+        clearAuthSession();
+        setUser(null);
+      })
+      .finally(() => {
+        setAuthChecking(false);
+      });
+  }, []);
+
+  const handleAuthSuccess = (loggedUser: PortalUser, mail?: PortalEmail | null) => {
+    setBlockedLink(null);
+    setWelcomeMail(mail ?? null);
+    nav(defaultHomeForRole(loggedUser.role), { replace: true });
+    setUser(loggedUser);
+  };
+
+  const handleLogout = () => {
+    api.authLogout().catch(() => {});
+    clearAuthSession();
+    setUser(null);
+    setWelcomeMail(null);
+    nav('/', { replace: true });
+  };
+
+  if (authChecking) {
+    return (
+      <div className="boot">
+        <Brand />
+        <div className="boot-text">Проверка авторизации и подписи сессии…</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthPage
+        onAuth={handleAuthSuccess}
+        blockedLink={blockedLink}
+        theme={theme}
+        toggleTheme={toggleTheme}
+      />
+    );
+  }
+
+  return (
+    <AuthenticatedApp
+      user={user}
+      onUserUpdated={setUser}
+      onLogout={handleLogout}
+      theme={theme}
+      toggleTheme={toggleTheme}
+      welcomeMail={welcomeMail}
+      onClearWelcomeMail={() => setWelcomeMail(null)}
+    />
+  );
+}
+
+function AuthenticatedApp({
+  user,
+  onUserUpdated,
+  onLogout,
+  theme,
+  toggleTheme,
+  welcomeMail,
+  onClearWelcomeMail,
+}: {
+  user: PortalUser;
+  onUserUpdated: (u: PortalUser) => void;
+  onLogout: () => void;
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
+  welcomeMail?: PortalEmail | null;
+  onClearWelcomeMail?: () => void;
+}) {
   const meta = useMetaLoader();
   if (!meta.data) {
     return (
@@ -119,7 +371,13 @@ export function App() {
   }
   return (
     <AppProvider meta={m} theme={theme} toggleTheme={toggleTheme}>
-      <Shell />
+      <Shell
+        user={user}
+        onUserUpdated={onUserUpdated}
+        onLogout={onLogout}
+        welcomeMail={welcomeMail}
+        onClearWelcomeMail={onClearWelcomeMail}
+      />
     </AppProvider>
   );
 }

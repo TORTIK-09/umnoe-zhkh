@@ -14,7 +14,7 @@ from domovoy.sim.world import simulate
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Генератор города «Новоречинск» и обращений жителей")
+    ap = argparse.ArgumentParser(description="Генератор города «Калининград» и обращений жителей")
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--out", required=True, help="каталог набора, например data/demo")
     ap.add_argument("--houses", type=int, default=1500)

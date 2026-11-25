@@ -383,6 +383,155 @@ function detailOf(body: unknown): string | null {
 
 const TIMEOUT_MS = 20000;
 
+export type UserRole = 'admin' | 'administrator' | 'worker' | 'user';
+export type ComplaintStatus = 'new' | 'in_progress' | 'resolved';
+
+export interface PortalUser {
+  user_id: number;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  role_label: string;
+  phone?: string | null;
+  house_id?: number | null;
+  address?: string | null;
+  apartment?: number | null;
+  entrance?: number | null;
+  district?: string | null;
+  block_reason?: string | null;
+  bio?: string | null;
+  notify_email?: boolean;
+  view_key?: string;
+  active?: boolean;
+  created_at?: string;
+}
+
+export interface CaptchaChallenge {
+  captcha_id: string;
+  svg: string;
+}
+
+export interface PortalEmail {
+  email_id: number;
+  from_email: string;
+  to_email: string;
+  user_id?: number | null;
+  subject: string;
+  body_text: string;
+  body_html: string;
+  kind: string;
+  complaint_id?: number | null;
+  appeal_id?: number | null;
+  status: string;
+  smtp_info?: string | null;
+  created_at: string;
+}
+
+export interface PortalComplaint {
+  complaint_id: number;
+  appeal_id: number;
+  user_id?: number | null;
+  user_email: string;
+  user_name: string;
+  user_phone?: string | null;
+  house_id?: number | null;
+  address?: string | null;
+  raw_address?: string | null;
+  entrance?: number | null;
+  apartment?: number | null;
+  topic: string;
+  topic_name: string;
+  text: string;
+  status: ComplaintStatus;
+  status_label: string;
+  worker_id?: number | null;
+  worker_name?: string | null;
+  resolution_note?: string | null;
+  incident_id?: number | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at?: string | null;
+  district?: string;
+  uk_name?: string;
+  checklist?: string[];
+  link_sig?: string;
+  email_notification?: PortalEmail;
+}
+
+export interface HouseDirectoryItem {
+  house_id: number;
+  address: string;
+  district: string;
+  uk_name: string;
+  entrances: number;
+  apartments: number;
+}
+
+export interface SmtpConfig {
+  smtp_from: string;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_user: string;
+  smtp_security: string;
+  has_password: boolean;
+}
+
+const TOKEN_KEY = 'domovoy-auth-token';
+const VIEW_KEY = 'domovoy-view-key';
+const TAB_INIT_KEY = 'domovoy-tab-initialized';
+
+export function getAuthToken(): string | null {
+  try {
+    return window.sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getViewKey(): string | null {
+  try {
+    return window.sessionStorage.getItem(VIEW_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function isTabInitialized(): boolean {
+  try {
+    return window.sessionStorage.getItem(TAB_INIT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markTabInitialized(): void {
+  try {
+    window.sessionStorage.setItem(TAB_INIT_KEY, '1');
+  } catch {
+    /* ignore */
+  }
+}
+
+export function setAuthSession(token: string, viewKey?: string): void {
+  try {
+    window.sessionStorage.setItem(TOKEN_KEY, token);
+    if (viewKey) window.sessionStorage.setItem(VIEW_KEY, viewKey);
+    window.sessionStorage.setItem(TAB_INIT_KEY, '1');
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearAuthSession(): void {
+  try {
+    window.sessionStorage.removeItem(TOKEN_KEY);
+    window.sessionStorage.removeItem(VIEW_KEY);
+    window.sessionStorage.removeItem(TAB_INIT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function request<T>(method: 'GET' | 'POST', path: string, params?: Params, body?: unknown): Promise<T> {
   if (import.meta.env.VITE_MOCK === '1') {
     const mock = await import('./mock/server');
@@ -390,12 +539,19 @@ async function request<T>(method: 'GET' | 'POST', path: string, params?: Params,
   }
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const token = getAuthToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const vk = getViewKey();
+  if (vk) headers['X-Domovoy-View-Key'] = vk;
   let res: Response;
   try {
     res = await fetch(`/api${path}${queryString(params)}`, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: 'same-origin',
       signal: ctrl.signal,
     });
   } catch (e) {
@@ -421,13 +577,17 @@ async function request<T>(method: 'GET' | 'POST', path: string, params?: Params,
   if (!res.ok) {
     const detail = detailOf(parsed);
     const base =
-      res.status === 404
-        ? 'Не найдено'
-        : res.status === 422
-          ? 'Запрос отклонён'
-          : res.status >= 500
-            ? 'Сервер данных недоступен или вернул ошибку'
-            : 'Ошибка запроса';
+      res.status === 401
+        ? 'Требуется авторизация'
+        : res.status === 403
+          ? 'Доступ запрещён'
+          : res.status === 404
+            ? 'Не найдено'
+            : res.status === 422
+              ? 'Запрос отклонён'
+              : res.status >= 500
+                ? 'Сервер данных недоступен или вернул ошибку'
+                : 'Ошибка запроса';
     throw new ApiError(detail ? `${base}: ${detail}` : `${base} (код ${res.status}).`, res.status);
   }
   if (parsed === null) {
@@ -488,4 +648,105 @@ export const api = {
       throw e;
     }
   },
+
+  // --- Авторизация, капча, восстановление пароля, профиль, портал жителя, кабинет работника и админ-панель ---
+  getCaptcha: () => request<CaptchaChallenge>('GET', '/auth/captcha'),
+  authLogin: (body: { email: string; password: string; captcha_id: string; captcha_answer: string }) =>
+    request<{ token: string; user: PortalUser }>('POST', '/auth/login', undefined, body),
+  authRegister: (body: {
+    email: string;
+    password: string;
+    full_name: string;
+    phone?: string;
+    house_id?: number | null;
+    address?: string;
+    entrance?: number | null;
+    apartment?: number | null;
+    initial_complaint_text?: string;
+    initial_complaint_topic?: string;
+    captcha_id: string;
+    captcha_answer: string;
+  }) =>
+    request<{
+      token: string;
+      user: PortalUser;
+      email_notification: PortalEmail;
+      initial_complaint?: PortalComplaint | null;
+    }>('POST', '/auth/register', undefined, body),
+  authForgotPassword: (email: string) =>
+    request<{ ok: boolean; email_notification: PortalEmail }>('POST', '/auth/forgot-password', undefined, { email }),
+  authResetPassword: (body: { email: string; code: string; new_password: string }) =>
+    request<Ok>('POST', '/auth/reset-password', undefined, body),
+  authLogout: () => request<Ok>('POST', '/auth/logout', undefined, {}),
+  authMe: () => request<{ user: PortalUser }>('GET', '/auth/me'),
+  verifyLink: (path: string, sig = '') =>
+    request<{ ok: boolean; sig: string }>('POST', '/auth/verify-link', undefined, { path, sig }),
+  getProfile: () => request<{ user: PortalUser }>('GET', '/profile'),
+  updateProfile: (body: {
+    full_name: string;
+    email: string;
+    phone?: string;
+    bio?: string;
+    house_id?: number | null;
+    address?: string;
+    entrance?: number | null;
+    apartment?: number | null;
+    district?: string;
+    notify_email?: boolean;
+  }) => request<{ ok: boolean; user: PortalUser }>('POST', '/profile', undefined, body),
+  updateProfilePassword: (body: { current_password: string; new_password: string }) =>
+    request<Ok>('POST', '/profile/password', undefined, body),
+  housesDirectory: (q = '', limit = 50) =>
+    request<HouseDirectoryItem[]>('GET', '/portal/houses-directory', { q, limit }),
+  myComplaints: () =>
+    request<{ items: PortalComplaint[]; domain_email: string }>('GET', '/portal/my-complaints'),
+  submitComplaint: (body: {
+    text: string;
+    house_id?: number | null;
+    raw_address?: string;
+    entrance?: number | null;
+    apartment?: number | null;
+    phone?: string;
+    topic?: string;
+  }) => request<PortalComplaint>('POST', '/portal/complaints', undefined, body),
+  myEmails: () => request<{ items: PortalEmail[]; domain_email: string }>('GET', '/portal/my-emails'),
+  workerComplaints: (q: { status?: string; topic?: string; district?: string; search?: string } = {}) =>
+    request<{
+      items: PortalComplaint[];
+      counts: { total: number; new: number; in_progress: number; resolved: number };
+      worker: PortalUser;
+    }>('GET', '/worker/complaints', { ...q }),
+  workerTakeComplaint: (complaintId: number, workerId?: number) =>
+    request<PortalComplaint>('POST', `/worker/complaints/${complaintId}/take`, undefined, {
+      worker_id: workerId ?? null,
+    }),
+  workerResolveComplaint: (complaintId: number, resolutionNote: string) =>
+    request<PortalComplaint>('POST', `/worker/complaints/${complaintId}/resolve`, undefined, {
+      resolution_note: resolutionNote,
+    }),
+  adminUsers: (role = '') => request<{ items: PortalUser[] }>('GET', '/admin/users', { role }),
+  adminCreateUser: (body: {
+    email: string;
+    password: string;
+    full_name: string;
+    role: UserRole;
+    phone?: string;
+    district?: string;
+    house_id?: number | null;
+  }) => request<PortalUser>('POST', '/admin/users', undefined, body),
+  adminUpdateUserRole: (userId: number, role: UserRole, active = true, blockReason = '') =>
+    request<PortalUser>('POST', `/admin/users/${userId}/role`, undefined, {
+      role,
+      active,
+      block_reason: blockReason,
+    }),
+  adminGetSmtp: () => request<SmtpConfig>('GET', '/admin/smtp'),
+  adminSaveSmtp: (body: {
+    smtp_from: string;
+    smtp_host: string;
+    smtp_port: number;
+    smtp_user: string;
+    smtp_password?: string;
+    smtp_security: string;
+  }) => request<Ok>('POST', '/admin/smtp', undefined, body),
 };

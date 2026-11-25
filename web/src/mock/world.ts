@@ -4,7 +4,7 @@ import type { Scope, Status } from '../api';
 
 export const DAYS = 540;
 const START = Date.UTC(2025, 4, 1);
-export const CITY = 'Новоречинск';
+export const CITY = 'Калининград';
 
 export function dateOf(i: number): string {
   return new Date(START + i * 86400000).toISOString().slice(0, 10);
