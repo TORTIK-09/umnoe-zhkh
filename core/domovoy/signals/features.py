@@ -36,12 +36,20 @@ def _excess(obs: np.ndarray, exp: np.ndarray) -> np.ndarray:
 
     Одна вероятность быстро упирается в 1 и перестаёт различать «вчетверо» и «вдесятеро».
     """
+    # Считаем только пары с наблюдениями: у остальных превышение нулевое по определению,
+    # а неполная гамма-функция по сотням тысяч пустых пар съедает почти всё время расчёта.
+    out = np.zeros(len(obs))
+    m = obs > 0
+    if not m.any():
+        return out
+    obs, exp = obs[m], exp[m]
     x = config.EXCESS_RATIO * (PRIOR_A + exp)
     p = gammaincc(PRIOR_A + obs, x)
     p0 = gammaincc(PRIOR_A, x)
-    prob = np.clip((p - p0) / np.maximum(1 - p0, 1e-9), 0, 1) * (obs > 0)
+    prob = np.clip((p - p0) / np.maximum(1 - p0, 1e-9), 0, 1)
     size = np.clip(np.log2((obs + PRIOR_A) / (exp + PRIOR_A)) / 3.0, 0, 1)
-    return prob * size
+    out[m] = prob * size
+    return out
 
 
 class Engine:
