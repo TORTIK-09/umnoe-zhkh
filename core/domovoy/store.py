@@ -13,6 +13,9 @@ from .rank.score import status_array
 from .topics import TOPICS
 
 
+SPARSE_MIN_RISK = 3.0
+
+
 def db_url(data_dir: str | Path) -> str:
     return f"sqlite:///{(Path(data_dir) / 'domovoy.db').as_posix()}"
 
@@ -29,7 +32,8 @@ def _day(s: pd.Series) -> pd.Series:
     return pd.to_datetime(s).dt.strftime("%Y-%m-%d").where(s.notna(), None)
 
 
-def save(run, data_dir: str | Path) -> None:
+def save(run, data_dir: str | Path, sparse: bool = False, meta_extra: dict | None = None) -> None:
+    """sparse — для больших наборов: в house_daily остаются только строки, где есть риск или обращения."""
     path = Path(data_dir) / "domovoy.db"
     if path.exists():
         path.unlink()
@@ -82,18 +86,24 @@ def save(run, data_dir: str | Path) -> None:
         pairs[c] = pairs[c].round(4)
     put("pair_daily", pairs)
 
-    date_col = np.repeat(days.strftime("%Y-%m-%d").to_numpy(), H)
-    hd = pd.DataFrame({"date": date_col, "house_id": np.tile(run.house_ids, D)})
-    for mode, sfx in (("fixed", "f"), ("learned", "l")):
-        m = run.modes[mode]
-        hd[f"risk_{sfx}"] = m.risk.ravel().round(2)
-        hd[f"rank_{sfx}"] = m.rank.ravel()
-        hd[f"status_{sfx}"] = status_array(m.top_p.ravel())
-        hd[f"top_{sfx}"] = m.top_topic.ravel()
-        hd[f"scope_{sfx}"] = m.scope.ravel()
-    hd["count30"] = run.base_count.ravel()
-    hd["base_rank"] = run.base_rank.ravel()
-    put("house_daily", hd)
+    day_names = days.strftime("%Y-%m-%d").to_numpy()
+    step = max(1, 400_000 // max(H, 1))          # по частям: целая таблица «дни × дома» в память не помещается
+    for start in range(0, D, step):
+        sl = slice(start, min(D, start + step))
+        n = sl.stop - sl.start
+        hd = pd.DataFrame({"date": np.repeat(day_names[sl], H), "house_id": np.tile(run.house_ids, n)})
+        for mode, sfx in (("fixed", "f"), ("learned", "l")):
+            m = run.modes[mode]
+            hd[f"risk_{sfx}"] = m.risk[sl].ravel().round(2)
+            hd[f"rank_{sfx}"] = m.rank[sl].ravel()
+            hd[f"status_{sfx}"] = status_array(m.top_p[sl].ravel())
+            hd[f"top_{sfx}"] = m.top_topic[sl].ravel()
+            hd[f"scope_{sfx}"] = m.scope[sl].ravel()
+        hd["count30"] = run.base_count[sl].ravel()
+        hd["base_rank"] = run.base_rank[sl].ravel()
+        if sparse:
+            hd = hd[(hd["risk_f"] >= SPARSE_MIN_RISK) | (hd["risk_l"] >= SPARSE_MIN_RISK) | (hd["count30"] > 0)]
+        hd.to_sql("house_daily", eng, index=False, if_exists="replace" if start == 0 else "append", chunksize=50_000)
 
     wrows = []
     for w in run.weights_log:
@@ -138,6 +148,7 @@ def save(run, data_dir: str | Path) -> None:
         "date_max": days[-1].strftime("%Y-%m-%d"), "houses": int(H), "appeals": int(len(run.appeals)),
         "k": config.TOP_K, "timings": run.timings,
     }
+    meta.update(meta_extra or {})
     put("meta", pd.DataFrame([{"key": k, "value": _j(v)} for k, v in meta.items()]))
 
     with eng.begin() as con:

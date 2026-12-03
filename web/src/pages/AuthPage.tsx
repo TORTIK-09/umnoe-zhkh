@@ -128,6 +128,15 @@ export function AuthPage({
 }) {
   const [view, setView] = useState<'landing' | 'auth'>(blockedLink ? 'auth' : 'landing');
   const [tab, setTab] = useState<'login' | 'register' | 'reset'>('login');
+  // приём жалоб и самостоятельная регистрация жителей включаются на сервере; по умолчанию выключены
+  const [intake, setIntake] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api.authOptions().then((o) => alive && setIntake(o.citizen_intake));
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -395,9 +404,11 @@ export function AuthPage({
             <span className="city">
               <b>г. Калининград</b> · <span className="num">anisim@anisim-site.ru</span>
             </span>
-            <button type="button" className="btn btn-small" onClick={() => openAuth('register')}>
-              Регистрация и жалоба
-            </button>
+            {intake && (
+              <button type="button" className="btn btn-small" onClick={() => openAuth('register')}>
+                Регистрация и жалоба
+              </button>
+            )}
             <button type="button" className="btn btn-primary btn-small" onClick={() => openAuth('login')}>
               Авторизация / Войти
             </button>
@@ -431,9 +442,11 @@ export function AuthPage({
                 <button type="button" className="btn btn-primary landing-btn-lg" onClick={() => openAuth('login')}>
                   Войти в систему →
                 </button>
-                <button type="button" className="btn landing-btn-lg" onClick={() => openAuth('register')}>
-                  Подать обращение (Регистрация)
-                </button>
+                {intake && (
+                  <button type="button" className="btn landing-btn-lg" onClick={() => openAuth('register')}>
+                    Подать обращение (Регистрация)
+                  </button>
+                )}
               </div>
               <div className="landing-stats-grid">
                 <div className="landing-stat glass-pill-card">
@@ -700,7 +713,8 @@ export function AuthPage({
             >
               Вход в систему
             </button>
-            <button
+{intake && (
+                        <button
               type="button"
               className={tab === 'register' ? 'auth-tab on' : 'auth-tab'}
               onClick={() => {
@@ -711,6 +725,7 @@ export function AuthPage({
             >
               Регистрация и жалоба
             </button>
+            )}
             <button
               type="button"
               className={tab === 'reset' ? 'auth-tab on' : 'auth-tab'}

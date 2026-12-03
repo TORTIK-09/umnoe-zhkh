@@ -138,6 +138,21 @@ def demo_mode() -> bool:
     return (os.environ.get("DOMOVOY_DEMO") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def citizen_intake() -> bool:
+    """Приём жалоб от жителей через сам портал. По умолчанию выключен: система собирает обращения
+    из существующих каналов, а не становится ещё одним. Включается явно (DOMOVOY_CITIZEN_INTAKE=1)."""
+    return (os.environ.get("DOMOVOY_CITIZEN_INTAKE") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+INTAKE_OFF = ("Приём жалоб через портал отключён: система собирает обращения из существующих каналов "
+              "(портал обратной связи, диспетчерская, почта). Подайте обращение через них.")
+TERRITORY_ROLES = ("administrator", "worker")
+
+
+def split_territories(value) -> list[str]:
+    return [t.strip() for t in str(value or "").split(";") if t.strip()]
+
+
 def _testing() -> bool:
     """Послабления для автотестов действуют, только если их явно включил сам запуск тестов."""
     return os.environ.get("DOMOVOY_TESTING") == "1"
@@ -300,6 +315,7 @@ def register_portal(
     d_max: date_cls,
     weights_at_fn,
     J_fn,
+    cookie_name: str = "domovoy_token",
 ) -> dict[str, Any]:
     """Инициализирует таблицы портала, начальных пользователей и регистрирует маршруты."""
     resolver = AddressResolver(houses.reset_index())
@@ -1017,7 +1033,7 @@ def register_portal(
             ex_sql("DELETE FROM portal_sessions WHERE user_id = :u", u=user_id)
 
     def set_session_cookie(req: Request, resp: Response, token: str) -> None:
-        resp.set_cookie(key="domovoy_token", value=token, httponly=True, samesite="strict",
+        resp.set_cookie(key=cookie_name, value=token, httponly=True, samesite="strict",
                         secure=req.url.scheme == "https", max_age=3 * 86400)
 
     def make_resource_sig(user_id: int, view_key: str, resource: str) -> str:
@@ -1030,7 +1046,7 @@ def register_portal(
         if auth.lower().startswith("bearer "):
             raw_token = auth[7:].strip()
         if not raw_token:
-            raw_token = (req.cookies.get("domovoy_token") or "").strip()
+            raw_token = (req.cookies.get(cookie_name) or "").strip()
         if not raw_token:
             return None
         th = _sha256(raw_token)
@@ -1067,6 +1083,14 @@ def register_portal(
             )
         return sess
 
+    known_territories = sorted({str(d) for d in houses["district"].dropna().unique()})
+
+    def territories_of(user: dict[str, Any]) -> list[str] | None:
+        if user.get("role") not in TERRITORY_ROLES:
+            return None
+        own = [t for t in split_territories(user.get("district")) if t in known_territories]
+        return own or None
+
     # Middleware проверки авторизации для аналитических ручек «Домового»
     PUBLIC_API_PATHS = {
         "/api/auth/login",
@@ -1076,6 +1100,7 @@ def register_portal(
         "/api/auth/captcha",
         "/api/auth/forgot-password",
         "/api/auth/reset-password",
+        "/api/auth/options",
         "/api/portal/houses-directory",
     }
 
@@ -1132,6 +1157,9 @@ def register_portal(
                 await resp(scope, receive, send)
                 return
 
+            # закреплённые территории: роль ниже админа видит только их; пусто — вся область
+            scope.setdefault("state", {})["territories"] = territories_of(sess)
+
             if path in ("/api/meta", "/api/profile", "/api/profile/password") or path.startswith(("/api/portal/", "/api/worker/", "/api/admin/")):
                 await self.asgi_app(scope, receive, send)
                 return
@@ -1173,6 +1201,7 @@ def register_portal(
             "apartment": int(u["apartment"]) if u.get("apartment") is not None else None,
             "entrance": int(u["entrance"]) if u.get("entrance") is not None else None,
             "district": u.get("district"),
+            "territories": split_territories(u.get("district")) if u.get("role") in TERRITORY_ROLES else [],
             "block_reason": u.get("block_reason"),
             "bio": u.get("bio"),
             "notify_email": bool(int(u.get("notify_email") if u.get("notify_email") is not None else 1)),
@@ -1242,6 +1271,10 @@ def register_portal(
         if datetime.now().timestamp() > exp or (captcha_answer or "").strip().upper() != expected.upper():
             raise HTTPException(422, "Неверный код с картинки (капча). Попробуйте ещё раз")
 
+    @router.get("/api/auth/options")
+    def auth_options():
+        return J_fn({"citizen_intake": citizen_intake(), "demo": demo_mode()})
+
     @router.get("/api/auth/captcha")
     def get_captcha():
         return J_fn(_build_captcha())
@@ -1284,6 +1317,8 @@ def register_portal(
         captcha_id: str = Body(""),
         captcha_answer: str = Body(""),
     ):
+        if not citizen_intake():
+            raise HTTPException(403, "Самостоятельная регистрация отключена. Учётную запись создаёт администратор.")
         _verify_captcha(req, captcha_id, captcha_answer)
         email_clean = (email or "").strip().lower()
         name_clean = (full_name or "").strip()[:200]
@@ -1502,7 +1537,7 @@ def register_portal(
         sess = get_current_session(req)
         if sess:
             ex_sql("DELETE FROM portal_sessions WHERE token_hash = :th", th=sess["token_hash"])
-        resp.delete_cookie("domovoy_token")
+        resp.delete_cookie(cookie_name)
         return {"ok": True}
 
     @router.get("/api/auth/me")
@@ -1566,6 +1601,8 @@ def register_portal(
         topic: str = Body(""),
     ):
         sess = require_user(req)
+        if not citizen_intake():
+            raise HTTPException(403, INTAKE_OFF)
         created = create_complaint_in_system(
             user=sess,
             text_body=text,
@@ -1601,6 +1638,7 @@ def register_portal(
         search: str = Query(""),
     ):
         sess = require_user(req, allowed_roles=("worker", "administrator", "admin"))
+        own_territories = territories_of(sess)
         rows = q_dicts("SELECT * FROM portal_complaints ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, complaint_id DESC")
         out = []
         s_norm = (search or "").strip().lower()
@@ -1613,6 +1651,8 @@ def register_portal(
             if topic and r["topic"] != topic:
                 continue
             if district and dist != district:
+                continue
+            if own_territories and dist not in own_territories:
                 continue
             if s_norm:
                 hay = f"{r.get('address', '')} {r.get('text', '')} {r.get('user_name', '')} {r.get('user_email', '')} {r.get('complaint_id', '')}".lower()
@@ -1888,6 +1928,27 @@ def register_portal(
         out["created_at"] = updated.get("created_at")
         return J_fn(out)
 
+    @router.post("/api/admin/users/{user_id}/territories")
+    def admin_set_territories(req: Request, user_id: int, territories: list[str] = Body(..., embed=True)):
+        """Закрепляет за пользователем территории. Пустой список — вся область."""
+        require_user(req, allowed_roles=("admin",))
+        target = q_one("SELECT * FROM portal_users WHERE user_id = :u", u=user_id)
+        if not target:
+            raise HTTPException(404, "Пользователь не найден")
+        clean = []
+        for t in territories:
+            t = str(t).strip()
+            if t not in known_territories:
+                raise HTTPException(422, f"Неизвестная территория: {t[:80]}")
+            if t not in clean:
+                clean.append(t)
+        ex_sql("UPDATE portal_users SET district = :d WHERE user_id = :u", d=";".join(clean) or None, u=user_id)
+        updated = q_one("SELECT * FROM portal_users WHERE user_id = :u", u=user_id) or {}
+        out = _public_user(updated)
+        out["active"] = bool(int(updated.get("active") or 0))
+        out["created_at"] = updated.get("created_at")
+        return J_fn(out)
+
     # ------------------------------------------------- ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ
     @router.get("/api/profile")
     def get_profile(req: Request):
@@ -1952,7 +2013,8 @@ def register_portal(
             addr=addr_clean or None,
             entr=entrance,
             apt=apartment,
-            dist=(district or "").strip() or None,
+            # территорию инспектору и работнику назначает только админ — сам себе её не поменять
+            dist=sess.get("district") if sess.get("role") in TERRITORY_ROLES else ((district or "").strip() or None),
             ne=1 if notify_email else 0,
             u=uid,
         )

@@ -37,6 +37,14 @@ export function CitizenPortal({
   onClearInitialMail?: () => void;
 }) {
   const [houses, setHouses] = useState<HouseDirectoryItem[]>([]);
+  const [intake, setIntake] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api.authOptions().then((o) => alive && setIntake(o.citizen_intake));
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [houseQuery, setHouseQuery] = useState('');
   const [houseId, setHouseId] = useState<number | null>(user.house_id ?? null);
   const [rawAddress, setRawAddress] = useState(user.address ?? '');
@@ -168,6 +176,7 @@ export function CitizenPortal({
       )}
 
       <div className="portal-grid">
+        {intake ? (
         <Card
           title="Подать запрос / жалобу в систему «Домовой»"
           aside={<span className="hint">Уведомления с <b>anisim@anisim-site.ru</b></span>}
@@ -296,6 +305,15 @@ export function CitizenPortal({
             </div>
           </form>
         </Card>
+        ) : (
+          <Card title="Приём жалоб через портал отключён">
+            <p className="hint" style={{ margin: 0 }}>
+              Система собирает обращения из существующих каналов — портала обратной связи, диспетчерской, почты — и
+              не принимает их сама. Подайте обращение через один из этих каналов; ранее поданные жалобы и ответы на
+              них остаются ниже.
+            </p>
+          </Card>
+        )}
 
         <Card
           title={`Письма на почту (${user.email})`}

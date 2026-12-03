@@ -72,8 +72,12 @@ def _fill(mr: ModeResult, d: int, hr: pd.DataFrame) -> None:
 
 
 def compute(data_dir: str | Path, inspector=None, corrections: dict[int, str] | None = None,
-            log=print, reuse_stage1: bool = False) -> Run:
-    """inspector(day_idx, [house_id по убыванию риска]) -> [(house_id, result)] или None."""
+            log=print, reuse_stage1: bool = False, start=None) -> Run:
+    """inspector(day_idx, [house_id по убыванию риска]) -> [(house_id, result)] или None.
+
+    start — первый день расчёта риска. Обращения до него остаются в данных и работают как история
+    (нужно длинным наборам: таблица «дни × дома» за весь период не помещается в память).
+    """
     t0 = time.time()
     timings: dict[str, float] = {}
 
@@ -99,7 +103,10 @@ def compute(data_dir: str | Path, inspector=None, corrections: dict[int, str] | 
         if reuse_stage1:
             stage.write_bytes(pickle.dumps((inputs, appeals, incidents, nets, net_links)))
 
-    days = pd.date_range(appeals["day"].min(), appeals["day"].max(), freq="D")
+    first_day = appeals["day"].min()
+    if start is not None:
+        first_day = max(first_day, pd.Timestamp(start))
+    days = pd.date_range(first_day, appeals["day"].max(), freq="D")
     house_ids = np.sort(inputs.houses["house_id"].to_numpy())
     D, H = len(days), len(house_ids)
     base_count, base_rank = baselines.count30(appeals, days, house_ids)

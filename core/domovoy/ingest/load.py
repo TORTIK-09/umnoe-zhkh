@@ -119,7 +119,22 @@ def load_inputs(input_dir: str | Path) -> Inputs:
         })
         ids.append([i for i in idents if i])
 
-    p = _read_csv(d / "portal.csv")
+    extra_cols: set[str] = set()
+    r0 = _read_csv(d / "resolved.csv") if (d / "resolved.csv").exists() else pd.DataFrame()
+    # Уже сведённые обращения: дом и заявитель известны из источника (настоящие наборы данных).
+    # Колонки сверх обязательных проходят в таблицу обращений как есть.
+    base_cols = {"id", "channel", "created_at", "text", "address", "house_id", "person", "category"}
+    extra_cols = set(r0.columns) - base_cols
+    for r in r0.to_dict("records"):
+        hid = _int(r.get("house_id"))
+        ok = hid in known_houses
+        person = _s(r.get("person"))
+        add(_s(r.get("channel")) or "portal", r["id"], _iso(r.get("created_at")), _s(r.get("text")),
+            _s(r.get("address")), Resolved(hid if ok else None, None, 1.0 if ok else 0.0), None,
+            [person and f"n:{person}"], None, _s(r.get("category")), f"r:{r['id']}")
+        rows[-1].update({c: _s(r.get(c)) for c in extra_cols})
+
+    p = _read_csv(d / "portal.csv") if (d / "portal.csv").exists() else pd.DataFrame()
     for r in p.itertuples(index=False):
         addr = _s(r.address)
         res = resolver.resolve(addr) if addr else None
@@ -130,7 +145,7 @@ def load_inputs(input_dir: str | Path) -> Inputs:
             _iso(r.closed_at), _s(r.category),
             f"n:{(fio or '').lower()}")
 
-    q = _read_csv(d / "dispatch.csv")
+    q = _read_csv(d / "dispatch.csv") if (d / "dispatch.csv").exists() else pd.DataFrame()
     for r in q.itertuples(index=False):
         addr = _s(r.addr)
         res = resolver.resolve(addr) if addr else None
@@ -139,7 +154,8 @@ def load_inputs(input_dir: str | Path) -> Inputs:
             _s(r.note), addr, res, _int(r.kv), [ph and f"p:{ph}"],
             _dmy(r.closed), None, f"d:{r.ticket}")
 
-    e = pd.read_json(d / "email.jsonl", lines=True, dtype=False, convert_dates=False, encoding="utf-8")
+    e = (pd.read_json(d / "email.jsonl", lines=True, dtype=False, convert_dates=False, encoding="utf-8")
+         if (d / "email.jsonl").exists() else pd.DataFrame())
     for r in e.itertuples(index=False):
         subj, body = _s(r.subject) or "", _s(r.body) or ""
         text = (subj + ". " + body).strip(". ") if subj else body
@@ -148,7 +164,8 @@ def load_inputs(input_dir: str | Path) -> Inputs:
         add("email", r.message_id, _iso(r.date), text, None, res, None,
             [em and f"e:{em.lower()}"], None, None, f"n:{(_s(r.from_name) or '').lower()}")
 
-    s = pd.read_json(d / "social.jsonl", lines=True, dtype=False, convert_dates=False, encoding="utf-8")
+    s = (pd.read_json(d / "social.jsonl", lines=True, dtype=False, convert_dates=False, encoding="utf-8")
+         if (d / "social.jsonl").exists() else pd.DataFrame())
     for r in s.itertuples(index=False):
         text = _s(r.text) or ""
         res = resolver.resolve(text, True)
@@ -156,7 +173,7 @@ def load_inputs(input_dir: str | Path) -> Inputs:
         add("social", r.post_id, datetime.utcfromtimestamp(int(r.ts)), text, None, res, None,
             [h and f"h:{h.lower()}"], None, None, f"h:{r.post_id}")
 
-    u = _read_csv(d / "uk_journal.csv")
+    u = _read_csv(d / "uk_journal.csv") if (d / "uk_journal.csv").exists() else pd.DataFrame()
     for r in u.itertuples(index=False):
         hid = _int(r.house_id)
 

@@ -4944,3 +4944,107 @@ body {
   color: var(--accent);
 }
 
+
+/* --- выбор города ---------------------------------------------------------- */
+.city-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.city-switch select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  max-width: 15rem;
+}
+.city-switch-floating {
+  position: fixed;
+  top: 0.9rem;
+  left: 1rem;
+  z-index: 30;
+}
+
+/* --- настоящие данные: тема источника, ответ ведомства, протоколы --------------- */
+.appeal-source {
+  margin-top: 0.3rem;
+  font-size: 0.84rem;
+  color: var(--ink-3);
+}
+.appeal-answer {
+  margin: 0.1rem 0 0.45rem;
+  max-width: 62rem;
+  font-size: 0.92rem;
+}
+.appeal-answer summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  width: fit-content;
+}
+.appeal-answer p {
+  margin: 0.35rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--line);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.appeal-answer.none {
+  color: var(--ink-3);
+  font-size: 0.84rem;
+}
+table.protocols {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+table.protocols th,
+table.protocols td {
+  padding: 0.45rem 0.9rem;
+  text-align: left;
+  border-top: 1px solid var(--line-soft);
+  vertical-align: top;
+}
+table.protocols th {
+  font-weight: 600;
+  color: var(--ink-3);
+  font-size: 0.82rem;
+  border-top: none;
+}
+table.protocols .r {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* --- территории ------------------------------------------------------------ */
+.territory {
+  color: var(--accent);
+  font-weight: 600;
+}
+.territory-editor {
+  margin-top: 0.35rem;
+  font-size: 0.88rem;
+}
+.territory-editor summary {
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.territory-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.15rem 0.8rem;
+  margin: 0.4rem 0;
+  max-width: 44rem;
+}
+.territory-list label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}

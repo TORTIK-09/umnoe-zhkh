@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { IS_MOCK, api, clearAuthSession, getAuthToken, isTabInitialized, markTabInitialized } from './api';
-import type { PortalEmail, PortalUser } from './api';
+import { IS_MOCK, api, clearAuthSession, getAuthToken, isTabInitialized, markTabInitialized, switchCity } from './api';
+import type { Cities, PortalEmail, PortalUser } from './api';
 import { fmtNum } from './lib';
 import { AppProvider, useApp, useMetaLoader, useTheme } from './state';
 import { ErrorBoundary, ErrorBox } from './ui';
@@ -51,6 +51,32 @@ const USER_NAV: { to: string; label: string }[] = [
   { to: '/portal', label: 'Подача жалобы и мои обращения' },
   { to: '/profile', label: 'Настройки профиля' },
 ];
+
+/** Выбор города: настоящие данные или вымышленный город. Скрыт, если город на сервере один. */
+function CitySwitch({ floating }: { floating?: boolean }) {
+  const [data, setData] = useState<Cities | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api.cities().then((c) => alive && setData(c));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!data || data.cities.length < 2) return null;
+  const cur = data.cities.find((c) => c.key === data.current);
+  return (
+    <label className={floating ? 'city-switch city-switch-floating' : 'city-switch'} title={cur?.about}>
+      <span className="city-switch-label">Город</span>
+      <select value={data.current} onChange={(e) => switchCity(e.target.value)} aria-label="Выбор города">
+        {data.cities.map((c) => (
+          <option key={c.key} value={c.key}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 const ANALYTICS_PATHS = new Set(['/', '/map', '/appeals', '/topics', '/proof']);
 
@@ -119,14 +145,19 @@ function Shell({
   const nav = useNavigate();
   const [roleBlockBanner, setRoleBlockBanner] = useState<string | null>(null);
 
-  const navItems =
+  // разделы, для которых в выбранном городе нет данных (карта, отчёт о качестве), не показываем
+  const hidden = new Set<string>();
+  if (meta.has_map === false) hidden.add('/map');
+  if (meta.has_proof === false) hidden.add('/proof');
+  const navItems = (
     user.role === 'admin'
       ? ADMIN_NAV
       : user.role === 'administrator'
         ? ADMINISTRATOR_NAV
         : user.role === 'worker'
           ? WORKER_NAV
-          : USER_NAV;
+          : USER_NAV
+  ).filter((n) => !hidden.has(n.to));
   const showTimeBar =
     (user.role === 'admin' || user.role === 'administrator') &&
     (ANALYTICS_PATHS.has(loc.pathname) || loc.pathname.startsWith('/house/'));
@@ -174,8 +205,14 @@ function Shell({
               демо-данные
             </span>
           )}
+          <CitySwitch />
           <span className="city">
             <b>{meta.city || 'Город'}</b>
+            {(meta.territories ?? []).length > 0 && (
+              <span className="territory" title="Закреплённые за вами территории">
+                {(meta.territories ?? []).join(', ')} ·{' '}
+              </span>
+            )}
             <span className="num">{fmtNum(meta.houses)}</span> домов · <span className="num">{fmtNum(meta.appeals)}</span> обращений
           </span>
           <div className="user-pill">
@@ -309,12 +346,15 @@ export function App() {
 
   if (!user) {
     return (
-      <AuthPage
-        onAuth={handleAuthSuccess}
-        blockedLink={blockedLink}
-        theme={theme}
-        toggleTheme={toggleTheme}
-      />
+      <>
+        <CitySwitch floating />
+        <AuthPage
+          onAuth={handleAuthSuccess}
+          blockedLink={blockedLink}
+          theme={theme}
+          toggleTheme={toggleTheme}
+        />
+      </>
     );
   }
 

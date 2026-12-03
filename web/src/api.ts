@@ -36,6 +36,43 @@ export interface Meta {
   topics: TopicRef[];
   features: FeatureRef[];
   channels: ChannelRef[];
+  /** real — настоящие наборы данных, demo — вымышленный город */
+  kind?: 'real' | 'demo';
+  city_key?: string | null;
+  has_map?: boolean;
+  has_proof?: boolean;
+  notes?: string[];
+  protocols?: number | null;
+  /** территории, закреплённые за пользователем; пусто — без ограничений */
+  territories?: string[];
+  all_districts?: string[];
+}
+
+export interface CityRef {
+  key: string;
+  name: string;
+  about: string;
+  kind: 'real' | 'demo';
+}
+export interface Cities {
+  cities: CityRef[];
+  default: string;
+  current: string;
+}
+
+/** Протокол жилищного надзора по дому (только настоящие данные) */
+export interface Protocol {
+  protocol_id: number;
+  date: string;
+  article: string;
+  basis: string;
+  subject_kind: string;
+  org_raw: string;
+  decision: string;
+  fine: number | null;
+  paid: number | null;
+  appealed: number;
+  confidence: number;
 }
 
 export interface RankItem {
@@ -119,6 +156,13 @@ export interface Appeal {
   incident_id: number | null;
   duplicate_of: number | null;
   relevant: boolean;
+  /** только настоящие данные: ответ ведомства и тема из источника */
+  answer?: string;
+  subject?: string | null;
+  subsubject?: string | null;
+  agency?: string | null;
+  group?: string | null;
+  group_name?: string | null;
 }
 export interface AppealsPage {
   total: number;
@@ -205,6 +249,7 @@ export interface HouseCard {
     baseline_threshold: string | null;
   };
   inspections: Inspection[];
+  protocols?: Protocol[];
 }
 
 export interface NewTopic {
@@ -404,6 +449,7 @@ export interface PortalUser {
   view_key?: string;
   active?: boolean;
   created_at?: string;
+  territories?: string[];
 }
 
 export interface CaptchaChallenge {
@@ -476,13 +522,39 @@ export interface SmtpConfig {
   has_password: boolean;
 }
 
+const CITY_KEY = 'domovoy-city';
+
+/** Выбранный город; null — тот, что сервер считает основным */
+export function getCity(): string | null {
+  try {
+    return window.localStorage.getItem(CITY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Запоминает город и перезагружает приложение: у каждого города свои данные и свой вход */
+export function switchCity(key: string): void {
+  try {
+    window.localStorage.setItem(CITY_KEY, key);
+  } catch {
+    /* ignore */
+  }
+  document.cookie = `domovoy_city=${encodeURIComponent(key)}; path=/; max-age=31536000; SameSite=Strict`;
+  window.location.assign('/');
+}
+
+const citySuffix = (): string => {
+  const c = getCity();
+  return c ? `:${c}` : '';
+};
 const TOKEN_KEY = 'domovoy-auth-token';
 const VIEW_KEY = 'domovoy-view-key';
 const TAB_INIT_KEY = 'domovoy-tab-initialized';
 
 export function getAuthToken(): string | null {
   try {
-    return window.sessionStorage.getItem(TOKEN_KEY);
+    return window.sessionStorage.getItem(TOKEN_KEY + citySuffix());
   } catch {
     return null;
   }
@@ -490,7 +562,7 @@ export function getAuthToken(): string | null {
 
 export function getViewKey(): string | null {
   try {
-    return window.sessionStorage.getItem(VIEW_KEY);
+    return window.sessionStorage.getItem(VIEW_KEY + citySuffix());
   } catch {
     return null;
   }
@@ -498,7 +570,7 @@ export function getViewKey(): string | null {
 
 export function isTabInitialized(): boolean {
   try {
-    return window.sessionStorage.getItem(TAB_INIT_KEY) === '1';
+    return window.sessionStorage.getItem(TAB_INIT_KEY + citySuffix()) === '1';
   } catch {
     return false;
   }
@@ -506,7 +578,7 @@ export function isTabInitialized(): boolean {
 
 export function markTabInitialized(): void {
   try {
-    window.sessionStorage.setItem(TAB_INIT_KEY, '1');
+    window.sessionStorage.setItem(TAB_INIT_KEY + citySuffix(), '1');
   } catch {
     /* ignore */
   }
@@ -514,9 +586,9 @@ export function markTabInitialized(): void {
 
 export function setAuthSession(token: string, viewKey?: string): void {
   try {
-    window.sessionStorage.setItem(TOKEN_KEY, token);
-    if (viewKey) window.sessionStorage.setItem(VIEW_KEY, viewKey);
-    window.sessionStorage.setItem(TAB_INIT_KEY, '1');
+    window.sessionStorage.setItem(TOKEN_KEY + citySuffix(), token);
+    if (viewKey) window.sessionStorage.setItem(VIEW_KEY + citySuffix(), viewKey);
+    window.sessionStorage.setItem(TAB_INIT_KEY + citySuffix(), '1');
   } catch {
     /* ignore */
   }
@@ -524,9 +596,9 @@ export function setAuthSession(token: string, viewKey?: string): void {
 
 export function clearAuthSession(): void {
   try {
-    window.sessionStorage.removeItem(TOKEN_KEY);
-    window.sessionStorage.removeItem(VIEW_KEY);
-    window.sessionStorage.removeItem(TAB_INIT_KEY);
+    window.sessionStorage.removeItem(TOKEN_KEY + citySuffix());
+    window.sessionStorage.removeItem(VIEW_KEY + citySuffix());
+    window.sessionStorage.removeItem(TAB_INIT_KEY + citySuffix());
   } catch {
     /* ignore */
   }
@@ -545,6 +617,8 @@ async function request<T>(method: 'GET' | 'POST', path: string, params?: Params,
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const vk = getViewKey();
   if (vk) headers['X-Domovoy-View-Key'] = vk;
+  const city = getCity();
+  if (city) headers['X-Domovoy-City'] = city;
   let res: Response;
   try {
     res = await fetch(`/api${path}${queryString(params)}`, {
@@ -617,6 +691,8 @@ export interface AppealsQuery {
 
 export const api = {
   meta: () => request<Meta>('GET', '/meta'),
+  cities: (): Promise<Cities | null> =>
+    import.meta.env.VITE_MOCK === '1' ? Promise.resolve(null) : request<Cities>('GET', '/cities').catch(() => null),
   ranking: (q: RankingQuery) => request<Ranking>('GET', '/ranking', { ...q }),
   plan: (date: string, visits: number, mode?: Mode) => request<Plan>('GET', '/plan', { date, visits, mode }),
   mapStatic: () => request<MapStatic>('GET', '/map/static'),
@@ -741,6 +817,12 @@ export const api = {
       active,
       block_reason: blockReason,
     }),
+  adminSetTerritories: (userId: number, territories: string[]) =>
+    request<PortalUser>('POST', `/admin/users/${userId}/territories`, undefined, { territories }),
+  authOptions: (): Promise<{ citizen_intake: boolean; demo: boolean }> =>
+    import.meta.env.VITE_MOCK === '1'
+      ? Promise.resolve({ citizen_intake: true, demo: true })
+      : request<{ citizen_intake: boolean; demo: boolean }>('GET', '/auth/options').catch(() => ({ citizen_intake: false, demo: false })),
   adminGetSmtp: () => request<SmtpConfig>('GET', '/admin/smtp'),
   adminSaveSmtp: (body: {
     smtp_from: string;

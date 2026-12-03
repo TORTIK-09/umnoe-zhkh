@@ -298,10 +298,73 @@ function History({ card, date }: { card: HouseCard; date: string }) {
 // --- обращения дома ------------------------------------------------------
 
 export function AppealText({ a }: { a: Appeal }) {
+  const source = [a.subject, a.subsubject].filter(Boolean).join(' → ');
   return (
-    <p className="appeal-text">
-      <Highlight text={a.text} terms={arr(a.terms).map((t) => t?.term)} />
-    </p>
+    <>
+      {source && (
+        <div className="appeal-source">
+          Тема в источнике: {source}
+          {a.agency ? ` · отвечало: ${a.agency}` : ''}
+        </div>
+      )}
+      <p className="appeal-text">
+        <Highlight text={a.text} terms={arr(a.terms).map((t) => t?.term)} />
+      </p>
+      {a.answer !== undefined &&
+        (a.answer ? (
+          <details className="appeal-answer">
+            <summary>Ответ ведомства</summary>
+            <p>{a.answer}</p>
+          </details>
+        ) : (
+          <div className="appeal-answer none">Ответа в данных нет</div>
+        ))}
+    </>
+  );
+}
+
+const fmtRub = (v: number | null | undefined) => (typeof v === 'number' ? `${fmtNum(v)} ₽` : '—');
+
+/** Протоколы жилищного надзора по дому — только в настоящих данных */
+function Protocols({ card }: { card: HouseCard }) {
+  const list = arr(card.protocols);
+  if (card.protocols === undefined) return null;
+  return (
+    <Card title="Протоколы жилищного надзора" aside={<span className="hint">журнал 2026 года, адрес сопоставлен автоматически</span>} pad={false}>
+      {list.length === 0 ? (
+        <Empty title="Протоколов нет" text="В журнале надзора по этому дому на выбранную дату записей нет." />
+      ) : (
+        <table className="table protocols">
+          <thead>
+            <tr>
+              <th>Дата</th>
+              <th>Статья КоАП</th>
+              <th>Основание</th>
+              <th>В отношении</th>
+              <th>Решение</th>
+              <th className="r">Штраф</th>
+              <th className="r">Оплачено</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.protocol_id}>
+                <td className="num">{fmtDate(p.date)}</td>
+                <td>{p.article}</td>
+                <td>{p.basis}</td>
+                <td>
+                  {p.org_raw || '—'}
+                  {p.subject_kind === 'ДЛ' ? ' (должностное лицо)' : p.subject_kind === 'ФЛ' ? ' (гражданин)' : ''}
+                </td>
+                <td>{p.decision}</td>
+                <td className="num r">{fmtRub(p.fine)}</td>
+                <td className="num r">{fmtRub(p.paid)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
 
@@ -550,6 +613,7 @@ function HouseView({ card, id, date, reload }: { card: HouseCard; id: string; da
             <History card={card} date={date} />
           </Card>
 
+          <Protocols card={card} />
           <HouseAppeals id={id} date={date} topics={topicOptions} />
         </div>
 

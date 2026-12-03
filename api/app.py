@@ -34,6 +34,8 @@ CHANNELS = [
     {"code": "uk_journal", "name": "Журнал УК"},
 ]
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# обращение по имени в начале ответа: в наборе это псевдоним заявителя, показывать его незачем
+GREETING = re.compile(r"^\s*Уважаем\w+(?:\s*\(ая\))?\s+[^!,.\n]{0,90}[!,]\s*")
 # Индексы, без которых запросы «на дату» читают таблицы целиком. Те же — в store.save;
 # здесь они досоздаются для баз, собранных раньше.
 INDEXES = (
@@ -98,7 +100,7 @@ def _i(v) -> int | None:
         return None
 
 
-def create_app(data_dir: str | Path | None = None) -> FastAPI:
+def create_app(data_dir: str | Path | None = None, city_key: str | None = None) -> FastAPI:
     data_dir = Path(data_dir or os.environ.get("DOMOVOY_DATA") or ROOT / "data" / "demo")
     if not (data_dir / "domovoy.db").exists():
         raise RuntimeError(f"Нет базы {data_dir / 'domovoy.db'} — сначала выполните сборку (run.ps1 build)")
@@ -167,7 +169,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         """Для таблиц, которые в маленькой базе могут оказаться пустыми без нужных колонок."""
         try:
             return q(sql, **params)
-        except OperationalError:
+        except (OperationalError, pd.errors.DatabaseError):
             return pd.DataFrame()
 
     def ex(sql: str, **params) -> None:
@@ -255,10 +257,22 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             r = rows("SELECT DISTINCT house_id FROM inspections WHERE date <= :d", d=d)
         return {int(x[0]) for x in r if x[0] is not None}
 
-    def ranking_rows(d: str, sfx: str, district=None, uk_id=None, topic=None, status=None) -> list[tuple]:
+    def territories(request: Request) -> set[str] | None:
+        """Территории, закреплённые за пользователем (их ставит проверка входа); None — без ограничений."""
+        t = getattr(request.state, "territories", None)
+        return set(t) if t else None
+
+    def check_territory(request: Request, house_id: int) -> None:
+        own = territories(request)
+        if own is not None and house_info[house_id][1] not in own:
+            raise HTTPException(403, "Этот дом не входит в закреплённые за вами территории")
+
+    def ranking_rows(d: str, sfx: str, district=None, uk_id=None, topic=None, status=None, own=None) -> list[tuple]:
         """Все дома на дату по порядку мест: (house_id, risk, rank, status, top, scope, base_rank)."""
         out = rows(f"SELECT house_id, risk_{sfx}, rank_{sfx}, status_{sfx}, top_{sfx}, scope_{sfx}, base_rank "
                    f"FROM house_daily WHERE date = :d ORDER BY rank_{sfx}, house_id", d=d)
+        if own is not None:
+            out = [r for r in out if house_info[r[0]][1] in own]
         if district:
             out = [r for r in out if house_info[r[0]][1] == district]
         if uk_id not in (None, ""):
@@ -309,30 +323,36 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     uk_list = q("SELECT uk_id, name FROM uks ORDER BY name").to_dict("records")
 
     @app.get("/api/meta")
-    def get_meta():
+    def get_meta(request: Request):
+        own = territories(request)
+        all_districts = sorted(houses["district"].unique().tolist())
         return J({
             "city": meta["city"], "date_min": meta["date_min"], "date_max": meta["date_max"],
             "houses": meta["houses"], "appeals": meta["appeals"], "k": meta["k"],
-            "districts": sorted(houses["district"].unique().tolist()),
+            "districts": [x for x in all_districts if own is None or x in own],
+            "territories": sorted(own) if own is not None else [], "all_districts": all_districts,
             "uks": uk_list, "topics": store.TOPIC_META,
             "features": [{"code": f, "label": config.FEATURE_LABELS[f]} for f in F],
             "channels": CHANNELS,
+            "kind": meta.get("kind", "demo"), "city_key": city_key, "has_map": bool(meta.get("has_map", True)),
+            "has_proof": (data_dir / "proof.json").exists(), "notes": meta.get("notes", []),
+            "protocols": meta.get("protocols"),
         })
 
     # --------------------------------------------------------------- ranking
     @app.get("/api/ranking")
-    def get_ranking(date: str | None = None, district: str | None = None, uk_id: str | None = None,
+    def get_ranking(request: Request, date: str | None = None, district: str | None = None, uk_id: str | None = None,
                     topic: str | None = None, status: str | None = None, mode: str = "learned",
                     limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
         d, sfx = the_date(date), the_mode(mode)
-        allr = ranking_rows(d, sfx, district, uk_id, topic, status)
+        allr = ranking_rows(d, sfx, district, uk_id, topic, status, own=territories(request))
         return J({"date": d, "total": len(allr), "items": rank_items(allr[offset:offset + limit], d, sfx, mode)})
 
     @app.get("/api/plan")
-    def get_plan(date: str | None = None, visits: int = Query(20, ge=1, le=200), mode: str = "learned"):
+    def get_plan(request: Request, date: str | None = None, visits: int = Query(20, ge=1, le=200), mode: str = "learned"):
         d, sfx = the_date(date), the_mode(mode)
         insp = inspected_set(d, since=shift(d, -60))
-        page = [r for r in ranking_rows(d, sfx)
+        page = [r for r in ranking_rows(d, sfx, own=territories(request))
                 if r[3] in config.STATUS_FLAGGED and r[5] != "network" and int(r[0]) not in insp][:visits]
         groups: dict[str, list] = {}
         for it in rank_items(page, d, sfx, mode):
@@ -420,11 +440,13 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         return out
 
     @app.get("/api/map")
-    def get_map(date: str | None = None, mode: str = "learned"):
+    def get_map(request: Request, date: str | None = None, mode: str = "learned"):
         d, sfx = the_date(date), the_mode(mode)
+        own = territories(request)
         hs = [{"house_id": int(h), "risk": _r(risk, 2) or 0.0, "status": status, "scope": the_scope(scope)}
               for h, risk, status, scope in rows(
-                  f"SELECT house_id, risk_{sfx}, status_{sfx}, scope_{sfx} FROM house_daily WHERE date = :d", d=d)]
+                  f"SELECT house_id, risk_{sfx}, status_{sfx}, scope_{sfx} FROM house_daily WHERE date = :d", d=d)
+              if own is None or house_info[int(h)][1] in own]
         return J({"date": d, "houses": hs, "networks": net_incidents(d)})
 
     @app.get("/api/networks")
@@ -447,6 +469,18 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         } for r in u.itertuples(index=False)])
 
     # ----------------------------------------------------------------- house
+    has_answers = "answer" in set(qs("SELECT name FROM pragma_table_info('appeals')").get("name", []))
+    group_names = {r.code: r.name for r in qs("SELECT code, name FROM r_groups").itertuples()}
+    has_protocols = not qs("SELECT 1 AS x FROM r_protocols LIMIT 1").empty
+
+    def house_protocols(house_id: int, d: str) -> list[dict]:
+        if not has_protocols:
+            return []
+        return dicts("SELECT p.protocol_id, p.date, p.article, p.basis, p.subject_kind, p.org_raw, p.decision, "
+                     "p.fine, p.paid, p.appealed, l.confidence FROM r_protocol_houses l "
+                     "JOIN r_protocols p ON p.protocol_id = l.protocol_id "
+                     "WHERE l.house_id = :h AND p.date <= :d ORDER BY p.date DESC", h=house_id, d=d)
+
     def appeal_json(a: pd.DataFrame) -> list[dict]:
         out = []
         for r in a.itertuples(index=False):
@@ -473,6 +507,10 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 "incident_id": _i(r.incident_id), "duplicate_of": _i(r.duplicate_of),
                 "relevant": bool(_i(r.relevant)),
             })
+            if has_answers:        # настоящие данные: ответ ведомства и тема из источника
+                out[-1].update({"answer": GREETING.sub("", _s(r.answer) or "", count=1), "subject": _s(r.subject), "subsubject": _s(r.subsubject),
+                                "agency": _s(r.agency), "group": _s(r.group_code),
+                                "group_name": group_names.get(_s(r.group_code))})
         return out
 
     def check_house(house_id: int) -> None:
@@ -480,16 +518,21 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             raise HTTPException(404, "Такого дома нет в справочнике")
 
     @app.get("/api/houses/{house_id}")
-    def get_house(house_id: int, date: str | None = None, mode: str = "learned"):
+    def get_house(request: Request, house_id: int, date: str | None = None, mode: str = "learned"):
         check_house(house_id)
+        check_territory(request, house_id)
         d, sfx = the_date(date), the_mode(mode)
         pcol = "p_fixed" if sfx == "f" else "p_learned"
         h = houses.loc[house_id]
         w, _, _, _ = weights_at(d, mode)
         today = dicts("SELECT * FROM house_daily WHERE date = :d AND house_id = :h", d=d, h=house_id)
         if not today:
-            raise HTTPException(404, "По этому дому нет расчёта на выбранную дату")
-        row = today[0]
+            if meta.get("kind") != "real":
+                raise HTTPException(404, "По этому дому нет расчёта на выбранную дату")
+            # в большой базе хранятся только дни с риском или обращениями; остальные — спокойный дом
+            row = {f"risk_{sfx}": 0.0, f"status_{sfx}": "норма", f"scope_{sfx}": "house", f"rank_{sfx}": 0}
+        else:
+            row = today[0]
         pairs = dicts("SELECT * FROM pair_daily WHERE date = :d AND house_id = :h", d=d, h=house_id)
         pairs.sort(key=lambda r: -(r[pcol] or 0))
         pair_items, reasons, checklist = [], [], []
@@ -593,6 +636,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         passport = {c: (None if c not in h.index or pd.isna(h[c]) else h[c])
                     for c in ["year", "series", "floors", "entrances", "apartments", "roof", "elevator", "gas",
                               "heat_node", "water_section"]}
+        if meta.get("kind") == "real":      # паспорта домов в наборах нет: условные значения сборки не показываем
+            passport = {c: None for c in passport}
         for c in ("elevator", "gas"):
             if passport[c] is not None and not isinstance(passport[c], str):
                 passport[c] = bool(passport[c])
@@ -609,12 +654,14 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             "history": history,
             "precursors": precursors, "first_flagged": first_flagged,
             "inspections": insp.fillna("").to_dict("records"),
+            "protocols": house_protocols(house_id, d),
         })
 
     @app.get("/api/houses/{house_id}/appeals")
-    def get_house_appeals(house_id: int, date: str | None = None, topic: str | None = None,
+    def get_house_appeals(request: Request, house_id: int, date: str | None = None, topic: str | None = None,
                           limit: int = Query(100, ge=1, le=500)):
         check_house(house_id)
+        check_territory(request, house_id)
         d = the_date(date)
         sql = "SELECT * FROM appeals WHERE house_id = :h AND registered_at <= :e"
         if topic:
@@ -624,7 +671,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     # --------------------------------------------------------------- appeals
     @app.get("/api/appeals")
-    def get_appeals(date: str | None = None, channel: str | None = None, topic: str | None = None,
+    def get_appeals(request: Request, date: str | None = None, channel: str | None = None, topic: str | None = None,
                     uncertain: bool = False, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)):
         d = the_date(date)
         where = "registered_at <= :e"
@@ -635,6 +682,14 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if uncertain:
             where += " AND (uncertain = 1 OR confident_address = 0)"
         p = dict(e=d + "T23:59:59", c=channel, t=topic)
+        own = territories(request)
+        if own is not None:
+            # обращения домов своих территорий; без дома — только если территория известна из источника
+            names = sorted(own)
+            keys = ", ".join(f":own{i}" for i in range(len(names)))
+            p.update({f"own{i}": n for i, n in enumerate(names)})
+            where += f" AND (house_id IN (SELECT house_id FROM houses WHERE district IN ({keys}))"
+            where += f" OR (house_id IS NULL AND municipality IN ({keys})))" if has_answers else ")"
         total = int(q(f"SELECT COUNT(*) AS n FROM appeals WHERE {where}", **p)["n"].iloc[0])
         a = q(f"SELECT * FROM appeals WHERE {where} ORDER BY registered_at DESC LIMIT :n OFFSET :o",
               n=limit, o=offset, **p)
@@ -679,8 +734,10 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     # ------------------------------------------------------------- learning
     @app.post("/api/houses/{house_id}/inspection")
-    def add_inspection(house_id: int, date: str = Body(...), result: str = Body(...), note: str = Body("")):
+    def add_inspection(request: Request, house_id: int, date: str = Body(...), result: str = Body(...),
+                       note: str = Body("")):
         check_house(house_id)
+        check_territory(request, house_id)
         d = the_date(date)
         if result not in learn.RESULT_Y:
             raise HTTPException(422, "result: confirmed, partial или rejected")
@@ -759,7 +816,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             raise HTTPException(503, "Отчёт о качестве сейчас пересобирается — обновите страницу через минуту")
 
     from api.portal import register_portal
-    register_portal(app, eng, write_lock, houses, meta, d_max, weights_at, J)
+    register_portal(app, eng, write_lock, houses, meta, d_max, weights_at, J,
+                    cookie_name=f"domovoy_token_{city_key}" if city_key else "domovoy_token")
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"], include_in_schema=False)
     def api_unknown(rest: str):
@@ -809,6 +867,10 @@ def load_env_file(path: Path | None = None) -> None:
             os.environ[key] = value
 
 
-def app_factory() -> FastAPI:
+def app_factory():
+    """Один город, если он задан в DOMOVOY_DATA; иначе все собранные города с переключателем."""
     load_env_file()
-    return create_app()
+    if os.environ.get("DOMOVOY_DATA"):
+        return create_app()
+    from api.cities import city_router
+    return city_router(ROOT / "data")

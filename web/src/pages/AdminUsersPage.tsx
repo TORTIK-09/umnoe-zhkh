@@ -4,8 +4,46 @@ import { api } from '../api';
 import type { PortalEmail, PortalUser, SmtpConfig, UserRole } from '../api';
 import { PasswordInput } from '../LegalDocs';
 import { Card, Segmented } from '../ui';
+import { useApp } from '../state';
+
+/** Закрепление территорий за инспектором или работником. Пусто — вся область. */
+function TerritoryEditor({ user, all, onSaved }: { user: PortalUser; all: string[]; onSaved: (u: PortalUser) => void }) {
+  const [picked, setPicked] = useState<string[]>(user.territories ?? []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const toggle = (t: string) => setPicked((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]));
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      onSaved(await api.adminSetTerritories(user.user_id, picked));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Не удалось сохранить территории.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="territory-editor">
+      <summary>Территории: {(user.territories ?? []).length ? (user.territories ?? []).join(', ') : 'вся область'}</summary>
+      <div className="territory-list">
+        {all.map((t) => (
+          <label key={t}>
+            <input type="checkbox" checked={picked.includes(t)} onChange={() => toggle(t)} /> {t}
+          </label>
+        ))}
+      </div>
+      {err && <div className="auth-error">{err}</div>}
+      <button type="button" className="btn btn-small" disabled={busy} onClick={save}>
+        {busy ? 'Сохраняем…' : picked.length ? 'Закрепить выбранные' : 'Открыть всю область'}
+      </button>
+    </details>
+  );
+}
 
 export function AdminUsersPage() {
+  const { meta } = useApp();
+  const allDistricts = meta.all_districts ?? meta.districts ?? [];
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
   const [users, setUsers] = useState<PortalUser[]>([]);
   const [emails, setEmails] = useState<PortalEmail[]>([]);
@@ -198,13 +236,15 @@ export function AdminUsersPage() {
                 />
               </div>
               <div className="field">
-                <label>Закреплённый район / участок (для работников)</label>
-                <input
-                  type="text"
-                  placeholder="Например: Центральный район / АВР №1"
-                  value={newDistrict}
-                  onChange={(e) => setNewDistrict(e.target.value)}
-                />
+                <label>Закреплённая территория (для администратора и работника)</label>
+                <select value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}>
+                  <option value="">Вся область</option>
+                  {allDistricts.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -338,7 +378,17 @@ export function AdminUsersPage() {
                         {u.role_label}
                       </span>
                     </td>
-                    <td className="muted">{[u.phone, u.district, u.address].filter(Boolean).join(' · ') || '—'}</td>
+                    <td className="muted">
+                      {[u.phone, u.role === 'administrator' || u.role === 'worker' ? null : u.district, u.address].filter(Boolean).join(' · ') || '—'}
+                      {(u.role === 'administrator' || u.role === 'worker') && (
+                        <TerritoryEditor
+                          key={`${u.user_id}:${(u.territories ?? []).join(';')}`}
+                          user={u}
+                          all={allDistricts}
+                          onSaved={(nu) => setUsers((list) => list.map((x) => (x.user_id === nu.user_id ? { ...x, ...nu } : x)))}
+                        />
+                      )}
+                    </td>
                     <td>
                       {u.active !== false ? (
                         <span style={{ color: 'var(--ok)', fontWeight: 600 }}>Активен</span>
