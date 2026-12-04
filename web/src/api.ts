@@ -393,12 +393,35 @@ export interface Ok {
 export type CaseKind = 'broken_promise' | 'open_promise' | 'returned' | 'ping_pong' | 'ignored';
 export type AnswerOutcome = 'done' | 'promise' | 'redirect' | 'refusal' | 'formal' | 'empty' | 'explain';
 
+/** Названия исходов и видов случаев для экрана — коды пользователю не показываем. */
+export const ANSWER_OUTCOMES: AnswerOutcome[] = ['done', 'promise', 'redirect', 'refusal', 'formal', 'empty', 'explain'];
+export const ANSWER_OUTCOME_LABEL: Record<AnswerOutcome, string> = {
+  done: 'Сообщили, что устранено',
+  promise: 'Пообещали сделать',
+  redirect: 'Переадресовали',
+  refusal: 'Отказали или не нашли нарушений',
+  formal: 'Формальный ответ',
+  empty: 'Ответа нет',
+  explain: 'Разъяснили правила',
+};
+export const CASE_KINDS: CaseKind[] = ['broken_promise', 'open_promise', 'returned', 'ping_pong', 'ignored'];
+export const CASE_KIND_LABEL: Record<CaseKind, string> = {
+  broken_promise: 'Обещание не выполнено',
+  open_promise: 'Обещание без срока, жалобы идут',
+  returned: 'Вернулись после «устранено»',
+  ping_pong: 'Переадресация по кругу',
+  ignored: 'Нет ответа по существу',
+};
+
+/** Обращение в ленте с исходом ответа. */
 export interface AnswerSummary {
   appeal_id: number;
+  date: string;
   outcome: AnswerOutcome;
-  outcomes_all: string;
+  outcomes_all: AnswerOutcome[];
   due_date: string | null;
   answer_date: string | null;
+  answer_date_source: 'text' | 'estimate' | null;
   evidence: string | null;
   org_raw: string | null;
   text: string;
@@ -408,9 +431,11 @@ export interface AnswerSummary {
   group_code: string | null;
   municipality: string | null;
   agency: string | null;
-  date: string;
 }
 export interface AnswersPage {
+  /** false — таблицы контроля ответов для города ещё не посчитаны */
+  ready: boolean;
+  note?: string;
   total: number;
   items: AnswerSummary[];
 }
@@ -418,43 +443,52 @@ export interface AnswersPage {
 export interface CaseItem {
   case_id: number;
   kind: CaseKind;
+  serial: boolean;
   house_id: number;
-  address: string;
-  district: string;
-  municipality: string;
+  address: string | null;
+  district: string | null;
   group_code: string;
-  first_appeal_id: number;
-  next_appeal_id: number;
-  first_date: string;
-  next_date: string;
-  first_outcome: AnswerOutcome;
-  next_outcome: AnswerOutcome;
-  first_evidence: string | null;
-  next_evidence: string | null;
-  first_text: string;
-  next_text: string;
-  first_agency: string | null;
+  group_name: string;
+  subject: string | null;
+  agency: string | null;
+  urgency: string | null;
   due_date: string | null;
   days_after: number;
-  serial: boolean;
+  answer_date: string | null;
+  answer_date_source: 'text' | 'estimate' | null;
+  first_appeal_id: number;
+  first_date: string;
+  first_text: string;
+  /** ответ ведомства без обращения к заявителю */
+  first_answer: string;
+  first_outcome: AnswerOutcome | null;
+  /** фрагмент ответа, по которому найден случай (обещание, «устранено», переадресация) */
+  first_evidence: string | null;
+  next_appeal_id: number;
+  next_date: string;
+  next_text: string;
+  next_answer: string;
+  next_outcome: AnswerOutcome | null;
+  next_evidence: string | null;
 }
 export interface AnswersCasesPage {
+  ready: boolean;
+  note?: string;
   total: number;
   items: CaseItem[];
+  /** true — на сервере есть привязка домов к компаниям и фильтр org_id работает */
+  org_filter: boolean;
+}
+export interface AnswersFilters {
+  ready: boolean;
+  agencies: string[];
+  municipalities: string[];
+  groups: { code: string; name: string }[];
 }
 
-export interface AgencyRow {
-  agency: string;
+export interface AnswerShares {
   total: number;
-  share_done: number;
-  share_promise: number;
-  share_redirect: number;
-  share_refusal: number;
-  share_formal: number;
-}
-export interface AnswersSummaryData {
-  total: number;
-  by_outcome: Record<AnswerOutcome, number>;
+  promises: number;
   share_done: number;
   share_promise: number;
   share_redirect: number;
@@ -462,15 +496,44 @@ export interface AnswersSummaryData {
   share_formal: number;
   share_empty: number;
   share_explain: number;
+}
+export interface AgencyRow extends AnswerShares {
+  agency: string;
+  /** случаев «обещание не выполнено» и их доля от ответов с обещанием */
+  broken: number;
+  share_broken: number;
+}
+export interface AnswerGroupRow extends AnswerShares {
+  group_code: string;
+  group_name: string;
+}
+export interface AnswersSummaryData extends Omit<AnswerShares, 'promises'> {
+  ready: boolean;
+  note?: string;
+  by_outcome: Record<AnswerOutcome, number>;
+  promises: number;
+  promises_with_due: number;
   agency_by: AgencyRow[];
+  group_by: AnswerGroupRow[];
+  /** кварталы, за которые есть ответы: «2026-1» */
+  quarters: string[];
   cases_total: number;
   cases_by_kind: Record<CaseKind, number>;
 }
 export interface AnswersProofData {
+  ready: boolean;
+  note: string;
+  /** точность на размеченной выборке не измерялась — всегда false, пока разметки нет */
+  accuracy_measured: boolean;
   outcomes_parsed: number;
+  by_outcome: Record<AnswerOutcome, number>;
+  promises: number;
+  promises_with_due: number;
+  answer_date_from_text: number;
   cases_found: number;
   cases_by_kind: Record<CaseKind, number>;
-  note: string;
+  cases_serial_by_kind: Record<CaseKind, number>;
+  created_at: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -933,6 +996,7 @@ export const api = {
     limit?: number;
     offset?: number;
   }) => request<AnswersCasesPage>('GET', '/real/answers/cases', params),
+  answersFilters: () => request<AnswersFilters>('GET', '/real/answers/filters'),
   answersSummary: (params?: {
     date_from?: string;
     date_to?: string;

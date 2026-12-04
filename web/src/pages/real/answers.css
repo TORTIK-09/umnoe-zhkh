@@ -1,0 +1,382 @@
+/* Спека 2: стили экранов «Контроль ответов» (web/src/pages/real/Answers*.tsx). Все классы начинаются с «an-».
+   Размеры заданы в px нарочно: у приложения базовый размер 14 px, а здесь текст не меньше 16 px
+   и кнопки не ниже 44 px. */
+
+.an {
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  --an-alert-bg: #fbe3e1;
+  --an-alert-ink: #7d1019;
+  --an-alert-line: #d98a8f;
+  --an-warn-bg: #fbeebf;
+  --an-warn-ink: #4a3600;
+  --an-warn-line: #d9b84a;
+  --an-calm-bg: #e3ebf1;
+  --an-calm-ink: #1d3144;
+  --an-calm-line: #a9bccb;
+}
+:root[data-theme='dark'] .an {
+  --an-alert-bg: #43191c;
+  --an-alert-ink: #ffd2d2;
+  --an-alert-line: #96444a;
+  --an-warn-bg: #3d3210;
+  --an-warn-ink: #f6e3a1;
+  --an-warn-line: #86702a;
+  --an-calm-bg: #23323d;
+  --an-calm-ink: #dce8f2;
+  --an-calm-line: #46596a;
+}
+.an h1 {
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.an h2 {
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.an h3 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.an p {
+  max-width: 78ch;
+}
+.an-lead {
+  color: var(--ink-2);
+}
+.an a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* общие состояния и кнопки приложения внутри этих страниц — тоже 16 px */
+.an .state-title {
+  font-size: 18px;
+}
+.an .state-text,
+.an .pager,
+.an .pager .num {
+  font-size: 16px;
+}
+.an .btn,
+.an .pager .btn {
+  font-size: 16px;
+  min-height: 44px;
+  padding: 8px 18px;
+}
+.an .skeleton {
+  height: 16px;
+}
+
+/* --- вкладки раздела --- */
+.an-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.an .an-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.an .an-tabs a:hover {
+  border-color: var(--ink-3);
+}
+.an .an-tabs a.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+
+/* --- фильтры --- */
+.an-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 18px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.an-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.an-field > span {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.an-field select {
+  font: inherit;
+  font-size: 16px;
+  min-height: 44px;
+  max-width: min(340px, 100%);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.an-field select:focus-visible,
+.an-check input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.an-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  user-select: none;
+}
+.an-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.an-filters-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.an-count {
+  font-weight: 600;
+}
+.an-note {
+  padding: 14px 18px;
+  border: 1px solid var(--an-warn-line);
+  border-left-width: 5px;
+  border-radius: 8px;
+  background: var(--an-warn-bg);
+  color: var(--an-warn-ink);
+}
+.an-note p + p {
+  margin-top: 8px;
+}
+
+/* --- число-плитки --- */
+.an-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+.an .an-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.an a.an-kpi:hover {
+  border-color: var(--ink-3);
+}
+.an-kpi-num {
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.an-kpi-label {
+  font-weight: 600;
+}
+.an-kpi-hint {
+  color: var(--ink-2);
+}
+.an-kpi-alert {
+  border-left: 5px solid var(--crit);
+}
+
+/* --- таблицы --- */
+.an-table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.an-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+.an-table th,
+.an-table td {
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line-soft);
+}
+.an-table th {
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--surface-2);
+}
+.an-table tr:last-child td {
+  border-bottom: none;
+}
+.an-table .an-num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.an-sub {
+  display: block;
+  color: var(--ink-2);
+}
+
+/* --- карточка случая --- */
+.an-cases {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.an-case {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--ink-3);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.an-case-broken_promise,
+.an-case-returned {
+  border-left-color: var(--crit);
+}
+.an-case-open_promise,
+.an-case-ignored {
+  border-left-color: var(--watch);
+}
+.an-case-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.an-kind,
+.an-tag,
+.an-urgent,
+.an-outcome {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--an-calm-line);
+  background: var(--an-calm-bg);
+  color: var(--an-calm-ink);
+  font-weight: 600;
+}
+.an-kind-broken_promise,
+.an-kind-returned,
+.an-urgent {
+  border-color: var(--an-alert-line);
+  background: var(--an-alert-bg);
+  color: var(--an-alert-ink);
+}
+.an-kind-open_promise,
+.an-kind-ignored {
+  border-color: var(--an-warn-line);
+  background: var(--an-warn-bg);
+  color: var(--an-warn-ink);
+}
+.an-tag,
+.an-outcome {
+  font-weight: 500;
+}
+.an .an-address {
+  font-size: 18px;
+  font-weight: 600;
+}
+.an-meta {
+  color: var(--ink-2);
+}
+.an-verdict {
+  font-size: 17px;
+  font-weight: 500;
+}
+.an-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .an-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.an-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  min-width: 0;
+}
+.an-side-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.an-cap {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.an-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.an-text mark {
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+.an-due {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--mark-bg);
+  color: var(--mark-ink);
+  font-weight: 600;
+}
+.an-muted {
+  color: var(--ink-2);
+}
+.an .an-more {
+  align-self: flex-start;
+}
+.an ul {
+  margin: 0;
+  padding-left: 24px;
+  max-width: 78ch;
+}
+.an li + li {
+  margin-top: 6px;
+}

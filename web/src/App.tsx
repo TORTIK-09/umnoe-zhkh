@@ -19,6 +19,9 @@ import { AdminUsersPage } from './pages/AdminUsersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import TasksPage from './pages/tasks/TasksPage';
 import OrgsFrame from './pages/real/OrgsFrame';
+import { AnswersCases } from './pages/real/AnswersCases';
+import { AnswersSummary } from './pages/real/AnswersSummary';
+import { AnswersProof } from './pages/real/AnswersProof';
 
 const ADMIN_NAV: { to: string; label: string }[] = [
   { to: '/tasks', label: 'Заявки' },
@@ -26,6 +29,7 @@ const ADMIN_NAV: { to: string; label: string }[] = [
   { to: '/map', label: 'Карта' },
   { to: '/appeals', label: 'Обращения' },
   { to: '/topics', label: 'Новые темы' },
+  { to: '/answers', label: 'Контроль ответов' },
   { to: '/orgs', label: 'Компании' },
   { to: '/proof', label: 'Доказательство' },
   { to: '/admin', label: 'Пользователи и почта' },
@@ -40,6 +44,7 @@ const ADMINISTRATOR_NAV: { to: string; label: string }[] = [
   { to: '/map', label: 'Карта' },
   { to: '/appeals', label: 'Обращения' },
   { to: '/topics', label: 'Новые темы' },
+  { to: '/answers', label: 'Контроль ответов' },
   { to: '/orgs', label: 'Компании' },
   { to: '/proof', label: 'Доказательство' },
   { to: '/worker', label: 'Жалобы (Работник)' },
@@ -262,6 +267,9 @@ function Shell({
                 <Route path="/topics" element={<NewTopics />} />
                 <Route path="/proof" element={<Proof />} />
                 <Route path="/orgs" element={<OrgsFrame />} />
+                <Route path="/answers" element={<AnswersCases />} />
+                <Route path="/answers/summary" element={<AnswersSummary />} />
+                <Route path="/answers/proof" element={<AnswersProof />} />
               </>
             )}
             {user.role === 'admin' && <Route path="/admin" element={<AdminUsersPage />} />}
