@@ -1,0 +1,27 @@
+{
+  "_comment": "Справочник муниципалитетов Калининградской области. 22 муниципалитета. email пока — общий ящик для показа.",
+  "items": [
+    {"code": "kaliningrad", "name": "г. Калининград", "email": "mun_kaliningrad@anisim-site.ru"},
+    {"code": "sovetsk", "name": "г. Советск", "email": "mun_sovetsk@anisim-site.ru"},
+    {"code": "chernyakhovsk", "name": "г. Черняховск", "email": "mun_chernyakhovsk@anisim-site.ru"},
+    {"code": "baltijsk", "name": "г. Балтийск", "email": "mun_baltijsk@anisim-site.ru"},
+    {"code": "gvardeysk", "name": "г. Гвардейск", "email": "mun_gvardeysk@anisim-site.ru"},
+    {"code": "gusev", "name": "г. Гусев", "email": "mun_gusev@anisim-site.ru"},
+    {"code": "zelionogradsk", "name": "г. Зеленоградск", "email": "mun_zelionogradsk@anisim-site.ru"},
+    {"code": "krasnoznamensk", "name": "г. Краснознаменск", "email": "mun_krasnoznamensk@anisim-site.ru"},
+    {"code": "mamonyvo", "name": "г. Мамоново", "email": "mun_mamonyvo@anisim-site.ru"},
+    {"code": "neman", "name": "г. Неман", "email": "mun_neman@anisim-site.ru"},
+    {"code": "ozersk", "name": "г. Озёрск", "email": "mun_ozersk@anisim-site.ru"},
+    {"code": "pionersky", "name": "г. Пионерский", "email": "mun_pionersky@anisim-site.ru"},
+    {"code": "polessk", "name": "г. Полесск", "email": "mun_polessk@anisim-site.ru"},
+    {"code": "pravdinsk", "name": "г. Правдинск", "email": "mun_pravdinsk@anisim-site.ru"},
+    {"code": "svetlogorsk", "name": "г. Светлогорск", "email": "mun_svetlogorsk@anisim-site.ru"},
+    {"code": "svetly", "name": "г. Светлый", "email": "mun_svetly@anisim-site.ru"},
+    {"code": "bagrationovsk", "name": "Багратионовский р-н", "email": "mun_bagrationovsk@anisim-site.ru"},
+    {"code": "guryevsk", "name": "Гурьевский р-н", "email": "mun_guryevsk@anisim-site.ru"},
+    {"code": "gvardeysky", "name": "Гвардейский р-н", "email": "mun_gvardeysky@anisim-site.ru"},
+    {"code": "zelionogradsky", "name": "Зеленоградский р-н", "email": "mun_zelionogradsky@anisim-site.ru"},
+    {"code": "krasnoznamensky", "name": "Краснознаменский р-н", "email": "mun_krasnoznamensky@anisim-site.ru"},
+    {"code": "nemansky", "name": "Неманский р-н", "email": "mun_nemansky@anisim-site.ru"}
+  ]
+}
