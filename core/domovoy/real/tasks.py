@@ -809,8 +809,9 @@ def _columns(con, table: str) -> set[str]:
     return {r[1] for r in con.execute(text(f"PRAGMA table_info({table})"))}
 
 
-def source_appeals(con, since: date, until: date) -> list[dict]:
-    """Обращения, из которых делаются заявки. Работает и в настоящем, и в вымышленном городе."""
+def source_appeals(con, since: date, until: date, only: int | None = None) -> list[dict]:
+    """Обращения, из которых делаются заявки. Работает и в настоящем, и в вымышленном городе.
+    only — взять одно обращение по номеру, не глядя на даты."""
     ac, hc = _columns(con, "appeals"), _columns(con, "houses")
     grp = "a.group_code" if "group_code" in ac else "NULL"
     mun = "COALESCE(a.municipality, h.district)" if "municipality" in ac else "h.district"
@@ -822,8 +823,9 @@ def source_appeals(con, since: date, until: date) -> list[dict]:
     rows = con.execute(text(
         f"SELECT a.appeal_id, a.day, a.house_id, {mun} AS municipality, {grp} AS group_code, a.topic, a.channel, "
         f"a.text, {addr} AS address, {street} AS street FROM appeals a LEFT JOIN houses h ON h.house_id = a.house_id "
-        f"WHERE a.day >= :a AND a.day <= :b AND a.appeal_id NOT IN (SELECT appeal_id FROM t_tasks) "
-        f"ORDER BY a.day, a.appeal_id"), {"a": iso(since), "b": iso(until)}).mappings().all()
+        f"WHERE {'a.appeal_id = :only' if only is not None else 'a.day >= :a AND a.day <= :b'} "
+        f"AND a.appeal_id NOT IN (SELECT appeal_id FROM t_tasks) "
+        f"ORDER BY a.day, a.appeal_id"), {"a": iso(since), "b": iso(until), "only": only}).mappings().all()
     demo = rules()["demo_groups"]
     out = []
     for r in rows:
@@ -909,6 +911,24 @@ def sync(con, today: date, on_created=None) -> int:
             on_created(con, t)
         n += 1
     return n
+
+
+def create_task(con, a: dict, today: date, on_created=None, applicant_email: str | None = None) -> dict:
+    """Одна заявка из одного обращения — для приёма из внешних систем (intake.py). Те же правила, что в sync."""
+    hid, grp, created = a.get("house_id"), a["group_code"], day(a["day"])
+    prev, n = None, 0
+    if hid is not None:
+        prev = con.execute(text("SELECT MAX(closed_at) FROM t_tasks WHERE status IN ('resolved_reply', 'accepted') "
+                                "AND house_id = :h AND group_code = :g"), {"h": hid, "g": grp}).scalar()
+        n = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE house_id = :h AND group_code = :g AND created_at >= :d"),
+                        {"h": hid, "g": grp, "d": iso(today - timedelta(days=90))}).scalar() or 0
+    returned = bool(prev and 0 <= (created - day(prev)).days <= RETURN_DAYS)
+    t = {**TASK_DEFAULTS, **new_task(a, repeated=n >= 2, returned=returned), "applicant_email": applicant_email}
+    t["task_id"] = int(con.execute(text(INSERT_TASK), t).lastrowid)
+    log_event(con, t["task_id"], "created", today=today)
+    if on_created and not t["out_of_scope"]:
+        on_created(con, t)
+    return t
 
 
 # ------------------------------------------------------------------ данные для показа
