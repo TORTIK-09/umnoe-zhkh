@@ -112,7 +112,7 @@ def test_only_main_admin_can_see_and_change(tmp_path, monkeypatch, env):
     assert r.status_code == 422 and "http" in r.json()["detail"]
     monkeypatch.setattr(httpx, "request", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("x")))
     r = c.post("/api/admin/ai", json={"mode": "remote", "url": "http://192.168.1.20:8100"}, headers=h).json()
-    assert r["ok"] is False and r["mode"] == "remote" and r["error"]          # сохранено, но служба не отвечает
+    assert r["ok"] is None and r["mode"] == "remote"                          # сохранено сразу, в сеть при сохранении не ходим
     assert "DOMOVOY_AI_URL=http://192.168.1.20:8100" in env.read_text(encoding="utf-8")
     assert c.post("/api/admin/ai/check", json={"text": "Течёт крыша"}, headers=h).json()["sample"] is None
 

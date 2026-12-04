@@ -12,8 +12,10 @@ def register_ai(app, J) -> None:
     def admin(request: Request) -> dict:
         return app.state.require_user(request, allowed_roles=("admin",))
 
-    def view() -> dict:
-        st = AI.status()
+    def view(probe: bool = False) -> dict:
+        """Настройки для страницы. Без probe в сеть не ходит: страница открывается и сохраняет сразу,
+        а связь проверяется отдельно, по шагам (/probe)."""
+        st = AI.status() if probe else {**AI.settings(), "ok": None, "model": None, "device": None, "error": None}
         return {**st, "mode_name": MODE_NAMES[st["mode"]], "machine": AI.machine(),
                 "env_file": AI.env_path().name, "local_example": AI.LOCAL_DEFAULT}
 
@@ -37,7 +39,7 @@ def register_ai(app, J) -> None:
     def check(request: Request, text: str = Body("", embed=True)):
         """Проверка связи; с текстом — ещё и пробный разбор одного обращения."""
         admin(request)
-        st = view()
+        st = view(probe=True)
         sample = None
         if st["ok"] and text.strip():
             try:

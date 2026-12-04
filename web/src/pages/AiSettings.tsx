@@ -13,7 +13,7 @@ interface AiState {
   local_url: string;
   local_example: string;
   active_url: string;
-  ok: boolean;
+  ok: boolean | null;
   model: string | null;
   device: string | null;
   error: string | null;
@@ -60,6 +60,7 @@ export default function AiSettings() {
   const [saved, setSaved] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[] | null>(null);
   const stepsBox = useRef<HTMLElement>(null);
+  const [auto, setAuto] = useState(false);
 
   const apply = (d: AiState) => {
     setData(d);
@@ -70,7 +71,10 @@ export default function AiSettings() {
 
   useEffect(() => {
     call<AiState>('GET', '/admin/ai')
-      .then(apply)
+      .then((d) => {
+        apply(d);
+        if (d.mode !== 'off') setAuto(true); // при открытии страницы сразу проверяем связь, без прокрутки
+      })
       .catch((e) => setError(errorText(e)));
   }, []);
 
@@ -91,6 +95,7 @@ export default function AiSettings() {
 
   const save = async () => {
     setSteps(null);
+    if (mode !== 'off') toSteps(); // сразу подводим к разделу проверки: на небольшом экране он ниже края
     let nextMode: Mode = 'off';
     await run(
       () => call<AiState>('POST', '/admin/ai', undefined, { mode, url: url.trim(), local_url: localUrl.trim() }),
@@ -103,7 +108,9 @@ export default function AiSettings() {
   };
 
   // Проверка идёт по шагам, каждый шаг — отдельный запрос: человек видит, на чём именно остановилось.
-  const check = async () => {
+  const toSteps = () => setTimeout(() => stepsBox.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+
+  const check = async (scroll = true) => {
     setBusy(true);
     setError(null);
     let list: Step[] = STEPS.map((x) => ({ ...x, state: 'wait' }));
@@ -112,8 +119,7 @@ export default function AiSettings() {
       setSteps(list);
     };
     setSteps(list);
-    // после «Сохранить» шаги оказываются ниже экрана — подводим к ним
-    setTimeout(() => stepsBox.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    if (scroll) toSteps();
     let failed = false;
     for (let i = 0; i < list.length; i++) {
       if (failed) {
@@ -130,13 +136,15 @@ export default function AiSettings() {
         failed = true;
       }
     }
-    try {
-      setData(await call<AiState>('GET', '/admin/ai'));
-    } catch {
-      /* состояние вверху страницы обновится при следующем открытии */
-    }
     setBusy(false);
   };
+
+  useEffect(() => {
+    if (auto) {
+      setAuto(false);
+      void check(false);
+    }
+  }, [auto]);
 
   if (!data && !error) {
     return (
@@ -147,6 +155,8 @@ export default function AiSettings() {
     );
   }
 
+  const failedStep = steps?.find((x) => x.state === 'fail');
+  const link = !steps ? 'none' : failedStep ? 'fail' : steps.every((x) => x.state === 'ok') ? 'ok' : 'run';
   const m = data?.machine;
   const changed = !!data && (mode !== data.mode || url.trim() !== (data.url || '') || localUrl.trim() !== (data.local_url || ''));
 
@@ -181,24 +191,26 @@ export default function AiSettings() {
               Режим: <b>{data.mode_name}</b>.{' '}
               {data.mode === 'off' ? (
                 <Mark tone="info">нейросеть не используется</Mark>
-              ) : data.ok ? (
+              ) : link === 'ok' ? (
                 <Mark tone="ok">связь есть</Mark>
-              ) : (
+              ) : link === 'fail' ? (
                 <Mark tone="alert">связи нет</Mark>
+              ) : link === 'run' ? (
+                <Mark tone="info">проверяем связь…</Mark>
+              ) : (
+                <Mark tone="info">связь не проверялась</Mark>
               )}
             </p>
             {data.mode !== 'off' && (
               <p>
                 Адрес службы: <b>{data.active_url || 'не указан'}</b>
-                {data.ok && data.model ? (
-                  <>
-                    . Модель: <b>{data.model}</b>
-                    {data.device ? `, работает на: ${data.device}` : ''}
-                  </>
-                ) : null}
               </p>
             )}
-            {data.mode !== 'off' && !data.ok && data.error && <p role="alert">{data.error}. Система продолжает работать без нейросети.</p>}
+            {data.mode !== 'off' && failedStep && (
+              <p role="alert">
+                {failedStep.text} Система продолжает работать без нейросети. Подробности — ниже, в разделе «Проверить подключение».
+              </p>
+            )}
           </section>
 
           <section style={CARD}>
@@ -280,7 +292,7 @@ export default function AiSettings() {
             </label>
             <textarea id="ai-sample" value={sample} onChange={(e) => setSample(e.target.value)} rows={3} style={{ width: '100%', fontSize: 16, padding: 10 }} />
             <div style={{ marginTop: 12 }}>
-              <BigButton onClick={check} disabled={busy || data.mode === 'off'}>
+              <BigButton onClick={() => check()} disabled={busy || data.mode === 'off'}>
                 {busy ? 'Проверяем…' : 'Проверить'}
               </BigButton>
               {data.mode === 'off' && <span style={{ marginLeft: 12 }}>Подключение выключено — проверять нечего.</span>}
