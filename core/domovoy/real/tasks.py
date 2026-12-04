@@ -88,6 +88,10 @@ SCHEMA = (
         PRIMARY KEY (date, user_id)
     )""",
     "CREATE TABLE IF NOT EXISTS t_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    """CREATE TABLE IF NOT EXISTS t_unparsed (
+        unparsed_id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, subject TEXT, body TEXT,
+        source TEXT, resolved INTEGER NOT NULL DEFAULT 0
+    )""",
     "CREATE INDEX IF NOT EXISTS ix_tt_status ON t_tasks(status)",
     "CREATE INDEX IF NOT EXISTS ix_tt_assignee ON t_tasks(assignee_id, status)",
     "CREATE INDEX IF NOT EXISTS ix_tt_house ON t_tasks(house_id, group_code)",

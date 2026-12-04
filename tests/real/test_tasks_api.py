@@ -157,3 +157,23 @@ def test_no_applicant_email_in_events(app):
         assert con.execute("SELECT COUNT(*) FROM t_tasks").fetchone()[0] > 0
     finally:
         con.close()
+
+
+def test_letters_routes(c):
+    ha, hi = _h(c, ADMINISTRATOR), _h(c, INSP1)
+    tid = c.get("/api/real/tasks/review?limit=500", headers=ha).json()["items"][-1]["task_id"]
+    body = {"task_id": tid, "to_kind": "municipality", "reply": "accepted"}
+    assert c.post("/api/real/tasks/letters/reply", json=body, headers=hi).status_code == 403      # инспектор ответ не отмечает
+    r = c.post("/api/real/tasks/letters/reply", json=body, headers=ha)
+    assert r.status_code == 200 and r.json()["status"] == "accepted"
+    assert c.post("/api/real/tasks/letters/reply", json={**body, "reply": "maybe"}, headers=ha).status_code == 422
+    mine = c.get("/api/real/tasks/my/letters", headers=hi)
+    assert mine.status_code == 200
+    own = {x["task_id"] for x in _my(c, INSP1)}
+    assert all(x["task_id"] in own and x["to_name"] and x["reply_name"] for x in mine.json()["items"])
+    assert c.get("/api/real/tasks/my/letters", headers=ha).status_code == 403
+    assert c.get("/api/real/tasks/letters/unparsed", headers=hi).status_code == 403
+    r = c.post("/api/real/tasks/letters/incoming", json={"subject": "Вопрос", "body": "Когда ответите?"}, headers=ha)
+    assert r.status_code == 200 and r.json()["parsed"] is False
+    assert len(c.get("/api/real/tasks/letters/unparsed", headers=ha).json()["items"]) == 1
+    assert c.post("/api/real/tasks/letters/send", json={"limit": 5}, headers=ha).json()["ok"] is True
