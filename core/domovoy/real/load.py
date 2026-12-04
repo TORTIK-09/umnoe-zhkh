@@ -128,6 +128,19 @@ def set_inspector(con, user_id: int, today: date, actor_id: int, capacity: int |
                 {"u": int(user_id), "c": cap, "a": int(ab)})
     if districts is not None:                              # районы большого города — необязательное поле, только для отбора
         clean = sorted({" ".join(str(d).split()) for d in districts if str(d).strip()})
+        if clean:
+            # район можно указать, только если за инспектором закреплён муниципалитет, где районы есть
+            from . import districts as DS                  # noqa: PLC0415
+            DS.ensure(con)
+            own = [t.strip() for t in str(con.execute(text("SELECT district FROM portal_users WHERE user_id = :u"),
+                                                     {"u": int(user_id)}).scalar() or "").split(";") if t.strip()]
+            names = DS.districts_of(con)
+            allowed = {d for m in own for d in names.get(m, [])}
+            if not allowed:
+                raise T.TaskError("Район указывают, только если за инспектором закреплён муниципалитет, в котором есть районы "
+                                  "(например, Калининград)", 422)
+            if not set(clean) <= allowed:
+                raise T.TaskError("Этих районов нет в муниципалитетах инспектора: " + ", ".join(sorted(set(clean) - allowed)), 422)
         con.execute(text("UPDATE t_inspectors SET districts = :d WHERE user_id = :u"), {"d": ";".join(clean) or None, "u": int(user_id)})
     saved = con.execute(text("SELECT districts FROM t_inspectors WHERE user_id = :u"), {"u": int(user_id)}).scalar() or ""
     out = {"user_id": int(user_id), "capacity": cap, "absent": ab, "moved": 0, "left": [],

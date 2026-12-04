@@ -18,7 +18,7 @@ export interface DistrictGroup {
  */
 export function districtGroups(names: DistrictNames, territories: string[], saved: string[] = []): DistrictGroup[] {
   const groups = Object.keys(names)
-    .filter((m) => names[m].length > 0 && (territories.length === 0 || territories.includes(m)))
+    .filter((m) => names[m].length > 0 && territories.includes(m)) // район есть только у инспектора большого города
     .sort((a, b) => a.localeCompare(b, 'ru'))
     .map((m) => ({ municipality: m, districts: names[m] }));
   const known = new Set(groups.flatMap((g) => g.districts));

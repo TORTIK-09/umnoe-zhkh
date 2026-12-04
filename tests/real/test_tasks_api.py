@@ -202,21 +202,40 @@ def test_letters_routes(c):
 def test_district_directory_and_inspector_districts(c):
     ha, hi = _h(c, ADMINISTRATOR), _h(c, INSP1)
     assert c.get("/api/real/districts", headers=hi).status_code == 403
-    d = c.get("/api/real/districts?q=невского", headers=ha).json()
-    assert d["all"] > 900 and d["items"] and all("невского" in x["street_key"] for x in d["items"])
-    assert d["districts"]["Калининград"] == ["Ленинградский район", "Московский район", "Центральный район"]
-    r = c.post("/api/real/districts", json={"municipality": "Калининград", "street_name": "улица Выдуманная", "district": "Московский район"}, headers=ha)
+    d = c.get("/api/real/districts", headers=ha).json()
+    assert len(d["districts"]) == 3 and d["all"] >= 3 and d["without_district"] == 0      # вымышленный город: кварталы у трёх больших
+    mun = max(d["districts"], key=lambda m: len(d["districts"][m]))
+    quarters = d["districts"][mun] + ["Южный квартал"]
+    r = c.post("/api/real/districts", json={"municipality": mun, "street_name": "улица Выдуманная", "district": quarters[0]}, headers=ha)
     assert r.status_code == 200 and r.json()["street_key"] == "выдуманная"
     row = c.get("/api/real/districts?q=Выдуманная", headers=ha).json()["items"][0]
-    assert row["district"] == "Московский район" and row["manual"]
-    c.post("/api/real/districts", json={"municipality": "Калининград", "street_name": "Выдуманная", "district": "Центральный район"}, headers=ha)
-    assert c.get("/api/real/districts?q=Выдуманная", headers=ha).json()["items"][0]["district"] == "Центральный район"
-    assert c.post("/api/real/districts/delete", json={"municipality": "Калининград", "street_key": "выдуманная"}, headers=ha).status_code == 200
+    assert row["district"] == quarters[0] and row["manual"]
+    c.post("/api/real/districts", json={"municipality": mun, "street_name": "Выдуманная", "district": quarters[1]}, headers=ha)
+    assert c.get("/api/real/districts?q=Выдуманная", headers=ha).json()["items"][0]["district"] == quarters[1]
+    assert c.post("/api/real/districts/delete", json={"municipality": mun, "street_key": "выдуманная"}, headers=ha).status_code == 200
     assert c.get("/api/real/districts?q=Выдуманная", headers=ha).json()["total"] == 0
-    assert c.post("/api/real/districts", json={"municipality": "Калининград", "street_name": " ", "district": "x"}, headers=ha).status_code == 422
+    assert c.post("/api/real/districts", json={"municipality": mun, "street_name": " ", "district": "x"}, headers=ha).status_code == 422
 
-    uid = next(i["user_id"] for i in c.get("/api/real/tasks/load", headers=ha).json()["inspectors"] if "Орлова" in i["name"])
-    r = c.post(f"/api/real/inspectors/{uid}", json={"districts": ["Московский район"]}, headers=ha)
-    assert r.status_code == 200 and r.json()["districts"] == ["Московский район"]
-    assert c.get("/api/real/tasks/my", headers=hi).json()["my_districts"] == ["Московский район"]
-    assert next(i for i in c.get("/api/real/tasks/load", headers=ha).json()["inspectors"] if i["user_id"] == uid)["districts"] == ["Московский район"]
+    people = c.get("/api/real/tasks/load", headers=ha).json()["inspectors"]
+    big = next(i for i in people if "Орлова" in i["name"])            # закреплён за большим муниципалитетом, район уже указан
+    assert big["territories"] and big["districts"] and set(big["districts"]) <= set(d["districts"][big["territories"][0]])
+    assert c.get("/api/real/tasks/my", headers=hi).json()["my_districts"] == big["districts"]
+    own = d["districts"][big["territories"][0]]
+    r = c.post(f"/api/real/inspectors/{big['user_id']}", json={"districts": own[:2]}, headers=ha)
+    assert r.status_code == 200 and r.json()["districts"] == sorted(own[:2])
+    assert c.post(f"/api/real/inspectors/{big['user_id']}", json={"districts": ["Чужой район"]}, headers=ha).status_code == 422
+    plain = next(i for i in people if not any(t in d["districts"] for t in i["territories"]))      # у его муниципалитета районов нет
+    r = c.post(f"/api/real/inspectors/{plain['user_id']}", json={"districts": own[:1]}, headers=ha)
+    assert r.status_code == 422 and "закреплён муниципалитет" in r.json()["detail"]
+    assert c.post(f"/api/real/inspectors/{plain['user_id']}", json={"districts": []}, headers=ha).status_code == 200
+
+
+def test_kaliningrad_street_directory_seed():
+    from domovoy.real.districts import Resolver, norm_street, seed_data
+    data = seed_data()
+    assert data["municipality"] == "Калининград" and len(data["streets"]) > 900
+    assert data["districts"] == ["Ленинградский район", "Московский район", "Центральный район"]
+    r = Resolver([("Калининград", s["key"], s["district"]) for s in data["streets"] if s["district"]])
+    assert r.get("Калининград", "А.Невского") == r.get("Калининград", "улица Александра Невского") == "Ленинградский район"
+    assert r.get("Калининград", "УлКрасная") == "Центральный район" and r.get("Гурьевский округ", "Красная") is None
+    assert norm_street("Пр-кт. Ленинский") == norm_street("Ленинский проспект") == "ленинский"

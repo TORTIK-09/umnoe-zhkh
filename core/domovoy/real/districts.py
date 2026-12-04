@@ -46,17 +46,45 @@ def seed_data() -> dict:
     return json.loads((HERE / "districts.json").read_text(encoding="utf-8"))
 
 
+DEMO_QUARTERS = ("Северный квартал", "Центральный квартал", "Южный квартал")
+DEMO_BIG = 3        # в вымышленном городе районы есть у трёх самых больших муниципалитетов, у остальных — нет
+
+
 def ensure(con) -> None:
-    """Создаёт таблицу и дополняет её улицами из начальных данных; ручные правки не трогает."""
+    """Создаёт таблицу и наполняет её начальными данными; ручные правки не трогает.
+
+    Настоящий город — улицы из districts.json. Вымышленный город — условное деление: три самых больших
+    муниципалитета разбиты на кварталы по улицам, у остальных районов нет (как у небольших округов в жизни).
+    """
     for stmt in SCHEMA:
         con.execute(text(stmt))
+    hc = {r[1] for r in con.execute(text("PRAGMA table_info(houses)"))}
+    here = [r[0] for r in con.execute(text(
+        "SELECT district FROM houses WHERE district IS NOT NULL GROUP BY district ORDER BY COUNT(*) DESC, district"))] \
+        if "district" in hc else []
     data = seed_data()
     have = {(r[0], r[1]) for r in con.execute(text("SELECT municipality, street_key FROM t_street_districts"))}
-    rows = [{"m": data["municipality"], "k": s["key"], "n": s["name"], "d": s.get("district"), "a": ";".join(s.get("also") or []) or None}
-            for s in data["streets"] if (data["municipality"], s["key"]) not in have]
+    if data["municipality"] in here:
+        rows = [{"m": data["municipality"], "k": s["key"], "n": s["name"], "d": s.get("district"),
+                 "a": ";".join(s.get("also") or []) or None, "src": "osm"}
+                for s in data["streets"] if (data["municipality"], s["key"]) not in have]
+    else:
+        # начальные данные чужого города здесь не нужны
+        con.execute(text("DELETE FROM t_street_districts WHERE source = 'osm' AND municipality = :m"), {"m": data["municipality"]})
+        rows = []
+        if "street" in hc and not con.execute(text("SELECT 1 FROM t_street_districts LIMIT 1")).first():
+            for mun in here[:DEMO_BIG]:
+                streets = sorted({r[0] for r in con.execute(text(
+                    "SELECT DISTINCT street FROM houses WHERE district = :m AND street IS NOT NULL"), {"m": mun})})
+                seen = set()
+                for i, name in enumerate(streets):
+                    key = norm_street(name)
+                    if key and key not in seen:
+                        seen.add(key)
+                        rows.append({"m": mun, "k": key, "n": name, "d": DEMO_QUARTERS[i % len(DEMO_QUARTERS)], "a": None, "src": "demo"})
     if rows:
         con.execute(text("INSERT INTO t_street_districts (municipality, street_key, street_name, district, also, source) "
-                         "VALUES (:m, :k, :n, :d, :a, 'osm')"), rows)
+                         "VALUES (:m, :k, :n, :d, :a, :src)"), rows)
 
 
 class Resolver:

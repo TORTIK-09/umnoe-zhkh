@@ -78,15 +78,28 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             from api.portal import _hash_password, _now_iso      # noqa: PLC0415
             have = con.execute(text("SELECT COUNT(*) FROM portal_users WHERE role = 'worker' AND active = 1")).scalar() or 0
             if have < 6:
-                known = {r[0] for r in con.execute(text("SELECT DISTINCT district FROM houses"))}
-                for email, name, terr in T.DEMO_INSPECTORS:
+                from domovoy.real import districts as DS             # noqa: PLC0415
+                DS.ensure(con)
+                known = [r[0] for r in con.execute(text(
+                    "SELECT district FROM houses WHERE district IS NOT NULL GROUP BY district ORDER BY COUNT(*) DESC, district"))]
+                names = DS.districts_of(con)
+                for n, (email, name, terr) in enumerate(T.DEMO_INSPECTORS):
                     if con.execute(text("SELECT 1 FROM portal_users WHERE lower(email) = :e"), {"e": email}).first():
                         continue
-                    own = ";".join(t for t in terr.split(";") if t in known) or None
-                    con.execute(text(
+                    own = [t for t in terr.split(";") if t in known]
+                    if not own and known:                 # вымышленный город: свои названия муниципалитетов
+                        own = [known[n % len(known)]] if n < 2 else [known[(n + 1) % len(known)], known[(n + 5) % len(known)]]
+                    res = con.execute(text(
                         "INSERT INTO portal_users (email, password_hash, full_name, role, district, created_at, active) "
                         "VALUES (:e, :p, :n, 'worker', :d, :c, 1)"),
-                        {"e": email, "p": _hash_password("worker123"), "n": name, "d": own, "c": _now_iso()})
+                        {"e": email, "p": _hash_password("worker123"), "n": name, "d": ";".join(dict.fromkeys(own)) or None, "c": _now_iso()})
+                    # первым двум — районы большого города; остальные закреплены просто за муниципалитетом
+                    mine = [d for m in own for d in names.get(m, [])]
+                    if n < 2 and mine:
+                        pick = mine[:1] if n == 0 else mine[1:3]
+                        con.execute(text("INSERT INTO t_inspectors (user_id, districts) VALUES (:u, :d) "
+                                         "ON CONFLICT(user_id) DO UPDATE SET districts = excluded.districts"),
+                                    {"u": int(res.lastrowid), "d": ";".join(pick) or None})
 
     ensure_users()
 
