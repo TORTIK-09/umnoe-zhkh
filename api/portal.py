@@ -478,8 +478,9 @@ def register_portal(
                 )
 
         # Замена Новоречинск -> Калининград в базе данных и метаданных
-        meta["city"] = "Калининград"
-        con.execute(text("UPDATE meta SET value = :v WHERE key = 'city'"), {"v": json.dumps("Калининград", ensure_ascii=False)})
+        if meta.get("kind") != "real":      # у настоящего города название задаёт сборка
+            meta["city"] = "Калининград"
+            con.execute(text("UPDATE meta SET value = :v WHERE key = 'city'"), {"v": json.dumps("Калининград", ensure_ascii=False)})
         con.execute(text("UPDATE portal_complaints SET user_email = replace(user_email, 'novorechinsk.ru', 'kaliningrad.ru') WHERE user_email LIKE '%novorechinsk%'"))
         con.execute(text("UPDATE portal_complaints SET text = replace(replace(text, 'Новоречинск', 'Калининград'), 'новоречинск', 'калининград') WHERE text LIKE '%оворечинск%'"))
         con.execute(text("UPDATE appeals SET raw_address = replace(raw_address, 'Новоречинск', 'Калининград') WHERE raw_address LIKE '%Новоречинск%'"))

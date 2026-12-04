@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Домовой — заявки инспектора: схема</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1d2127; --muted: #626a75; --line: #d9d6cd;
+    --accent: #1f5fa8; --accent-bg: #e6eef8;
+    --red: #b3372b; --red-bg: #fbe9e6;
+    --amber: #96640a; --amber-bg: #fbf0d6;
+    --green: #2c7248; --green-bg: #e3f2e8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181c; --card: #1e2227; --ink: #e8e9eb; --muted: #9aa2ad; --line: #353b43;
+      --accent: #7fb2ee; --accent-bg: #1d2f45;
+      --red: #f08f84; --red-bg: #40211e;
+      --amber: #e6b962; --amber-bg: #3b2f14;
+      --green: #7fcb9c; --green-bg: #1b3526;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1140px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; text-wrap: balance; }
+  h2 { font-size: 21px; margin: 0 0 4px; }
+  h3 { font-size: 16px; margin: 0 0 4px; }
+  .lead { color: var(--muted); max-width: 72ch; margin: 0 0 8px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 24px; margin-top: 20px; }
+  .num { display: inline-block; width: 28px; height: 28px; line-height: 28px; text-align: center;
+    border-radius: 50%; background: var(--accent); color: var(--card); font-weight: 700;
+    font-size: 15px; margin-right: 8px; }
+  .sub { color: var(--muted); margin: 0 0 18px; max-width: 78ch; }
+  .small { font-size: 13.5px; color: var(--muted); }
+
+  .flow { display: flex; align-items: stretch; overflow-x: auto; padding-bottom: 6px; }
+  .step { flex: 1 0 150px; border: 1.5px solid var(--line); border-radius: 10px; padding: 12px;
+    background: var(--bg); }
+  .step b { display: block; margin-bottom: 4px; }
+  .step.admin { border-color: var(--amber); background: var(--amber-bg); }
+  .step.sys { border-color: var(--accent); background: var(--accent-bg); }
+  .step.insp { border-color: var(--green); background: var(--green-bg); }
+  .arrow { flex: 0 0 28px; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 22px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px;
+    border-radius: 99px; margin-top: 6px; color: var(--card); }
+  .tag.admin { background: var(--amber); } .tag.sys { background: var(--accent); }
+  .tag.insp { background: var(--green); }
+
+  .exits { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 14px; }
+  .exit { border: 1px solid var(--line); border-top: 4px solid var(--muted); border-radius: 8px;
+    padding: 10px; }
+  .exit.ok { border-top-color: var(--green); } .exit.go { border-top-color: var(--accent); }
+  .exit.warn { border-top-color: var(--amber); } .exit.no { border-top-color: var(--red); }
+  .exit b { display: block; }
+
+  .bar { display: flex; height: 36px; border-radius: 8px; overflow: hidden; font-size: 13.5px;
+    font-weight: 600; margin-top: 22px; }
+  .bar div { display: flex; align-items: center; justify-content: center; padding: 0 6px;
+    white-space: nowrap; }
+  .bar .r { flex: 5; background: var(--amber-bg); color: var(--amber); }
+  .bar .w { flex: 23; background: var(--green-bg); color: var(--green); }
+  .bar .p { flex: 7; background: var(--red-bg); color: var(--red); }
+  .ticks { display: flex; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .ticks span:nth-child(1) { flex: 5; } .ticks span:nth-child(2) { flex: 23; }
+  .ticks span:nth-child(3) { flex: 7; } .ticks span:nth-child(4) { flex: 0 0 auto; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .box { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .box ul, .list { margin: 0; padding-left: 18px; } .box li, .list li { margin: 3px 0; }
+  .tint { background: var(--accent-bg); border: 0; border-radius: 10px; padding: 12px; }
+  .tint b { color: var(--accent); }
+
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line);
+    vertical-align: top; }
+  th { font-size: 13.5px; color: var(--muted); font-weight: 600; }
+  .pts { display: inline-flex; width: 30px; height: 30px; align-items: center;
+    justify-content: center; border-radius: 6px; font-weight: 700; color: #fff; }
+  .p1 { background: #7a8794; } .p2 { background: #3f8f6b; } .p3 { background: #2f6fb5; }
+  .p5 { background: #b3472b; }
+  .sev { display: inline-flex; width: 30px; height: 30px; align-items: center;
+    justify-content: center; border-radius: 50%; font-weight: 700; color: #fff; }
+  .s5 { background: #b3372b; } .s4 { background: #c8641f; } .s3 { background: #a8850f; }
+  .s2 { background: #5f7f8f; } .s1 { background: #8a9199; }
+
+  .panel { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .panel.bad h3 { color: var(--red); } .panel.mid h3 { color: var(--amber); }
+  .panel.good h3 { color: var(--green); }
+  .row { display: grid; grid-template-columns: 22px 1fr 78px; align-items: center; gap: 8px;
+    margin-top: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 3px; }
+  .chip { height: 24px; border-radius: 4px; color: #fff; font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; }
+  .c1 { width: 14px; background: #7a8794; } .c2 { width: 28px; background: #3f8f6b; }
+  .c3 { width: 42px; background: #2f6fb5; } .c5 { width: 70px; background: #b3472b; }
+  .sum { font-size: 13.5px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .days { display: grid; grid-template-columns: 110px repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+  .days .h { font-size: 13.5px; color: var(--muted); font-weight: 600; padding: 2px 4px; }
+  .days .who { font-weight: 600; display: flex; align-items: center; font-size: 14px; }
+  .cell { border: 1px solid var(--line); border-radius: 8px; padding: 6px; display: flex;
+    flex-direction: column; gap: 4px; min-height: 74px; }
+  .job { border-radius: 6px; padding: 2px 7px; font-size: 13px; font-weight: 600; }
+  .gas { background: var(--red-bg); color: var(--red); }
+  .roof { background: var(--accent-bg); color: var(--accent); }
+  .roof.moved { text-decoration: line-through; opacity: .65; }
+  .roof.pin { outline: 2px solid var(--accent); }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.3; }
+  .verdict { margin-top: 10px; font-weight: 600; }
+  .verdict.bad { color: var(--red); } .verdict.good { color: var(--green); }
+
+  .q { background: var(--amber-bg); border-color: var(--amber); }
+  .q li { margin: 5px 0; }
+
+  @media (max-width: 860px) {
+    .grid2, .grid3, .grid4, .grid5, .exits { grid-template-columns: 1fr; }
+    .days { grid-template-columns: 60px repeat(5, 1fr); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Как «Домовой» помогает инспектору разбирать заявки</h1>
+  <p class="lead">Схема к спеке 4, редакция 3 — после третьего разговора с менторами и ответов заказчика. Читайте сверху вниз.
+    Жёлтым в конце — то, что ещё не подтверждено.</p>
+
+  <section>
+    <h2><span class="num">1</span>Путь заявки</h2>
+    <p class="sub">Цвет показывает, кто делает шаг: система, администратор или инспектор.</p>
+    <div class="flow">
+      <div class="step sys"><b>Заявка пришла</b>Из любого канала. Оцениваются серьёзность и объём работы. Сразу уходят два письма: в управляющую компанию и в муниципалитет.
+        <br><span class="tag sys">система</span></div>
+      <div class="arrow">→</div>
+      <div class="step admin"><b>На рассмотрении</b>3 рабочих дня ждём ответа на письма. Инспектор заявку не видит.
+        <br><span class="tag admin">администратор</span></div>
+      <div class="arrow">→</div>
+      <div class="step sys"><b>Распределение</b>Никто не ответил или ответили «не решено» — система выбирает инспектора. Запускается срок.
+        <br><span class="tag sys">система</span></div>
+      <div class="arrow">→</div>
+      <div class="step insp"><b>У инспектора</b>Один список: «сегодня», «завтра», «позже». Организует устранение, оформляет документы.
+        <br><span class="tag insp">инспектор</span></div>
+      <div class="arrow">→</div>
+      <div class="step insp"><b>Закрыта</b>Официальный ответ: «решено» или «не решено, будут меры».
+        <br><span class="tag insp">инспектор</span></div>
+    </div>
+
+    <h3 style="margin-top:20px">Шесть выходов из «На рассмотрении»</h3>
+    <div class="exits">
+      <div class="exit ok"><b>Решено по ответу</b><span class="small">Компания или муниципалитет ответили «решено». Заявка закрыта.</span></div>
+      <div class="exit ok"><b>У исполнителя</b><span class="small">Ответили «принято» — забрали в работу. Из очереди уходит, ждём их итога.</span></div>
+      <div class="exit"><b>Отозвана</b><span class="small">Заявителем (ошибся) или источником — компанией, муниципалитетом. Причина не нужна.</span></div>
+      <div class="exit no"><b>Отклонена</b><span class="small">Причина обязательна — без неё система не примет.</span></div>
+      <div class="exit warn"><b>Перенаправлена</b><span class="small">Не наши полномочия. Система подсвечивает, предлагает адресата и черновик. Окно — 7 дней.</span></div>
+      <div class="exit go"><b>Инспектору</b><span class="small">Сама — через 3 рабочих дня без ответа или после «не решено». Или кнопкой «Продвинуть»: одну или пачку.</span></div>
+    </div>
+    <p class="small" style="margin:10px 0 0">Отзыв, отклонение и ответы на письма позже будет ловить агент, читающий почту. У администратора те же действия есть кнопками — если агент письмо не увидел. Каждое действие записывается: кто, когда, вручную или агент.</p>
+
+    <div class="bar">
+      <div class="r">3 рабочих дня</div>
+      <div class="w">работа инспектора</div>
+      <div class="p">последние 7 дней: наверх и закрепить</div>
+    </div>
+    <div class="ticks"><span>пришла</span><span>ушла инспектору — старт срока</span><span>осталось 7 дней</span><span>срок</span></div>
+    <p class="small" style="margin:8px 0 0"><b>Срок — 30 дней</b> с момента, когда заявка ушла инспектору, для любого канала. Три дня рассмотрения в срок не входят. Просрочка — штраф инспектору. <b>Выезд желателен к 4-му дню</b> — сейчас его ждут до полутора месяцев.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>Письма и ответы</h2>
+    <p class="sub">Канал один — почта. Пока настоящих адресов нет, письма уходят на наш ящик, ответы проверяем с него же.</p>
+    <div class="grid2">
+      <div class="box">
+        <h3>Кому пишем</h3>
+        <ul>
+          <li>управляющей компании дома (неизвестна — только муниципалитету);</li>
+          <li>муниципалитету — он давит на компанию сильнее нас;</li>
+          <li>на ответ каждому — 3 рабочих дня, без выходных и праздников.</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>Что может прийти</h3>
+        <ul>
+          <li><b>Принято</b> — забрали в работу, из нашей очереди уходит;</li>
+          <li><b>Решено</b> — заявка закрыта;</li>
+          <li><b>Не решено</b> — заявка идёт инспектору;</li>
+          <li><b>Нет ответа</b> — через 3 рабочих дня идёт инспектору.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="small" style="margin:12px 0 0">В списках есть фильтр по итогу: решено, не решено, нет ответа — отдельно для компании и муниципалитета. <b>Проверяем не только ответ, но и дело:</b> если после «решено» по тому же дому и теме за 30 дней пишут снова, новая заявка получает пометку «возврат» и встаёт наверх.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>Две оценки каждой заявки</h2>
+    <p class="sub">Серьёзность — насколько срочно. Баллы — сколько работы. Это разное: запах газа — срочно (5), а работы средне (3 балла).</p>
+    <div class="grid2">
+      <div>
+        <h3>Серьёзность, от 1 до 5</h3>
+        <table>
+          <tr><td><span class="sev s5">5</span></td><td><b>Авария сейчас</b><br><span class="small">заливает подъезд, запах газа, люди в лифте</span></td></tr>
+          <tr><td><span class="sev s4">4</span></td><td><b>Угроза людям</b><br><span class="small">вот-вот упадёт козырёк, оголён провод</span></td></tr>
+          <tr><td><span class="sev s3">3</span></td><td><b>Серьёзно, но не горит</b><br><span class="small">кровля, газ, электрика без слов об аварии; «выбивает автомат»</span></td></tr>
+          <tr><td><span class="sev s2">2</span></td><td><b>Обычная проблема дома</b><br><span class="small">не убирают подъезд</span></td></tr>
+          <tr><td><span class="sev s1">1</span></td><td><b>Мелочь</b><br><span class="small">окурки, вопрос, бумаги</span></td></tr>
+        </table>
+        <p class="small" style="margin:10px 0 0">Считается по всему сразу: тема, слова, происходит ли сейчас, сколько людей пишет, давно ли. <b>«Аварийное состояние» само по себе не авария:</b> «дом признан аварийным» — статус, уровень 3. Пятёрку даёт только то, что происходит сейчас. Авария старше трёх дней — уже не 5, пометка «проверить, актуально ли».</p>
+      </div>
+      <div>
+        <h3>Объём работы, баллы</h3>
+        <table>
+          <tr><td><span class="pts p1">1</span></td><td><b>Ответ и бумаги</b><br><span class="small">перерасчёт, справка</span></td></tr>
+          <tr><td><span class="pts p2">2</span></td><td><b>Запрос и контроль простого устранения</b><br><span class="small">уборка, двор</span></td></tr>
+          <tr><td><span class="pts p3">3</span></td><td><b>Выезд, фиксация, предписание</b><br><span class="small">отопление, вода, электрика, лифт, газ</span></td></tr>
+          <tr><td><span class="pts p5">5</span></td><td><b>Большое обследование, несколько организаций</b><br><span class="small">кровля, фасад</span></td></tr>
+        </table>
+        <p class="small" style="margin:10px 0 0">Инспектор не чинит сам — он организует, поэтому баллы меряют организационную работу. <b>Загрузка живая:</b> это сумма баллов открытых заявок. Закрыл заявку — стало меньше, дали новую — больше. Снимок сохраняется каждый день, руководитель видит историю.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>Как делим работу</h2>
+    <p class="sub">Пример: 22 заявки на четырёх инспекторов. Ширина плашки — баллы заявки.</p>
+    <div class="grid3">
+      <div class="panel bad">
+        <h3>По числу заявок</h3>
+        <span class="small">Заявок почти поровну, работы — в шесть раз больше.</span>
+        <div class="row"><b>А</b><div class="chips"><span class="chip c5">5</span><span class="chip c5">5</span><span class="chip c5">5</span><span class="chip c5">5</span><span class="chip c5">5</span><span class="chip c5">5</span></div><div class="sum">30 б.</div></div>
+        <div class="row"><b>Б</b><div class="chips"><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span></div><div class="sum">6 б.</div></div>
+        <div class="row"><b>В</b><div class="chips"><span class="chip c3">3</span><span class="chip c3">3</span><span class="chip c2">2</span><span class="chip c2">2</span><span class="chip c1">1</span></div><div class="sum">11 б.</div></div>
+        <div class="row"><b>Г</b><div class="chips"><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span></div><div class="sum">5 б.</div></div>
+      </div>
+      <div class="panel mid">
+        <h3>Только по сумме баллов</h3>
+        <span class="small">Сумма равна, а состав разный: у двоих одни тяжёлые, у двоих россыпь мелочи.</span>
+        <div class="row"><b>А</b><div class="chips"><span class="chip c5">5</span><span class="chip c5">5</span><span class="chip c3">3</span></div><div class="sum">13 б.</div></div>
+        <div class="row"><b>Б</b><div class="chips"><span class="chip c5">5</span><span class="chip c5">5</span><span class="chip c3">3</span></div><div class="sum">13 б.</div></div>
+        <div class="row"><b>В</b><div class="chips"><span class="chip c5">5</span><span class="chip c2">2</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span></div><div class="sum">13 б.</div></div>
+        <div class="row"><b>Г</b><div class="chips"><span class="chip c5">5</span><span class="chip c2">2</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span></div><div class="sum">13 б.</div></div>
+      </div>
+      <div class="panel good">
+        <h3>Как делает система</h3>
+        <span class="small">Каждому — свою долю каждого вида, и сумма равна.</span>
+        <div class="row"><b>А</b><div class="chips"><span class="chip c5">5</span><span class="chip c5">5</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span></div><div class="sum">13 б.</div></div>
+        <div class="row"><b>Б</b><div class="chips"><span class="chip c5">5</span><span class="chip c5">5</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span></div><div class="sum">13 б.</div></div>
+        <div class="row"><b>В</b><div class="chips"><span class="chip c5">5</span><span class="chip c3">3</span><span class="chip c2">2</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span></div><div class="sum">13 б.</div></div>
+        <div class="row"><b>Г</b><div class="chips"><span class="chip c5">5</span><span class="chip c3">3</span><span class="chip c2">2</span><span class="chip c1">1</span><span class="chip c1">1</span><span class="chip c1">1</span></div><div class="sum">13 б.</div></div>
+      </div>
+    </div>
+    <div class="grid4" style="margin-top:16px">
+      <div class="tint"><b>Свою долю каждого вида.</b> Пятёрки раздаются по кругу, тройки по кругу, единицы по кругу.</div>
+      <div class="tint"><b>Поровну по баллам.</b> Остаток после раздачи по кругу система выравнивает.</div>
+      <div class="tint"><b>Свой округ — первым.</b> Чужую заявку инспектор получит, только если свой загружен намного больше.</div>
+      <div class="tint"><b>Один дом — один инспектор.</b> Чтобы не заниматься одним адресом вдвоём.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">5</span>Переброс на ходу</h2>
+    <p class="sub">Менторы: человек из другого города не поедет доделывать чужую старую заявку. Поэтому перебрасываем новое, а не залежавшееся.</p>
+    <div class="grid3">
+      <div class="box"><h3>Инспектор отстаёт</h3>Новые заявки идут мимо него, пока он не догонит. Старые остаются у него и поднимаются в его списке.</div>
+      <div class="box"><h3>Что система переносит сама</h3>Только свежие заявки — не старше двух дней и не начатые. Сначала внутри того же округа.</div>
+      <div class="box"><h3>Кнопка «Не успеваю»</h3>Есть и до, и после «взял в работу». Комментарий обязателен. Заявка остаётся у инспектора; администратор видит причину и решает.</div>
+    </div>
+    <p class="small" style="margin:12px 0 0">Администратор может перенести любую заявку руками, по одной или пачкой. Каждый перенос записывается: кто, когда, почему.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">6</span>Срочное сегодня, кровля завтра — и так каждый день?</h2>
+    <p class="sub">Вопрос экспертов: срочное каждый день вытесняет плановое, и плановое не делается никогда.</p>
+
+    <div class="panel bad">
+      <h3>Без защиты</h3>
+      <div class="days">
+        <div></div><div class="h">День 1</div><div class="h">День 2</div><div class="h">День 3</div><div class="h">День 4</div><div class="h">День 5</div>
+        <div class="who">Инспектор А</div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span></div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span></div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span></div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span></div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">и дальше так же</span></div>
+      </div>
+      <div class="verdict bad">Кровля не сделана, срок горит, инспектору грозит штраф.</div>
+    </div>
+
+    <div class="panel good" style="margin-top:14px">
+      <h3>С защитой</h3>
+      <div class="days">
+        <div></div><div class="h">День 1</div><div class="h">День 2</div><div class="h">День 3</div><div class="h">День 4</div><div class="h">День 5</div>
+        <div class="who">Инспектор А</div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">сдвинута</span></div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">выше в списке</span></div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">ещё выше</span></div>
+        <div class="cell"><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">последний сдвиг</span></div>
+        <div class="cell"><span class="job roof pin">Кровля</span><span class="job gas">Газ</span><span class="note">кровля закреплена, новый газ — строкой ниже</span></div>
+      </div>
+      <div class="verdict good">Плановую сдвигают не дольше четырёх дней. На пятый её делает тот же инспектор.</div>
+    </div>
+
+    <div class="grid5" style="margin-top:16px">
+      <div class="box"><b>Запас</b><br><span class="small">Четверть дня утром не занимаем — под срочное.</span></div>
+      <div class="box"><b>Заявка «стареет»</b><br><span class="small">Каждый день ожидания поднимает её в списке.</span></div>
+      <div class="box"><b>Пятый день — стоп</b><br><span class="small">Заявка закреплена, сдвинуть нельзя.</span></div>
+      <div class="box"><b>7 дней до срока</b><br><span class="small">Наверх и закрепить. Администратор видит «срок горит».</span></div>
+      <div class="box"><b>Остаётся у своего</b><br><span class="small">Защита никого не перебрасывает. Новое срочное встаёт строкой ниже; другому оно попадает только обычным распределением.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">7</span>Кто что видит</h2>
+    <div class="grid3" style="margin-top:12px">
+      <div class="box">
+        <h3>Инспектор</h3>
+        <ul>
+          <li>один список своих заявок, в том числе из других округов;</li>
+          <li>фильтры: округ, серьёзность, срок, ответ на письма;</li>
+          <li>у каждой заявки — почему она на этом месте;</li>
+          <li>кнопки «взять», «отметить выезд», «закрыть», «не успеваю».</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>Администратор</h3>
+        <ul>
+          <li>список «на рассмотрении»: серьёзные и «не наши» — сверху;</li>
+          <li>кнопки: продвинуть, отозвана, отклонить, перенаправить, отметить ответ;</li>
+          <li>нагрузка инспекторов и сигналы: «не успеваю», «срок горит», «перегруз».</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>Руководитель</h3>
+        <ul>
+          <li>нагрузка и её история по дням;</li>
+          <li>доля выездов к 4-му дню;</li>
+          <li>всё прежнее: риск домов, контроль ответов, рейтинг компаний.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Что подтвердил заказчик</h2>
+    <ul class="list" style="margin-top:10px">
+      <li>Письма в компанию и муниципалитет уходят сразу оба.</li>
+      <li>«Принято» значит, что адресат забрал задачу себе в работу.</li>
+      <li>Защита на пятый день считается от первого сдвига и только закрепляет заявку — другому инспектору ничего не передаёт.</li>
+      <li>Срок 30 дней для любого канала; три дня рассмотрения в него не входят.</li>
+      <li>Компания дома неизвестна — пишем только муниципалитету.</li>
+      <li>Отозвать заявку может заявитель или источник — компания, муниципалитет.</li>
+    </ul>
+  </section>
+
+  <section class="q">
+    <h2>Что ещё не подтверждено</h2>
+    <ol class="list">
+      <li>Сколько ждать компанию или муниципалитет после ответа «принято»? <span class="small">Мы заложили: через 10 рабочих дней заявка подсвечивается администратору.</span></li>
+      <li>Срок ответа муниципалитета — 3 или 5 рабочих дней? <span class="small">Мы заложили 3, меняется настройкой.</span></li>
+      <li>Правила баллов для рейтинга компаний.</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>
