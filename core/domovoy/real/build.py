@@ -17,6 +17,7 @@ from sqlalchemy import create_engine, text
 
 from .. import pipeline, store
 from . import base
+from . import answers as answers_mod
 
 CITY = "Калининградская область"
 APARTMENTS = 40          # условное число квартир: настоящего в данных нет
@@ -93,7 +94,32 @@ def build(out: str | Path = "data/real", datasets: str | Path = base.DATASETS, l
                   "Дат ответов и закрытия обращений в данных нет."],
     })
     write_shared(real, out)
+    write_answers(real, out, log)
     log(f"  запись базы: {time.time() - t1:.0f} с. Всего {time.time() - t0:.0f} с")
+
+
+def write_answers(real: base.Real, out: Path, log=print) -> None:
+    """Разбор ответов ведомств и запись таблиц a_outcomes, a_cases, a_proof в базу."""
+    from sqlalchemy import create_engine
+
+    eng = create_engine(store.db_url(out))
+
+    a = real.appeals[["appeal_id", "date", "house_id", "group_code", "person_id",
+                      "voice_id", "answer", "agency"]].copy()
+
+    outcomes = answers_mod.parse_answers(a)
+
+    # склеить исходы с данными обращения для поиска случаев
+    m = a.merge(outcomes, on="appeal_id", how="left")
+    m["serial"] = m["person_id"].map(
+        real.persons.set_index("person_id")["serial"]).fillna(0).astype(int)
+    m["outcome"] = m["outcome"].fillna("explain")
+    m["due_date"] = m["due_date"].where(m["due_date"].notna(), None)
+
+    proof = answers_mod.build_answers(m, eng)
+    eng.dispose()
+
+    log(f"  ответов разобрано: {proof['outcomes_parsed']}, случаев найдено: {proof['cases_found']}")
 
 
 def main() -> None:
