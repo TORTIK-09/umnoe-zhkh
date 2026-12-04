@@ -5,14 +5,11 @@ ctx — общие средства из api/real_tasks.py. Отметить о�
 """
 from __future__ import annotations
 
-from fastapi import Body, HTTPException, Query, Request
+from fastapi import Body, HTTPException, Request
 from sqlalchemy import text
 
 from domovoy.real import letters as L
 from domovoy.real import tasks as T
-
-TO_NAMES = {"municipality": "Муниципалитет", "uk": "Управляющая компания", "applicant": "Заявитель"}
-
 
 def register(app, ctx) -> None:
     @app.post("/api/real/tasks/letters/reply")
@@ -62,33 +59,3 @@ def register(app, ctx) -> None:
         left = ctx.read(lambda con, today: con.execute(text(
             "SELECT COUNT(*) FROM t_letters WHERE sent_at IS NULL AND to_email IS NOT NULL AND subject IS NOT NULL")).scalar() or 0)
         return ctx.J({"ok": True, "sent": len(sent), "left": int(left)})
-
-    def rows(con, where: str, params: dict, reply: str) -> list[dict]:
-        out = []
-        for r in con.execute(text(
-                "SELECT l.letter_id, l.task_id, l.to_kind, l.sent_at, l.created_at, l.answer_until, l.reply, l.reply_at, "
-                "l.reply_source, t.address, t.municipality, t.group_code, t.status FROM t_letters l "
-                f"JOIN t_tasks t ON t.task_id = l.task_id WHERE {where} ORDER BY COALESCE(l.reply_at, l.created_at) DESC, "
-                "l.letter_id DESC LIMIT 500"), params).mappings():
-            if reply and r["reply"] != reply:
-                continue
-            out.append({
-                "letter_id": int(r["letter_id"]), "task_id": int(r["task_id"]),
-                "to_kind": r["to_kind"], "to_name": TO_NAMES.get(r["to_kind"], r["to_kind"]),
-                "sent_at": r["sent_at"], "created_at": r["created_at"], "answer_until": r["answer_until"],
-                "reply": r["reply"], "reply_name": T.REPLY_NAMES.get(r["reply"], r["reply"]), "reply_at": r["reply_at"],
-                "reply_by": {"agent": "почтовый агент", "manual": "отметил администратор"}.get(r["reply_source"] or "", ""),
-                "address": r["address"] or "Адрес не указан", "municipality": r["municipality"],
-                "group_name": T.group_name(r["group_code"]), "status_name": T.STATUS_NAMES.get(r["status"], r["status"]),
-            })
-        return out
-
-    @app.get("/api/real/tasks/my/letters")
-    def my_letters(request: Request, reply: str = Query("")):
-        """Вкладка «Письма» инспектора: переписка только по его открытым заявкам."""
-        sess = ctx.require(request, ctx.INSPECTOR)
-        if reply not in ("", "none", "accepted", "solved", "not_solved"):
-            raise HTTPException(422, "Неверный отбор")
-        return ctx.read(lambda con, today: ctx.J({"today": T.iso(today), "items": rows(
-            con, "t.assignee_id = :u AND t.status IN ('assigned', 'in_work') AND l.to_kind IN ('municipality', 'uk')",
-            {"u": int(sess["user_id"])}, reply)}))

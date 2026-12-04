@@ -25,7 +25,8 @@ EVENT_NAMES = {
     "letter_skipped": "Письмо не подготовлено",
     "reply": "Пришёл ответ", "promoted": "Передана инспекторам", "assigned": "Назначена инспектору",
     "moved": "Передана другому инспектору", "postponed": "Сдвинута более срочной", "pinned": "Закреплена",
-    "started": "Взята в работу", "visited": "Выезд состоялся", "cant": "Инспектор сообщил «не успеваю»",
+    "started": "Взята в работу", "visited": "Инспектор прибыл на место", "cant": "Инспектор сообщил «не успеваю»",
+    "rescheduled": "Перенесена дата выезда", "not_solved": "Проблема не решена, назначен повторный выезд",
     "done": "Закрыта инспектором", "points_changed": "Изменён объём работы", "withdrawn": "Отозвана",
     "rejected": "Отклонена", "redirected": "Запрос перенаправлен", "resolved_reply": "Закрыта: ответили «решено»",
     "accepted": "Закрыта: исполнитель принял в работу", "scope": "Перенесена между списками",
@@ -180,6 +181,15 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             "uk_name": uks.get(int(t["house_id"])) if t.get("house_id") is not None else None,
             "excerpt": body if full else (body[:240] + ("…" if len(body) > 240 else "")),
             "cant_comment": t.get("cant_comment"), "cant_at": t.get("cant_at"),
+            "district": t.get("district"),
+            "visit_planned": t.get("visit_planned"), "visit_no": int(t.get("visit_no") or 0),
+            "repeat": int(t.get("visit_no") or 0) > 1, "arrived": bool(t.get("arrived_at")),
+            "visit_overdue_days": max(0, (today - T.day(t["visit_planned"])).days) if t.get("visit_planned") and t["status"] == "in_work"
+            and not t.get("arrived_at") else 0,
+            # что инспектору делать дальше: взять в работу → отметить прибытие → отметить итог
+            "next_step": ("take" if t["status"] == "assigned" else "resolve" if t.get("arrived_at") else "arrive")
+            if t["status"] in T.OPEN else None,
+            "last_note": t.get("result_text") if t["status"] == "in_work" else None,
             "result": t.get("result"), "result_text": t.get("result_text"), "close_reason": t.get("close_reason"),
         }
         if rep is not None:
@@ -208,9 +218,13 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             put_setting(con, "last_tick", T.iso(today))
 
     # ------------------------------------------------------------- инспектор
+    def my_districts(con, uid: int) -> list[str]:
+        return T_split(con.execute(text("SELECT districts FROM t_inspectors WHERE user_id = :u"), {"u": uid}).scalar() or "")
+
     @app.get("/api/real/tasks/my")
-    def my_tasks(request: Request, municipality: str = Query(""), severity: int = Query(0, ge=0, le=5),
-                 due: str = Query("")):
+    def my_tasks(request: Request, municipality: str = Query(""), district: str = Query(""),
+                 severity: int = Query(0, ge=0, le=5), due: str = Query("")):
+        """Список инспектора: сверху выезды на сегодня (первые и повторные отдельно), затем новые, затем назначенные на другие дни."""
         sess = require(request, INSPECTOR)
         uid = int(sess["user_id"])
 
@@ -219,9 +233,13 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             rows = T.replan(con, uid, today)
             items = decorate(con, rows, today)
             all_mun = sorted({i["municipality"] for i in items if i["municipality"]})
+            all_dis = sorted({i["district"] for i in items if i["district"]})
             if municipality:
                 wanted = set(T_split(municipality))
                 items = [i for i in items if i["municipality"] in wanted]
+            if district:
+                wanted = set(T_split(district))
+                items = [i for i in items if i["district"] in wanted]
             if severity:
                 items = [i for i in items if i["severity"] >= severity]
             if due == "week":
@@ -231,38 +249,65 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             week = T.iso(today - timedelta(days=7))
             done = con.execute(text("SELECT COUNT(*), COALESCE(SUM(COALESCE(points_manual, points)), 0) FROM t_tasks "
                                     "WHERE assignee_id = :u AND status = 'done' AND done_at > :d"), {"u": uid, "d": week}).first()
-            groups = {b: [i for i in items if i.get("bucket") == b] for b in ("today", "tomorrow", "later")}
+            now = [i for i in items if i["status"] == "in_work" and i["bucket"] == "today"]
+            sections = {
+                "visits_first": [i for i in now if not i["repeat"]],
+                "visits_repeat": [i for i in now if i["repeat"]],
+                "new": [i for i in items if i["status"] == "assigned"],
+                "scheduled": [i for i in items if i["status"] == "in_work" and i["bucket"] == "scheduled"],
+            }
             return J({
-                "today": T.iso(today), "groups": groups, "shown": len(items), "total": len(rows),
+                "today": T.iso(today), "sections": sections, "shown": len(items), "total": len(rows),
                 "me": {"points": total, "capacity": int(cap), "days": round(total / max(int(cap), 1), 1),
-                       "today_points": sum(int(r["pts"]) for r in rows if r["bucket"] == "today"),
-                       "today_count": sum(1 for r in rows if r["bucket"] == "today"),
+                       "visits_today": sum(1 for r in rows if r["status"] == "in_work" and r["bucket"] == "today"),
+                       "new": sum(1 for r in rows if r["status"] == "assigned"),
+                       "scheduled": sum(1 for r in rows if r["bucket"] == "scheduled"),
                        "done_week": int(done[0]), "done_week_points": int(done[1])},
-                "municipalities": all_mun,
-                "my_territories": T_split(sess.get("district") or ""),
+                "municipalities": all_mun, "districts": all_dis,
+                "my_territories": T_split(sess.get("district") or ""), "my_districts": my_districts(con, uid),
                 "demo": demo,
             })
         return write(run)                          # план запоминает, что стояло в «сегодня», — нужна запись
 
+    @app.get("/api/real/tasks/my/calendar")
+    def my_calendar(request: Request, days: int = Query(14, ge=1, le=42)):
+        """Календарь выездов: по дням, первые и повторные отдельно; просроченные даты — в сегодняшнем дне."""
+        sess = require(request, INSPECTOR)
+
+        def run(con, today):
+            cal = T.calendar(con, int(sess["user_id"]), today, days)
+            for d in cal:
+                d["first"], d["repeat"] = decorate(con, d["first"], today), decorate(con, d["repeat"], today)
+            new = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE assignee_id = :u AND status = 'assigned'"),
+                              {"u": int(sess["user_id"])}).scalar() or 0
+            return J({"today": T.iso(today), "days": cal, "new_without_date": int(new)})
+        return read(run)
+
     def T_split(v: str) -> list[str]:
         return [p.strip() for p in str(v or "").split(";") if p.strip()]
 
+    def act(request: Request, fn):
+        sess = require(request, INSPECTOR)
+        return J({"ok": True, "task": decorate_one(write(lambda con, today: (fn(con, int(sess["user_id"]), today), today)))})
+
     @app.post("/api/real/tasks/{task_id}/start")
-    def start(request: Request, task_id: int):
-        sess = require(request, INSPECTOR)
-        return J({"ok": True, "task": decorate_one(write(lambda con, today: (T.start(con, task_id, int(sess["user_id"]), today), today)))})
+    def start(request: Request, task_id: int, visit_date: str = Body("", embed=True)):
+        """«Взять в работу»: дата планируемого выезда обязательна."""
+        return act(request, lambda con, uid, today: T.start(con, task_id, uid, today, visit_date))
 
-    @app.post("/api/real/tasks/{task_id}/visited")
-    def visited(request: Request, task_id: int):
-        sess = require(request, INSPECTOR)
-        return J({"ok": True, "task": decorate_one(write(lambda con, today: (T.mark_visited(con, task_id, int(sess["user_id"]), today), today)))})
+    @app.post("/api/real/tasks/{task_id}/reschedule")
+    def reschedule(request: Request, task_id: int, visit_date: str = Body("", embed=True)):
+        return act(request, lambda con, uid, today: T.reschedule(con, task_id, uid, today, visit_date))
 
-    @app.post("/api/real/tasks/{task_id}/done")
-    def done(request: Request, task_id: int, result: str = Body(...), result_text: str = Body(""),
-             effort_mark: str | None = Body(None)):
-        sess = require(request, INSPECTOR)
-        return J({"ok": True, "task": decorate_one(write(
-            lambda con, today: (T.finish(con, task_id, int(sess["user_id"]), today, result, result_text, effort_mark), today)))})
+    @app.post("/api/real/tasks/{task_id}/arrive")
+    def arrive(request: Request, task_id: int):
+        return act(request, lambda con, uid, today: T.arrive(con, task_id, uid, today))
+
+    @app.post("/api/real/tasks/{task_id}/resolve")
+    def resolve(request: Request, task_id: int, solved: bool = Body(...), note: str = Body(""),
+                next_date: str | None = Body(None), effort_mark: str | None = Body(None)):
+        """Итог выезда: решено — заявка закрыта; не решено — нужна дата повторного выезда."""
+        return act(request, lambda con, uid, today: T.resolve(con, task_id, uid, today, solved, note, next_date, effort_mark))
 
     @app.post("/api/real/tasks/{task_id}/cant")
     def cant(request: Request, task_id: int, comment: str = Body("", embed=True)):
@@ -402,8 +447,8 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                           today_of=today_of, now=lambda: read(lambda con, today: today), ensure_ready=ensure_ready,
                           decorate=decorate, setting=setting, put_setting=put_setting, letters_to=letters_to,
                           send_email=lambda *a, **k: app.state.send_portal_email(*a, **k))
-    from api import real_letters, real_load, real_redirect      # noqa: PLC0415
-    for part in (real_letters, real_redirect, real_load):
+    from api import real_districts, real_letters, real_load, real_redirect      # noqa: PLC0415
+    for part in (real_letters, real_redirect, real_load, real_districts):
         part.register(app, ctx)
 
     # карточка — последней: её адрес «/{номер}» иначе перехватит адреса частей 2–4
@@ -425,6 +470,9 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                 "who": names.get(int(e["actor_id"])) if e["actor_id"] else ("почтовый агент" if e["source"] == "agent" else "система"),
                 "to": names.get(int(e["to_user"])) if e["to_user"] else None, "reason": e["reason"],
             } for e in con.execute(text("SELECT * FROM t_events WHERE task_id = :t ORDER BY event_id"), {"t": task_id}).mappings()]
+            out["visits"] = [{"no": v["no"], "planned_for": v["planned_for"], "arrived_at": v["arrived_at"], "outcome": v["outcome"],
+                              "outcome_name": {"solved": "проблема решена", "not_solved": "не решена, назначен повторный выезд"}.get(v["outcome"]),
+                              "note": v["note"]} for v in T.visits_of(con, task_id)]
             out["letters"] = [{
                 "to_kind": r["to_kind"], "to_name": {"municipality": "Муниципалитет", "uk": "Управляющая компания",
                                                      "applicant": "Заявитель"}.get(r["to_kind"], r["to_kind"]),

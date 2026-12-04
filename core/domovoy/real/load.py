@@ -111,7 +111,8 @@ def rebalance(con, today: date, actor_id: int | None = None, dry_run: bool = Fal
     return {"moved": len(moves), "moves": moves, "gap_before": round(before, 1), "gap_after": round(gap(), 1)}
 
 
-def set_inspector(con, user_id: int, today: date, actor_id: int, capacity: int | None = None, absent: bool | None = None) -> dict:
+def set_inspector(con, user_id: int, today: date, actor_id: int, capacity: int | None = None, absent: bool | None = None,
+                  districts: list[str] | None = None) -> dict:
     """Норма и отсутствие. При отсутствии свежие неначатые заявки расходятся по остальным;
     начатые, закреплённые и старые остаются — их список возвращается администратору."""
     insp = {i.user_id: i for i in T.inspectors(con, today, with_load=False)}
@@ -125,7 +126,12 @@ def set_inspector(con, user_id: int, today: date, actor_id: int, capacity: int |
     con.execute(text("INSERT INTO t_inspectors (user_id, capacity, absent) VALUES (:u, :c, :a) "
                      "ON CONFLICT(user_id) DO UPDATE SET capacity = excluded.capacity, absent = excluded.absent"),
                 {"u": int(user_id), "c": cap, "a": int(ab)})
-    out = {"user_id": int(user_id), "capacity": cap, "absent": ab, "moved": 0, "left": []}
+    if districts is not None:                              # районы большого города — необязательное поле, только для отбора
+        clean = sorted({" ".join(str(d).split()) for d in districts if str(d).strip()})
+        con.execute(text("UPDATE t_inspectors SET districts = :d WHERE user_id = :u"), {"d": ";".join(clean) or None, "u": int(user_id)})
+    saved = con.execute(text("SELECT districts FROM t_inspectors WHERE user_id = :u"), {"u": int(user_id)}).scalar() or ""
+    out = {"user_id": int(user_id), "capacity": cap, "absent": ab, "moved": 0, "left": [],
+           "districts": [d for d in saved.split(";") if d]}
     if absent and not me.absent:
         mine = _open(con, "assignee_id = :u", {"u": int(user_id)})
         fresh = [t for t in mine if movable(t, today)]
@@ -152,6 +158,8 @@ def overview(con, today: date) -> list[dict]:
         "SELECT assignee_id, SUM(done_at > :w), SUM(CASE WHEN done_at > :w THEN COALESCE(points_manual, points) ELSE 0 END), "
         "COUNT(*), SUM(COALESCE(points_manual, points)) FROM t_tasks WHERE status = 'done' AND done_at > :m GROUP BY assignee_id"),
         {"w": T.iso(today - timedelta(days=7)), "m": T.iso(today - timedelta(days=30))}) if r[0] is not None}
+    extra = {int(r[0]): {"territories": r[1], "districts": r[2]} for r in con.execute(text(
+        "SELECT u.user_id, u.district, i.districts FROM portal_users u LEFT JOIN t_inspectors i ON i.user_id = u.user_id"))}
     for i in T.inspectors(con, today):
         mine = [t for t in open_rows if int(t["assignee_id"] or 0) == i.user_id]
         planned = T.plan(mine, i.capacity, today)
@@ -160,6 +168,8 @@ def overview(con, today: date) -> list[dict]:
         d = done.get(i.user_id)
         out.append({
             "user_id": i.user_id, "name": i.name, "capacity": i.capacity, "absent": i.absent,
+            "districts": [d for d in (extra.get(i.user_id, {}).get("districts") or "").split(";") if d],
+            "territories": [d for d in (extra.get(i.user_id, {}).get("territories") or "").split(";") if d],
             "points": i.load, "days": round(i.load / max(i.capacity, 1), 1), "tasks": len(mine),
             "by_class": {k: int(i.by_class.get(k, 0)) for k in ("paper", "simple", "survey", "heavy")},
             "in_work": sum(1 for t in mine if t["status"] == "in_work"),
@@ -242,14 +252,19 @@ def flood(con, today: date, n: int = 5000) -> dict:
     mun = "COALESCE(a.municipality, h.district)" if "municipality" in ac else "h.district"
     addr = "COALESCE(h.address, a.raw_address)" if "address" in T._columns(con, "houses") else "a.raw_address"
     rows = con.execute(text(
-        f"SELECT a.appeal_id, a.house_id, {mun} AS municipality, {grp} AS group_code, a.topic, a.channel, a.text, {addr} AS address "
+        f"SELECT a.appeal_id, a.house_id, {mun} AS municipality, {grp} AS group_code, a.topic, a.channel, a.text, {addr} AS address, "
+        f"{'h.street' if 'street' in T._columns(con, 'houses') else 'NULL'} AS street "
         f"FROM appeals a LEFT JOIN houses h ON h.house_id = a.house_id WHERE a.appeal_id NOT IN (SELECT appeal_id FROM t_tasks) "
         f"AND a.day < :d ORDER BY a.day DESC, a.appeal_id DESC LIMIT :n"), {"d": T.iso(today), "n": int(n)}).mappings().all()
     demo = T.rules()["demo_groups"]
+    from . import districts as DS                      # noqa: PLC0415
+    DS.ensure(con)
+    where = DS.lookup(con)
     batch = []
     for r in rows:
         a = dict(r, day=T.iso(today))
         a["group_code"] = a["group_code"] or demo.get(a.get("topic") or "other", "other")
+        a["district"] = where.get(a.get("municipality"), a.pop("street", None))
         batch.append({**T.TASK_DEFAULTS, **T.new_task(a)})
     if batch:
         con.execute(text(T.INSERT_TASK), batch)

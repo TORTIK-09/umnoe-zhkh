@@ -61,7 +61,7 @@ def test_new_requests_get_scope_before_the_municipality_hook():
 @pytest.fixture
 def case(tmp_path, monkeypatch):
     client, folder = make(tmp_path, monkeypatch, True)
-    staff = login(client, WORKER)
+    staff = login(client, ("admin@anisim-site.ru", "admin123"))     # второй администратор; инспектору вкладка закрыта
     admin = login(client, ADMIN)
     today = date.fromisoformat(client.get(f"{ROOT}/summary", headers=admin).json()["today"])
     with sqlite3.connect(folder / "domovoy.db") as db:
@@ -89,6 +89,11 @@ def test_queue_shared_and_draft_restricted(case):
         assert {"applicant_email", "excerpt", "description", "evidence"}.isdisjoint(row)
     assert client.get(path, headers=citizen).status_code == 403
     assert client.get(path, headers={"x-enforce-auth": "1"}).status_code == 401
+    inspector = login(client, WORKER)                    # «Не по теме» — только у администратора
+    assert client.get(path, headers=inspector).status_code == 403
+    assert client.get(f"{ROOT}/{task_id}/redirect-draft", headers=inspector).status_code == 403
+    assert client.post(f"{ROOT}/{task_id}/redirected", headers=inspector, json={"without_notice": True}).status_code == 403
+    assert client.post(f"{ROOT}/scope", headers=inspector, json={"ids": [task_id], "out_of_scope": False}).status_code == 403
     assert client.get(path + f"&q={appeal_id}", headers=staff).json()["total"] == 1
     assert client.get(path + "&q=нетсовпадений", headers=staff).json()["total"] == 0
 
@@ -101,7 +106,7 @@ def test_queue_shared_and_draft_restricted(case):
     assert draft["draft_text"].startswith("Кому:\n")
     assert str(appeal_id) in draft["draft_text"] and "На светофоре" in draft["draft_text"]
     assert "компетентный орган" in draft["notice_text"] and "Условный округ" not in draft["notice_text"]
-    assert client.get(f"{ROOT}/{task_id}", headers=staff).status_code == 404
+    assert client.get(f"{ROOT}/{task_id}", headers=inspector).status_code == 404
     assert task_id not in client.get(f"{ROOT}/review", headers=admin).json()["all_ids"]
 
 
@@ -196,9 +201,7 @@ def test_scope_can_be_corrected_in_both_directions(case):
     client, database, staff, admin, task_id, _ = case
     move = {"ids": [task_id], "out_of_scope": False}
     assert client.post(f"{ROOT}/scope", headers=login(client, CITIZEN), json=move).status_code == 403
-    # «Это наша тема» is open to inspectors; «Не наша тема» stays with administrators.
     assert client.post(f"{ROOT}/scope", headers=staff, json=move).json()["changed"] == 1
-    assert client.post(f"{ROOT}/scope", headers=staff, json={**move, "out_of_scope": True}).status_code == 403
     assert client.get(f"{ROOT}/{task_id}/redirect-draft", headers=admin).status_code == 404
     assert task_id in client.get(f"{ROOT}/review", headers=admin).json()["all_ids"]
     assert client.post(f"{ROOT}/scope", headers=admin, json={**move, "out_of_scope": True}).json()["changed"] == 1

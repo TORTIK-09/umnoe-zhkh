@@ -11,7 +11,7 @@ def register(app, ctx) -> None:
     def out_of_scope(request: Request, municipality: str = Query("", max_length=160),
                      q: str = Query("", max_length=200), limit: int = Query(50, ge=1, le=500),
                      offset: int = Query(0, ge=0)):
-        ctx.require_user(request, ctx.STAFF)
+        ctx.require_user(request, ctx.ADMINS)
 
         def run(con, today):
             if con.execute(text(
@@ -53,14 +53,14 @@ def register(app, ctx) -> None:
     @app.post("/api/real/tasks/scope")
     def scope(request: Request, ids: list[int] = Body(..., max_length=10_000), out_of_scope: bool = Body(...)):
         # Returning a request to the general list is safe for inspectors; marking it out of scope stays with administrators.
-        user = ctx.require_user(request, ctx.ADMINS if out_of_scope else ctx.STAFF)
+        user = ctx.require_user(request, ctx.ADMINS)
         return ctx.write(lambda con, today: ctx.J({
             "ok": True, "changed": redirect.change_scope(con, ids, out_of_scope, today, int(user["user_id"])),
         }))
 
     @app.get("/api/real/tasks/{task_id}/redirect-draft")
     def draft(request: Request, task_id: int):
-        ctx.require_user(request, ctx.STAFF)
+        ctx.require_user(request, ctx.ADMINS)
 
         def run(con, today):
             task = redirect.open_task(con, task_id)
@@ -79,7 +79,7 @@ def register(app, ctx) -> None:
 
     @app.post("/api/real/tasks/{task_id}/applicant-email")
     def applicant_email(request: Request, task_id: int, applicant_email: str = Body(..., embed=True, max_length=300)):
-        user = ctx.require_user(request, ctx.STAFF)
+        user = ctx.require_user(request, ctx.ADMINS)
         ctx.write(lambda con, today: redirect.save_email(con, task_id, applicant_email, today, int(user["user_id"])))
         return ctx.J({"ok": True})
 
@@ -87,7 +87,7 @@ def register(app, ctx) -> None:
     def redirected(request: Request, task_id: int, notice_text: str | None = Body(None, max_length=8000),
                    without_notice: bool = Body(False), to_note: str = Body("", max_length=300),
                    expected_email: str | None = Body(None, max_length=254)):
-        user = ctx.require_user(request, ctx.STAFF)
+        user = ctx.require_user(request, ctx.ADMINS)
         queued = ctx.write(lambda con, today: redirect.record_redirect(
             con, task_id, today, int(user["user_id"]), notice_text, without_notice, to_note, expected_email,
         ))

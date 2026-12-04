@@ -39,6 +39,14 @@ def _task(c, d: date, group: str = "common", txt: str = "Не убирают п�
     return tid
 
 
+def _close(c, t, uid, d, note="Устранено"):
+    """Весь путь инспектора: взял в работу с датой выезда, прибыл, проблема решена."""
+    if T.task_row(c, t)["status"] == "assigned":
+        T.start(c, t, uid, d, d)
+    T.arrive(c, t, uid, d)
+    return T.resolve(c, t, uid, d, True, note)
+
+
 def _owner(c, tid):
     return T.task_row(c, tid)["assignee_id"]
 
@@ -56,7 +64,7 @@ def test_manual_reassign_needs_reason_and_logs_who(con):
 
 def test_manual_reassign_rejects_absent_or_unknown_target_and_moves_in_work(con):
     t = _task(con, D, to=1)
-    T.start(con, t, 1, D)
+    T.start(con, t, 1, D, D)
     with pytest.raises(T.TaskError):
         LD.reassign(con, [t], 77, "Причина", D, 9)
     LD.set_inspector(con, 3, D, 9, absent=True)
@@ -70,7 +78,7 @@ def test_manual_reassign_rejects_absent_or_unknown_target_and_moves_in_work(con)
 def test_rebalance_moves_only_fresh_unstarted_unpinned(con):
     old = [_task(con, D - timedelta(days=5), to=1) for _ in range(6)]        # залежавшиеся
     started = _task(con, D, to=1)
-    T.start(con, started, 1, D)
+    T.start(con, started, 1, D, D)
     fresh = [_task(con, D, to=1) for _ in range(12)]
     dry = LD.rebalance(con, D, dry_run=True)
     assert dry["moved"] > 0 and all(_owner(con, t) == 1 for t in fresh)       # предпросмотр ничего не меняет
@@ -93,7 +101,7 @@ def test_rebalance_respects_move_limit_and_deadline_pin(con):
 def test_absent_inspector_keeps_started_and_old_tasks_and_gets_nothing_new(con):
     fresh = [_task(con, D, to=1) for _ in range(4)]
     started = _task(con, D, to=1)
-    T.start(con, started, 1, D)
+    T.start(con, started, 1, D, D)
     old = _task(con, D - timedelta(days=6), to=1)
     res = LD.set_inspector(con, 1, D, 9, absent=True)
     assert res["moved"] == 4 and set(res["left"]) == {started, old}
@@ -115,7 +123,7 @@ def test_overview_and_signals(con):
     c_ = _task(con, D, to=2)
     T.cant(con, c_, 2, D, "Подрядчик выйдет через две недели")
     done = _task(con, D, to=2)
-    T.finish(con, done, 2, D, "solved", "Устранено")
+    _close(con, done, 2, D)
     rows = {r["user_id"]: r for r in LD.overview(con, D)}
     assert rows[1]["burning"] == 1 and rows[1]["overdue"] == 1 and rows[1]["tasks"] == 2 and rows[1]["points"] == 4
     assert rows[2]["cant"] == 1 and rows[2]["done_week"] == 1 and rows[2]["done_week_points"] == 2
@@ -129,18 +137,19 @@ def test_visit_by_day_four(con):
     late = _task(con, D - timedelta(days=10), "heating", "Холодные батареи", to=1)
     never = _task(con, D - timedelta(days=10), "heating", "Холодные батареи", to=1)
     _task(con, D, "heating", "Холодные батареи", to=1)                        # срок выезда ещё не наступил — в долю не идёт
-    _task(con, D - timedelta(days=10), to=1)                                  # без выезда вовсе
-    T.mark_visited(con, on_time, 1, D - timedelta(days=7))
-    T.mark_visited(con, late, 1, D - timedelta(days=2))
+    _task(con, D - timedelta(days=10), to=1)                                  # срок выезда прошёл, не выезжали
+    for t, when in ((on_time, D - timedelta(days=7)), (late, D - timedelta(days=2))):
+        T.start(con, t, 1, when, when)
+        T.arrive(con, t, 1, when)
     v = LD.visits(con, D)
-    assert (v["on_time"], v["late"], v["waiting"]) == (1, 2, 1) and v["share"] == round(1 / 3, 3)
+    assert (v["on_time"], v["late"], v["waiting"]) == (1, 3, 1) and v["share"] == 0.25
     assert v["avg_wait_days"] == 5.5 and never
 
 
 def test_history_and_snapshot(con):
     t = _task(con, D - timedelta(days=3), to=1)
     _task(con, D - timedelta(days=1), to=1)
-    T.finish(con, t, 1, D - timedelta(days=1), "solved", "Устранено")
+    _close(con, t, 1, D - timedelta(days=1))
     h = {x["date"]: x for x in LD.history(con, D, 7)}
     assert h[T.iso(D - timedelta(days=2))]["points_open"] == 2
     assert h[T.iso(D - timedelta(days=1))] == {"date": T.iso(D - timedelta(days=1)), "points_open": 2, "points_done": 2}

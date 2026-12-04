@@ -34,8 +34,8 @@ def _h(c, who):
 def _my(c, who) -> list[dict]:
     r = c.get("/api/real/tasks/my", headers=_h(c, who))
     assert r.status_code == 200, r.text
-    g = r.json()["groups"]
-    return g["today"] + g["tomorrow"] + g["later"]
+    g = r.json()["sections"]
+    return g["visits_first"] + g["visits_repeat"] + g["new"] + g["scheduled"]
 
 
 def test_roles(c):
@@ -49,14 +49,23 @@ def test_roles(c):
 
 def test_inspector_list_is_planned_and_explained(c):
     r = c.get("/api/real/tasks/my", headers=_h(c, INSP1)).json()
-    rows = r["groups"]["today"] + r["groups"]["tomorrow"] + r["groups"]["later"]
-    assert rows and r["groups"]["today"], "у учебного инспектора должны быть заявки на сегодня"
+    sec = r["sections"]
+    rows = sec["visits_first"] + sec["visits_repeat"] + sec["new"] + sec["scheduled"]
+    assert sec["visits_first"] and sec["visits_repeat"] and sec["new"] and sec["scheduled"], "у учебного инспектора есть все виды заявок"
     assert r["me"]["points"] == sum(x["points"] for x in rows)
+    assert r["me"]["visits_today"] == len(sec["visits_first"]) + len(sec["visits_repeat"]) and r["me"]["new"] == len(sec["new"])
     for x in rows:
         assert x["status"] in ("assigned", "in_work") and x["why"] and 1 <= x["severity"] <= 5
         assert x["days_left"] is not None and x["address"] and x["group_name"]
         assert "applicant_email" not in x
-    assert len(r["groups"]["today"]) <= len(rows)
+    assert all(x["next_step"] == "take" and not x["visit_planned"] for x in sec["new"])
+    assert all(x["status"] == "in_work" and x["visit_planned"] <= r["today"] for x in sec["visits_first"] + sec["visits_repeat"])
+    assert all(x["repeat"] and x["last_note"] for x in sec["visits_repeat"]) and not any(x["repeat"] for x in sec["visits_first"])
+    assert all(x["visit_planned"] > r["today"] for x in sec["scheduled"])
+    cal = c.get("/api/real/tasks/my/calendar?days=7", headers=_h(c, INSP1)).json()
+    assert len(cal["days"]) == 7 and cal["new_without_date"] == len(sec["new"])
+    assert {x["task_id"] for x in cal["days"][0]["repeat"]} == {x["task_id"] for x in sec["visits_repeat"]}
+    assert sum(len(d["first"]) + len(d["repeat"]) for d in cal["days"]) == len(rows) - len(sec["new"])
 
 
 def test_inspector_sees_only_own_tasks(c):
@@ -67,7 +76,7 @@ def test_inspector_sees_only_own_tasks(c):
     h = _h(c, INSP1)
     assert c.get(f"/api/real/tasks/{foreign}", headers=h).status_code == 404
     assert c.post(f"/api/real/tasks/{foreign}/start", headers=h).status_code == 404
-    assert c.post(f"/api/real/tasks/{foreign}/done", json={"result": "solved"}, headers=h).status_code == 404
+    assert c.post(f"/api/real/tasks/{foreign}/resolve", json={"solved": True}, headers=h).status_code == 404
     assert c.get(f"/api/real/tasks/{next(iter(mine))}", headers=h).status_code == 200
 
 
@@ -91,7 +100,7 @@ def test_review_is_hidden_from_inspector_until_promoted(c):
     assert done["promoted"] == 6
     assert c.get("/api/real/tasks/review?limit=500", headers=ha).json()["counts"]["review"] == rev["counts"]["review"] - 6
     card = c.get(f"/api/real/tasks/{ids[0]}", headers=ha).json()
-    assert card["status"] == "assigned" and card["assignee"] and card["days_left"] == 30
+    assert card["status"] == "assigned" and card["assignee"] and 0 <= card["days_left"] <= 30      # срок идёт с поступления
     kinds = [e["kind"] for e in card["history"]]
     assert "promoted" in kinds and "assigned" in kinds
     assert any(e["kind"] == "promoted" and e["who"] not in ("система", None) for e in card["history"])
@@ -111,23 +120,38 @@ def test_reject_needs_reason_and_withdraw_does_not(c):
 
 def test_inspector_actions(c):
     h = _h(c, INSP1)
-    rows = [x for x in _my(c, INSP1) if x["status"] == "assigned"]
-    a, b = rows[0]["task_id"], rows[1]["task_id"]
-    before = c.get("/api/real/tasks/my", headers=h).json()["me"]["points"]
+    me = c.get("/api/real/tasks/my", headers=h).json()
+    today, new = me["today"], me["sections"]["new"]
+    a, b = new[0]["task_id"], new[1]["task_id"]
+    before = me["me"]["points"]
 
-    assert c.post(f"/api/real/tasks/{a}/start", headers=h).json()["task"]["status"] == "in_work"
-    assert c.post(f"/api/real/tasks/{a}/visited", headers=h).json()["task"]["visited_at"]
+    r = c.post(f"/api/real/tasks/{a}/start", json={}, headers=h)
+    assert r.status_code == 422 and "дату выезда" in r.json()["detail"]                    # без даты взять нельзя
+    t = c.post(f"/api/real/tasks/{a}/start", json={"visit_date": today}, headers=h).json()["task"]
+    assert t["status"] == "in_work" and t["visit_planned"] == today and t["next_step"] == "arrive"
+    assert c.post(f"/api/real/tasks/{a}/resolve", json={"solved": True}, headers=h).status_code == 409    # сначала прибытие
     r = c.post(f"/api/real/tasks/{a}/cant", json={"comment": ""}, headers=h)
     assert r.status_code == 422 and "почему" in r.json()["detail"]
     r = c.post(f"/api/real/tasks/{a}/cant", json={"comment": "Подрядчик выйдет только через две недели"}, headers=h)
     assert r.status_code == 200 and r.json()["task"]["cant_comment"] and r.json()["task"]["status"] == "in_work"
-    assert a in {x["task_id"] for x in _my(c, INSP1)}                        # заявка осталась у инспектора
+    assert c.post(f"/api/real/tasks/{a}/arrive", headers=h).json()["task"]["next_step"] == "resolve"
+    r = c.post(f"/api/real/tasks/{a}/resolve", json={"solved": False, "note": "Выдано предписание"}, headers=h)
+    assert r.status_code == 422 and "повторного выезда" in r.json()["detail"]
+    later = c.get("/api/real/tasks/my/calendar?days=4", headers=h).json()["days"][3]["date"]
+    t = c.post(f"/api/real/tasks/{a}/resolve", json={"solved": False, "note": "Выдано предписание", "next_date": later}, headers=h).json()["task"]
+    assert t["status"] == "in_work" and t["repeat"] and t["visit_planned"] == later and t["next_step"] == "arrive"
+    assert a in {x["task_id"] for x in c.get("/api/real/tasks/my", headers=h).json()["sections"]["scheduled"]}
+    card = c.get(f"/api/real/tasks/{a}", headers=h).json()
+    assert [(v["no"], v["outcome"]) for v in card["visits"]] == [(1, "not_solved"), (2, None)]
 
-    assert c.post(f"/api/real/tasks/{b}/done", json={"result": "not_solved", "result_text": ""}, headers=h).status_code == 422
-    assert c.post(f"/api/real/tasks/{b}/done", json={"result": "solved", "result_text": "Устранено", "effort_mark": "easier"},
+    c.post(f"/api/real/tasks/{b}/start", json={"visit_date": later}, headers=h)
+    earlier = c.get("/api/real/tasks/my/calendar?days=2", headers=h).json()["days"][1]["date"]
+    assert c.post(f"/api/real/tasks/{b}/reschedule", json={"visit_date": earlier}, headers=h).json()["task"]["visit_planned"] == earlier
+    c.post(f"/api/real/tasks/{b}/arrive", headers=h)
+    assert c.post(f"/api/real/tasks/{b}/resolve", json={"solved": True, "note": "Устранено", "effort_mark": "easier"},
                   headers=h).json()["task"]["status"] == "done"
     after = c.get("/api/real/tasks/my", headers=h).json()["me"]
-    assert after["points"] == before - rows[1]["points"]                     # загрузка упала сразу
+    assert after["points"] == before - new[1]["points"]                     # загрузка упала сразу
     assert b not in {x["task_id"] for x in _my(c, INSP1)}
 
 
@@ -136,7 +160,7 @@ def test_filters_keep_plan_groups(c):
     full = c.get("/api/real/tasks/my", headers=h).json()
     urgent = c.get("/api/real/tasks/my?severity=4", headers=h).json()
     assert urgent["shown"] <= full["shown"] and urgent["total"] == full["total"]
-    for g in urgent["groups"].values():
+    for g in urgent["sections"].values():
         assert all(x["severity"] >= 4 for x in g)
 
 
@@ -167,13 +191,32 @@ def test_letters_routes(c):
     r = c.post("/api/real/tasks/letters/reply", json=body, headers=ha)
     assert r.status_code == 200 and r.json()["status"] == "accepted"
     assert c.post("/api/real/tasks/letters/reply", json={**body, "reply": "maybe"}, headers=ha).status_code == 422
-    mine = c.get("/api/real/tasks/my/letters", headers=hi)
-    assert mine.status_code == 200
-    own = {x["task_id"] for x in _my(c, INSP1)}
-    assert all(x["task_id"] in own and x["to_name"] and x["reply_name"] for x in mine.json()["items"])
-    assert c.get("/api/real/tasks/my/letters", headers=ha).status_code == 403
+    assert c.get("/api/real/tasks/my/letters", headers=hi).status_code in (404, 422)     # письма — только у администратора
     assert c.get("/api/real/tasks/letters/unparsed", headers=hi).status_code == 403
     r = c.post("/api/real/tasks/letters/incoming", json={"subject": "Вопрос", "body": "Когда ответите?"}, headers=ha)
     assert r.status_code == 200 and r.json()["parsed"] is False
     assert len(c.get("/api/real/tasks/letters/unparsed", headers=ha).json()["items"]) == 1
     assert c.post("/api/real/tasks/letters/send", json={"limit": 5}, headers=ha).json()["ok"] is True
+
+
+def test_district_directory_and_inspector_districts(c):
+    ha, hi = _h(c, ADMINISTRATOR), _h(c, INSP1)
+    assert c.get("/api/real/districts", headers=hi).status_code == 403
+    d = c.get("/api/real/districts?q=невского", headers=ha).json()
+    assert d["all"] > 900 and d["items"] and all("невского" in x["street_key"] for x in d["items"])
+    assert d["districts"]["Калининград"] == ["Ленинградский район", "Московский район", "Центральный район"]
+    r = c.post("/api/real/districts", json={"municipality": "Калининград", "street_name": "улица Выдуманная", "district": "Московский район"}, headers=ha)
+    assert r.status_code == 200 and r.json()["street_key"] == "выдуманная"
+    row = c.get("/api/real/districts?q=Выдуманная", headers=ha).json()["items"][0]
+    assert row["district"] == "Московский район" and row["manual"]
+    c.post("/api/real/districts", json={"municipality": "Калининград", "street_name": "Выдуманная", "district": "Центральный район"}, headers=ha)
+    assert c.get("/api/real/districts?q=Выдуманная", headers=ha).json()["items"][0]["district"] == "Центральный район"
+    assert c.post("/api/real/districts/delete", json={"municipality": "Калининград", "street_key": "выдуманная"}, headers=ha).status_code == 200
+    assert c.get("/api/real/districts?q=Выдуманная", headers=ha).json()["total"] == 0
+    assert c.post("/api/real/districts", json={"municipality": "Калининград", "street_name": " ", "district": "x"}, headers=ha).status_code == 422
+
+    uid = next(i["user_id"] for i in c.get("/api/real/tasks/load", headers=ha).json()["inspectors"] if "Орлова" in i["name"])
+    r = c.post(f"/api/real/inspectors/{uid}", json={"districts": ["Московский район"]}, headers=ha)
+    assert r.status_code == 200 and r.json()["districts"] == ["Московский район"]
+    assert c.get("/api/real/tasks/my", headers=hi).json()["my_districts"] == ["Московский район"]
+    assert next(i for i in c.get("/api/real/tasks/load", headers=ha).json()["inspectors"] if i["user_id"] == uid)["districts"] == ["Московский район"]

@@ -66,12 +66,13 @@ def register(app, ctx) -> None:
                       **ctx.write(lambda con, today: LD.rebalance(con, today, int(sess["user_id"]), dry_run=dry_run))})
 
     @app.post("/api/real/inspectors/{user_id}")
-    def inspector(request: Request, user_id: int, capacity: int | None = Body(None), absent: bool | None = Body(None)):
+    def inspector(request: Request, user_id: int, capacity: int | None = Body(None), absent: bool | None = Body(None),
+                  districts: list[str] | None = Body(None)):
         sess = ctx.require(request, ctx.ADMINS)
-        if capacity is None and absent is None:
-            raise HTTPException(422, "Укажите норму или отметку отсутствия")
+        if capacity is None and absent is None and districts is None:
+            raise HTTPException(422, "Укажите норму, отметку отсутствия или районы")
         return ctx.J({"ok": True, **ctx.write(
-            lambda con, today: LD.set_inspector(con, user_id, today, int(sess["user_id"]), capacity, absent))})
+            lambda con, today: LD.set_inspector(con, user_id, today, int(sess["user_id"]), capacity, absent, districts))})
 
     @app.post("/api/real/tasks/demo/flood")
     def flood(request: Request, n: int = Body(5000, embed=True)):
