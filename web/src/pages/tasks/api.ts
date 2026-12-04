@@ -201,6 +201,8 @@ export interface CalendarResponse {
   /** просроченные даты выезда сервер кладёт в сегодняшний день */
   days: CalendarDay[];
   new_without_date: number;
+  /** вид календаря, выбранный инспектором: сетка или список */
+  view: 'grid' | 'list';
 }
 
 export interface ReviewResponse {
@@ -273,6 +275,7 @@ export const tasksApi = {
   resolve: (id: number, body: { solved: boolean; note: string; next_date?: string; effort_mark?: EffortMark }) =>
     call<TaskAnswer>('POST', `${BASE}/${id}/resolve`, undefined, body),
   calendar: (days = 14) => call<CalendarResponse>('GET', `${BASE}/my/calendar`, { days }),
+  setCalendarView: (view: 'grid' | 'list') => call<{ ok: boolean; view: 'grid' | 'list' }>('POST', `${BASE}/my/calendar/view`, undefined, { view }),
   cant: (id: number, comment: string) => call<TaskAnswer>('POST', `${BASE}/${id}/cant`, undefined, { comment }),
 
   // администратор

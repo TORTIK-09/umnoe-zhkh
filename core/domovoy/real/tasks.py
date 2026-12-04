@@ -112,6 +112,7 @@ MIGRATIONS = (
     ("t_tasks", "district", "TEXT"), ("t_tasks", "visit_planned", "TEXT"),
     ("t_tasks", "visit_no", "INTEGER NOT NULL DEFAULT 0"), ("t_tasks", "arrived_at", "TEXT"),
     ("t_inspectors", "districts", "TEXT"),
+    ("t_inspectors", "calendar_view", "TEXT"),       # вид календаря инспектора: grid — сетка, list — список
 )
 
 
@@ -717,6 +718,23 @@ def calendar(con, user_id: int, today: date, days: int = 14) -> list[dict]:
                     "first": [r for r in mine if int(r["visit_no"] or 1) <= 1],
                     "repeat": [r for r in mine if int(r["visit_no"] or 1) > 1]})
     return out
+
+
+CALENDAR_VIEWS = ("grid", "list")
+
+
+def calendar_view(con, user_id: int) -> str:
+    v = con.execute(text("SELECT calendar_view FROM t_inspectors WHERE user_id = :u"), {"u": user_id}).scalar()
+    return v if v in CALENDAR_VIEWS else "grid"
+
+
+def set_calendar_view(con, user_id: int, view: str) -> str:
+    """Вид календаря закрепляется за инспектором: откроет с другого компьютера — увидит так же."""
+    if view not in CALENDAR_VIEWS:
+        raise TaskError("Вид календаря: grid или list", 422)
+    con.execute(text("INSERT OR IGNORE INTO t_inspectors (user_id) VALUES (:u)"), {"u": user_id})
+    con.execute(text("UPDATE t_inspectors SET calendar_view = :v WHERE user_id = :u"), {"v": view, "u": user_id})
+    return view
 
 
 def cant(con, task_id: int, user_id: int, today: date, comment: str) -> dict:

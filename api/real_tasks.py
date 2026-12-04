@@ -293,8 +293,15 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                 d["first"], d["repeat"] = decorate(con, d["first"], today), decorate(con, d["repeat"], today)
             new = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE assignee_id = :u AND status = 'assigned'"),
                               {"u": int(sess["user_id"])}).scalar() or 0
-            return J({"today": T.iso(today), "days": cal, "new_without_date": int(new)})
+            return J({"today": T.iso(today), "days": cal, "new_without_date": int(new),
+                      "view": T.calendar_view(con, int(sess["user_id"]))})
         return read(run)
+
+    @app.post("/api/real/tasks/my/calendar/view")
+    def my_calendar_view(request: Request, view: str = Body(..., embed=True)):
+        """Сетка или список — выбор запоминается за инспектором."""
+        sess = require(request, INSPECTOR)
+        return write(lambda con, today: J({"ok": True, "view": T.set_calendar_view(con, int(sess["user_id"]), view)}))
 
     def T_split(v: str) -> list[str]:
         return [p.strip() for p in str(v or "").split(";") if p.strip()]

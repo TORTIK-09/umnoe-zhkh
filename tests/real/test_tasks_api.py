@@ -63,6 +63,11 @@ def test_inspector_list_is_planned_and_explained(c):
     assert all(x["repeat"] and x["last_note"] for x in sec["visits_repeat"]) and not any(x["repeat"] for x in sec["visits_first"])
     assert all(x["visit_planned"] > r["today"] for x in sec["scheduled"])
     cal = c.get("/api/real/tasks/my/calendar?days=7", headers=_h(c, INSP1)).json()
+    assert cal["view"] == "grid"                                    # основной вид календаря — сетка
+    assert c.post("/api/real/tasks/my/calendar/view", json={"view": "столбик"}, headers=_h(c, INSP1)).status_code == 422
+    assert c.post("/api/real/tasks/my/calendar/view", json={"view": "list"}, headers=_h(c, INSP1)).json()["view"] == "list"
+    assert c.get("/api/real/tasks/my/calendar?days=1", headers=_h(c, INSP1)).json()["view"] == "list"   # выбор запомнен
+    assert c.post("/api/real/tasks/my/calendar/view", json={"view": "grid"}, headers=_h(c, INSP1)).json()["view"] == "grid"
     assert len(cal["days"]) == 7 and cal["new_without_date"] == len(sec["new"])
     assert {x["task_id"] for x in cal["days"][0]["repeat"]} == {x["task_id"] for x in sec["visits_repeat"]}
     assert sum(len(d["first"]) + len(d["repeat"]) for d in cal["days"]) == len(rows) - len(sec["new"])

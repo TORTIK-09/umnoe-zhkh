@@ -5806,3 +5806,33 @@ button.brand:hover {
     animation: page-from-side-layout 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
+
+/* тёмная тема: мягче для глаз — акцент приглушён, крупные кнопки залиты глубоким синим, а не светлым */
+:root[data-theme='dark'] {
+  --accent: #8caad0;
+  --accent-soft: rgba(140, 170, 208, 0.12);
+  --fill: #2a4f7c;
+  --fill-hover: #33608f;
+  --fill-ink: #eef3f9;
+}
+:root[data-theme='dark'] .btn-primary,
+:root[data-theme='dark'] .btn-primary:hover:not(:disabled),
+:root[data-theme='dark'] .segmented button.on {
+  background: var(--fill);
+  color: var(--fill-ink);
+}
+:root[data-theme='dark'] .btn-primary:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+.btn,
+.icon-btn,
+.nav > a,
+.nav-group-btn,
+.nav-section a,
+.nav .nav-menu a {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
