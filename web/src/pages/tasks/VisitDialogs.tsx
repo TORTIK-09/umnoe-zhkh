@@ -13,18 +13,23 @@ import { ConfirmDialog, addDays, dayFull, dayNear, dayWords } from './kit';
 export interface Busy {
   limit: number;
   days: Record<string, number>;
+  /** авария или угроза людям: лимит не действует */
+  urgent?: boolean;
 }
 const NO_BUSY: Busy = { limit: 3, days: {} };
 
 /** Занятость дней инспектора; заявка, которую переносим, в счёт не идёт. Нет ответа — сервер всё равно проверит. */
-function useBusy(taskId?: number): Busy {
+function useBusy(task: Task, moving = false): Busy {
   const [busy, setBusy] = useState<Busy>(NO_BUSY);
+  const taskId = moving ? task.task_id : undefined;
+  // аварию и угрозу людям можно назначить и на занятый день
+  const urgent = task.severity >= 4;
   useEffect(() => {
     let alive = true;
     tasksApi
       .busyDays(taskId)
       .then((r) => {
-        if (alive) setBusy({ limit: r.limit, days: r.days });
+        if (alive) setBusy({ limit: urgent ? Infinity : r.limit, days: r.days, urgent });
       })
       .catch(() => {
         /* без занятости окно работает: полный день не даст выбрать сервер */
@@ -32,7 +37,7 @@ function useBusy(taskId?: number): Busy {
     return () => {
       alive = false;
     };
-  }, [taskId]);
+  }, [taskId, urgent]);
   return busy;
 }
 
@@ -151,7 +156,7 @@ function DateField({
         <div className="tk-date-chosen">
           Выбрано: <b>{dayFull(value, today)}</b>
           {isWorkday(workdays, value) ? '' : ' — это выходной день'}
-          {busy.days[value] ? ` · выездов в этот день уже ${busy.days[value]} из ${busy.limit}` : ''}
+          {busy.days[value] ? (busy.urgent ? ` · выездов в этот день уже ${busy.days[value]}; срочную заявку можно назначить сверх лимита` : ` · выездов в этот день уже ${busy.days[value]} из ${busy.limit}`) : ''}
         </div>
       )}
     </div>
@@ -172,7 +177,7 @@ interface DialogProps {
 /** «Взять в работу»: без даты выезда взять нельзя. */
 export function TakeDialog({ task, today, workdays, onDone, onCancel }: DialogProps) {
   const [date, setDate] = useState(task.bucket === 'today' ? today : addDays(today, 1));
-  const busy = useBusy();
+  const busy = useBusy(task);
   return (
     <ConfirmDialog
       title="Взять в работу"
@@ -195,7 +200,7 @@ export function TakeDialog({ task, today, workdays, onDone, onCancel }: DialogPr
 export function RescheduleDialog({ task, today, workdays, onDone, onCancel }: DialogProps) {
   const current = task.visit_planned ?? '';
   const [date, setDate] = useState(current >= today ? current : '');
-  const busy = useBusy(task.task_id);
+  const busy = useBusy(task, true);
   return (
     <ConfirmDialog
       title="Перенести дату выезда"
@@ -221,7 +226,7 @@ export function RescheduleDialog({ task, today, workdays, onDone, onCancel }: Di
 /** Из «Неизвестно»: выезда не было — причина и новая дата. */
 export function NoVisitDialog({ task, today, workdays, onDone, onCancel }: DialogProps) {
   const [date, setDate] = useState('');
-  const busy = useBusy(task.task_id);
+  const busy = useBusy(task, true);
   return (
     <ConfirmDialog
       title="Выезда не было"
@@ -291,7 +296,7 @@ export function SolvedDialog({ task, onDone, onCancel }: Omit<DialogProps, 'work
 /** «Не решена»: что сделано и дата повторного выезда — обязательно. */
 export function NotSolvedDialog({ task, today, workdays, onDone, onCancel }: DialogProps) {
   const [date, setDate] = useState('');
-  const busy = useBusy(task.task_id);
+  const busy = useBusy(task, true);
   const min = addDays(today, 1);
   const chips: Chip[] = [
     { label: 'Через 3 дня', value: addDays(today, 3) },

@@ -36,7 +36,7 @@ def register(app, ctx) -> None:
             sig = LD.signals(con, today)
             return ctx.J({
                 "today": T.iso(today), "demo": ctx.demo, "inspectors": LD.overview(con, today),
-                "signals": {k: with_owner(con, sig[k], today) for k in ("cant", "burning", "overdue")},
+                "signals": {k: with_owner(con, sig[k], today) for k in ("unknown", "cant", "burning", "overdue")},
                 "signal_counts": sig["counts"], "visits": LD.visits(con, today),
                 "history": LD.history(con, today, history_days), "gap_limit": LD.REBALANCE_GAP,
             })
