@@ -9,11 +9,9 @@ import { redirectApi } from './redirectApi';
 import type { RedirectDraft, RedirectTask } from './redirectApi';
 
 const PAGE = 50;
-const UNDO_MS = 10_000;
 
-function RedirectCard({ task, administrator, onClose, onChanged }: {
+function RedirectCard({ task, onClose, onChanged }: {
   task: RedirectTask;
-  administrator: boolean;
   onClose: () => void;
   onChanged: (message: string) => void;
 }) {
@@ -22,12 +20,11 @@ function RedirectCard({ task, administrator, onClose, onChanged }: {
   const [savedEmail, setSavedEmail] = useState('');
   const [notice, setNotice] = useState('');
   const [destination, setDestination] = useState('');
-  const [step, setStep] = useState<'edit' | 'confirm' | 'undo'>('edit');
+  const [step, setStep] = useState<'edit' | 'confirm'>('edit');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'' | 'done' | 'manual'>('');
   const letter = useRef<HTMLTextAreaElement>(null);
-  const timer = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -42,7 +39,6 @@ function RedirectCard({ task, administrator, onClose, onChanged }: {
     });
     return () => {
       active = false;
-      if (timer.current !== null) window.clearTimeout(timer.current);
     };
   }, [task.task_id]);
 
@@ -61,16 +57,30 @@ function RedirectCard({ task, administrator, onClose, onChanged }: {
     }
   };
 
+  // Буфер обмена браузер даёт только на защищённом адресе (https). Если его нет — выделяем текст
+  // и копируем по-старому; не вышло и так — текст остаётся выделенным, человек нажимает Ctrl+C сам.
   const copy = async () => {
     if (!draft) return;
     try {
+      if (!navigator.clipboard) throw new Error('no clipboard');
       await navigator.clipboard.writeText(draft.draft_text);
-      setCopied(true);
+      setCopied('done');
+      return;
     } catch {
-      letter.current?.focus();
-      letter.current?.select();
-      setError('Браузер выделил письмо. Скопируйте выделенный текст вручную.');
+      /* пробуем запасной способ */
     }
+    const field = letter.current;
+    let ok = false;
+    if (field) {
+      field.focus();
+      field.select();
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+    }
+    setCopied(ok ? 'done' : 'manual');
   };
 
   const moveToReview = async () => {
@@ -78,7 +88,7 @@ function RedirectCard({ task, administrator, onClose, onChanged }: {
     setError('');
     try {
       await redirectApi.scope([task.task_id], false);
-      onChanged('Заявка возвращена в список «На рассмотрении».');
+      onChanged('Заявка возвращена в общий список «На рассмотрении» — дальше ею занимается администратор.');
     } catch (failure) {
       setError(errorText(failure));
       setBusy(false);
@@ -91,32 +101,26 @@ function RedirectCard({ task, administrator, onClose, onChanged }: {
       onClose();
       return;
     }
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
+    setError('');
     setStep('edit');
   };
 
-  const confirm = () => {
-    setStep('undo');
-    timer.current = window.setTimeout(async () => {
-      timer.current = null;
-      setBusy(true);
-      try {
-        const response = await redirectApi.record(task.task_id, {
-          notice_text: notice.trim(), to_note: destination.trim(),
-          without_notice: !savedEmail, expected_email: savedEmail,
-        });
-        onChanged(response.notice_queued
-          ? 'Запрос перенаправлен. Уведомление заявителю в очереди.'
-          : 'Запрос перенаправлен. Сообщение заявителю не отправлено.');
-      } catch (failure) {
-        setError(errorText(failure));
-        setStep('edit');
-        setBusy(false);
-      }
-    }, UNDO_MS);
+  // Запрос уходит сразу по нажатию «Подтвердить»: всё, что произойдёт, уже показано в окне.
+  const confirm = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await redirectApi.record(task.task_id, {
+        notice_text: notice.trim(), to_note: destination.trim(),
+        without_notice: !savedEmail, expected_email: savedEmail,
+      });
+      onChanged(response.notice_queued
+        ? 'Запрос перенаправлен, заявка закрыта. Сообщение заявителю поставлено в очередь на отправку.'
+        : 'Запрос перенаправлен, заявка закрыта. Сообщение заявителю не отправлено.');
+    } catch (failure) {
+      setError(errorText(failure));
+      setBusy(false);
+    }
   };
 
   const overdue = (draft?.days_left ?? task.days_left) < 0;
@@ -127,25 +131,32 @@ function RedirectCard({ task, administrator, onClose, onChanged }: {
         setError('');
         setStep('confirm');
       }}>Запрос перенаправлен</BigButton>}
-      {administrator && <BigButton disabled={busy} onClick={() => void moveToReview()}>Это наша тема</BigButton>}
+      <BigButton disabled={busy} onClick={() => void moveToReview()}>Это наша тема</BigButton>
       <BigButton disabled={busy} onClick={cancel}>Закрыть</BigButton>
     </>;
   } else if (step === 'confirm') {
     footer = <>
-      <BigButton variant="primary" onClick={confirm}>{savedEmail ? 'Подтвердить перенаправление' : 'Перенаправить без сообщения'}</BigButton>
-      <BigButton onClick={cancel} data-autofocus>Отмена</BigButton>
+      <BigButton variant="primary" disabled={busy} onClick={() => void confirm()}>
+        {busy ? 'Закрываем заявку…' : savedEmail ? 'Подтвердить перенаправление' : 'Перенаправить без сообщения'}
+      </BigButton>
+      <BigButton disabled={busy} onClick={cancel} data-autofocus>Вернуться к заявке</BigButton>
     </>;
-  } else if (step === 'undo') {
-    footer = <BigButton disabled={busy} onClick={cancel} data-autofocus>Отменить действие</BigButton>;
   }
 
   return (
     <Dialog key={step} title={step === 'edit' ? `Обращение № ${task.appeal_id}` : 'Подтверждение перенаправления'} onClose={cancel} wide footer={footer}>
       {step === 'confirm' && <>
-        <p>Подтвердите, что вы уже отправили обращение в компетентную организацию. Заявка закроется.</p>
-        <p>{savedEmail ? 'Сообщение заявителю встанет в очередь на отправку.' : 'Почта заявителя не указана. Сообщение заявителю не отправится.'}</p>
+        <p className="tk-line">
+          Подтвердите, что вы уже отправили обращение № {task.appeal_id} ({task.address}) в компетентную организацию
+          {destination.trim() ? <> — <b>{destination.trim()}</b></> : null}.
+        </p>
+        <p className="tk-line"><b>Что произойдёт:</b> заявка закроется как перенаправленная и пропадёт из этого списка. В истории запишется, кто и когда подтвердил. Вернуть её обратно будет нельзя.</p>
+        {savedEmail ? <>
+          <p className="tk-line">Заявителю на адрес <b>{savedEmail}</b> будет отправлено такое сообщение:</p>
+          <p className="tk-fulltext">{notice.trim()}</p>
+        </> : <p className="tk-why"><b>Сообщение заявителю отправлено не будет:</b> его почта не указана. Чтобы сообщение ушло, вернитесь к заявке и впишите адрес.</p>}
+        {error && <Notice kind="error">{error}</Notice>}
       </>}
-      {step === 'undo' && <p role="status">{busy ? 'Закрываем заявку…' : 'Оставьте вкладку открытой ещё 10 секунд. Пока заявка открыта, действие можно отменить.'}</p>}
       {step === 'edit' && <>
         <p><strong>{task.address}</strong> · {task.group_name} · {dayWords(task.created_at, true)}</p>
         {overdue
@@ -153,12 +164,15 @@ function RedirectCard({ task, administrator, onClose, onChanged }: {
           : <DaysLeft days={draft?.days_left ?? task.days_left} prefix="До перенаправления" />}
         {!draft && !error && <LoadingLine>Загружаем карточку…</LoadingLine>}
         {draft && <>
+          <h3>Текст обращения</h3>
+          <p className="tk-fulltext">{draft.description.trim() || 'Текст обращения пуст.'}</p>
           <div className="tk-field">
             <label htmlFor="redirect-letter">Письмо в компетентную организацию</label>
             <textarea id="redirect-letter" ref={letter} readOnly rows={8} value={draft.draft_text} />
             <p className="tk-field-note">Укажите получателя и отправьте письмо через ПОС или свою почту.</p>
             <div><BigButton onClick={() => void copy()}>Скопировать письмо</BigButton></div>
-            {copied && <span role="status">Письмо скопировано.</span>}
+            {copied === 'done' && <span role="status">Письмо скопировано. Вставьте его в ПОС или в почту.</span>}
+            {copied === 'manual' && <span role="status">Текст выделен — нажмите Ctrl+C.</span>}
           </div>
           <div className="tk-filters">
             <label className="tk-select tk-select-wide">
@@ -183,7 +197,7 @@ function RedirectCard({ task, administrator, onClose, onChanged }: {
   );
 }
 
-export default function OutOfScope({ user, today, onChanged }: TaskTabProps) {
+export default function OutOfScope({ today, onChanged }: TaskTabProps) {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [municipality, setMunicipality] = useState('');
@@ -193,7 +207,6 @@ export default function OutOfScope({ user, today, onChanged }: TaskTabProps) {
   const [open, setOpen] = useState<RedirectTask | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const administrator = user.role === 'administrator' || user.role === 'admin';
 
   useEffect(() => {
     let active = true;
@@ -270,7 +283,7 @@ export default function OutOfScope({ user, today, onChanged }: TaskTabProps) {
     </> : <EmptyState title={q || municipality ? 'По этому отбору заявок нет' : 'Заявок не по теме нет'}>
       {q || municipality ? 'Измените поиск или выберите другой муниципалитет.' : 'Новые обращения появятся здесь после отбора.'}
     </EmptyState>)}
-    {open && <RedirectCard key={open.task_id} task={open} administrator={administrator} onClose={() => setOpen(null)} onChanged={(text) => {
+    {open && <RedirectCard key={open.task_id} task={open} onClose={() => setOpen(null)} onChanged={(text) => {
       setOpen(null);
       setMessage(text);
       setReload((n) => n + 1);

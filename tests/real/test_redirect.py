@@ -195,8 +195,10 @@ def test_two_staff_can_only_queue_one_notice(case):
 def test_scope_can_be_corrected_in_both_directions(case):
     client, database, staff, admin, task_id, _ = case
     move = {"ids": [task_id], "out_of_scope": False}
-    assert client.post(f"{ROOT}/scope", headers=staff, json=move).status_code == 403
-    assert client.post(f"{ROOT}/scope", headers=admin, json=move).json()["changed"] == 1
+    assert client.post(f"{ROOT}/scope", headers=login(client, CITIZEN), json=move).status_code == 403
+    # «Это наша тема» is open to inspectors; «Не наша тема» stays with administrators.
+    assert client.post(f"{ROOT}/scope", headers=staff, json=move).json()["changed"] == 1
+    assert client.post(f"{ROOT}/scope", headers=staff, json={**move, "out_of_scope": True}).status_code == 403
     assert client.get(f"{ROOT}/{task_id}/redirect-draft", headers=admin).status_code == 404
     assert task_id in client.get(f"{ROOT}/review", headers=admin).json()["all_ids"]
     assert client.post(f"{ROOT}/scope", headers=admin, json={**move, "out_of_scope": True}).json()["changed"] == 1

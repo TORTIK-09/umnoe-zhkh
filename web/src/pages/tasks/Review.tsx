@@ -1,13 +1,16 @@
 // Спека 4, часть 1: вкладка администратора «На рассмотрении» — новые заявки, по которым
-// ждём ответа муниципалитета. Кнопку «Отметить ответ» добавляет владелец части 2.
+// ждём ответа муниципалитета. Часть 2 добавила сюда «Отметить ответ» и блок «Письма».
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { channelLabel } from '../../lib';
+import { useApi } from '../../state';
 import { errorText, tasksApi } from './api';
 import type { PromoteResult, Reply, ReviewResponse, Task, WithdrawBy } from './api';
 import { BigButton, ConfirmDialog, EmptyState, Hint, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
 import type { TaskTabProps } from './kit';
 import { TaskCardDialog } from './TaskCard';
 import { redirectApi } from './redirectApi';
+import { lettersApi } from './lettersApi';
+import type { ReplyAnswer, ReplyFrom, UnparsedLetter } from './lettersApi';
 
 const PAGE = 50;
 const REPLIES: { value: Reply; label: string }[] = [
@@ -22,9 +25,19 @@ const WITHDRAWERS: { value: WithdrawBy; label: string }[] = [
   { value: 'municipality', label: 'Муниципалитет' },
 ];
 
+const REPLY_FROM: { value: ReplyFrom; label: string }[] = [
+  { value: 'municipality', label: 'Муниципалитет' },
+  { value: 'uk', label: 'Управляющая компания' },
+];
+const REPLY_ANSWERS: { value: ReplyAnswer; label: string; then: string }[] = [
+  { value: 'accepted', label: 'Принято', then: 'Исполнитель забрал заявку в работу. Для нас она будет закрыта и к инспектору не попадёт.' },
+  { value: 'solved', label: 'Решено', then: 'Проблему устранили. Заявка будет закрыта и к инспектору не попадёт.' },
+  { value: 'not_solved', label: 'Не решено', then: 'Заявка сразу, не дожидаясь срока, уйдёт инспектору. С этого дня по ней пойдёт срок 30 дней.' },
+];
+
 type Msg = { kind: 'ok' | 'error'; text: string };
 type Act = { kind: 'promote'; ids: number[]; preview: PromoteResult } | { kind: 'withdraw'; ids: number[] } |
-  { kind: 'reject'; ids: number[] } | { kind: 'out-of-scope'; ids: number[] };
+  { kind: 'reject'; ids: number[] } | { kind: 'out-of-scope'; ids: number[] } | { kind: 'reply'; taskId: number; address: string | null };
 
 function waitWords(t: Task): string | null {
   if (t.workdays_left === null || t.workdays_left === undefined) return null;
@@ -33,7 +46,7 @@ function waitWords(t: Task): string | null {
   return `Осталось рабочих дней: ${t.workdays_left}`;
 }
 
-function ReviewRow({ t, checked, onToggle, onOpen }: { t: Task; checked: boolean; onToggle: () => void; onOpen: () => void }) {
+function ReviewRow({ t, checked, onToggle, onOpen, onReply }: { t: Task; checked: boolean; onToggle: () => void; onOpen: () => void; onReply: () => void }) {
   const wait = waitWords(t);
   return (
     <li className={`tk-task tk-task-review${checked ? ' selected' : ''}`}>
@@ -58,11 +71,118 @@ function ReviewRow({ t, checked, onToggle, onOpen }: { t: Task; checked: boolean
         {t.excerpt && <p className="tk-excerpt">«{t.excerpt}»</p>}
       </div>
       <div className="tk-task-actions">
+        <BigButton onClick={onReply}>Отметить ответ</BigButton>
         <BigButton variant="quiet" onClick={onOpen}>
           Подробнее
         </BigButton>
       </div>
     </li>
+  );
+}
+
+function cut(s: string | null, max: number): string {
+  const t = (s ?? '').trim();
+  return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
+}
+
+/** Блок администратора «Письма»: отправка подготовленных писем и ответы, которые система не смогла разобрать. */
+function MailBlock() {
+  const unparsed = useApi(() => lettersApi.unparsed(), []);
+  const [askSend, setAskSend] = useState(false);
+  const [done, setDone] = useState<UnparsedLetter | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const items = unparsed.data?.items ?? [];
+
+  return (
+    <section className="tk-section" aria-labelledby="tk-review-mail">
+      <h2 id="tk-review-mail" className="tk-section-title">
+        Письма
+      </h2>
+      <h3 className="tk-line">Подготовленные письма</h3>
+      <p className="tk-line">
+        По каждой новой заявке система готовит письмо в муниципалитет. Кнопка отправляет до 20 подготовленных писем за раз. Пока почта не настроена, письма
+        остаются во внутреннем ящике портала и наружу не уходят.
+      </p>
+      <div className="tk-select-bar">
+        <BigButton onClick={() => setAskSend(true)}>Отправить подготовленные письма</BigButton>
+      </div>
+      {sent && (
+        <Notice kind="ok" onClose={() => setSent(null)}>
+          {sent}
+        </Notice>
+      )}
+
+      {unparsed.error && (
+        <Notice kind="error" action={<BigButton onClick={unparsed.reload}>Повторить</BigButton>}>
+          Не удалось проверить, есть ли неразобранные ответы: {unparsed.error}
+        </Notice>
+      )}
+      {items.length > 0 && (
+        <>
+          <h3 className="tk-line">Неразобранные ответы — {items.length}</h3>
+          <p className="tk-line">
+            Система не поняла, к какой заявке относятся эти письма или что в них ответили. Прочитайте письмо, отметьте ответ у нужной заявки кнопкой
+            «Отметить ответ» и нажмите здесь «Разобрано».
+          </p>
+          <ul className="tk-list">
+            {items.map((u) => (
+              <li key={u.unparsed_id} className="tk-task">
+                <div className="tk-task-main">
+                  <div className="tk-task-address">{cut(u.subject, 200) || 'Письмо без темы'}</div>
+                  {u.at && <div className="tk-task-sub">Получено {dayWords(u.at, true)}</div>}
+                  <p className="tk-quote">{cut(u.body, 600) || 'Текст письма пуст.'}</p>
+                </div>
+                <div className="tk-task-actions">
+                  <BigButton onClick={() => setDone(u)}>Разобрано</BigButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {askSend && (
+        <ConfirmDialog
+          title="Отправить подготовленные письма"
+          confirmLabel="Отправить письма"
+          onCancel={() => setAskSend(false)}
+          onConfirm={async () => {
+            const res = await lettersApi.send(20);
+            setAskSend(false);
+            setSent(
+              res.sent === 0 && res.left === 0
+                ? 'Подготовленных писем нет — отправлять нечего.'
+                : `Отправлено писем: ${res.sent}, осталось подготовленных: ${res.left}.` +
+                    (res.sent === 0 ? ' Ни одно письмо не ушло — проверьте настройку почты.' : res.left > 0 ? ' Нажмите кнопку ещё раз, чтобы отправить следующие.' : ''),
+            );
+          }}
+        >
+          <p className="tk-line">
+            <b>Что произойдёт:</b> до 20 подготовленных писем в муниципалитеты и управляющие компании будут отправлены через почту портала. С этого дня по
+            ним считается срок ответа.
+          </p>
+          <p className="tk-line">Пока почта не настроена, письма остаются во внутреннем ящике портала и наружу не уходят. Отозвать отправленное письмо нельзя.</p>
+        </ConfirmDialog>
+      )}
+
+      {done && (
+        <ConfirmDialog
+          title="Письмо разобрано"
+          confirmLabel="Убрать из списка"
+          onCancel={() => setDone(null)}
+          onConfirm={async () => {
+            await lettersApi.unparsedDone(done.unparsed_id);
+            setDone(null);
+            unparsed.reload();
+          }}
+        >
+          <p className="tk-line">
+            Письмо «{cut(done.subject, 120) || 'без темы'}» пропадёт из списка неразобранных. Сам ответ при этом никуда не запишется — сначала отметьте его у
+            нужной заявки кнопкой «Отметить ответ».
+          </p>
+        </ConfirmDialog>
+      )}
+    </section>
   );
 }
 
@@ -84,6 +204,8 @@ export default function Review({ onChanged }: TaskTabProps) {
   const [cardId, setCardId] = useState<number | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [by, setBy] = useState<WithdrawBy | null>(null);
+  const [replyFrom, setReplyFrom] = useState<ReplyFrom | null>(null);
+  const [replyAnswer, setReplyAnswer] = useState<ReplyAnswer | null>(null);
   const seq = useRef(0);
 
   const filtered = q !== '' || mun !== '' || sev !== 0 || replyMun !== '' || replyUk !== '' || channel !== '';
@@ -173,6 +295,12 @@ export default function Review({ onChanged }: TaskTabProps) {
     } finally {
       setPreparing(false);
     }
+  };
+
+  const askReply = (taskId: number) => {
+    setReplyFrom(null);
+    setReplyAnswer(null);
+    setAct({ kind: 'reply', taskId, address: data?.items.find((t) => t.task_id === taskId)?.address ?? null });
   };
 
   if (!data) {
@@ -309,7 +437,7 @@ export default function Review({ onChanged }: TaskTabProps) {
 
           <ul className="tk-list">
             {data.items.map((t) => (
-              <ReviewRow key={t.task_id} t={t} checked={selected.has(t.task_id)} onToggle={() => toggle(t.task_id)} onOpen={() => setCardId(t.task_id)} />
+              <ReviewRow key={t.task_id} t={t} checked={selected.has(t.task_id)} onToggle={() => toggle(t.task_id)} onOpen={() => setCardId(t.task_id)} onReply={() => askReply(t.task_id)} />
             ))}
           </ul>
 
@@ -329,6 +457,8 @@ export default function Review({ onChanged }: TaskTabProps) {
         </>
       )}
 
+      <MailBlock />
+
       {n > 0 && (
         <div className="tk-actionbar" role="region" aria-label="Действия с выбранными заявками">
           <span className="tk-actionbar-count">Выбрано: {n}</span>
@@ -343,12 +473,16 @@ export default function Review({ onChanged }: TaskTabProps) {
           >
             Отозвана
           </BigButton>
+          <BigButton disabled={n !== 1} onClick={() => askReply([...selected][0])}>
+            Отметить ответ
+          </BigButton>
           <BigButton onClick={() => setAct({ kind: 'out-of-scope', ids: [...selected] })}>
             Не наша тема
           </BigButton>
           <BigButton variant="danger" onClick={() => setAct({ kind: 'reject', ids: [...selected] })}>
             Отклонить
           </BigButton>
+          {n !== 1 && <span className="tk-actionbar-note tk-soft">«Отметить ответ» работает, когда выбрана ровно одна заявка: ответ приходит на письмо по одной заявке.</span>}
         </div>
       )}
 
@@ -370,7 +504,61 @@ export default function Review({ onChanged }: TaskTabProps) {
             after(result.changed ? `Перенесено в «Не по теме»: ${countTasks(result.changed)}.` : 'Выбранные заявки уже в списке «Не по теме».');
           }}
         >
-          <p>Во вкладку «Не по теме» переместим выбранные заявки. Семь дней на перенаправление считаются с даты поступления.</p>
+          <p className="tk-line">
+            <b>{countTasks(act.ids.length)}</b> {act.ids.length === 1 ? 'переместится' : 'переместятся'} на вкладку «Не по теме» и {act.ids.length === 1 ? 'пропадёт' : 'пропадут'} из
+            этого списка. Там {act.ids.length === 1 ? 'её' : 'их'} перенаправляют в другую организацию. Семь дней на перенаправление считаются с даты поступления заявки.
+          </p>
+        </ConfirmDialog>
+      )}
+
+      {act?.kind === 'reply' && (
+        <ConfirmDialog
+          title="Отметить ответ на письмо"
+          confirmLabel="Отметить ответ"
+          canConfirm={replyFrom !== null && replyAnswer !== null}
+          onCancel={() => setAct(null)}
+          onConfirm={async () => {
+            if (!replyFrom || !replyAnswer) return;
+            const res = await lettersApi.reply(act.taskId, replyFrom, replyAnswer);
+            after(`Ответ отмечен. Состояние заявки теперь: «${res.status_name}».`);
+          }}
+        >
+          <p className="tk-line">
+            {act.address ? (
+              <>
+                Заявка: <b>{act.address}</b>.{' '}
+              </>
+            ) : null}
+            Отмечайте ответ здесь, если он пришёл не через систему — по телефону, на бумаге или на другую почту.
+          </p>
+          <fieldset className="tk-fieldset">
+            <legend>Кто ответил (выберите одно)</legend>
+            <div className="tk-radio-cards">
+              {REPLY_FROM.map((w) => (
+                <label key={w.value} className={`tk-radio-card${replyFrom === w.value ? ' on' : ''}`}>
+                  <input type="radio" name="tk-reply-from" checked={replyFrom === w.value} onChange={() => setReplyFrom(w.value)} />
+                  <span>
+                    <b>{w.label}</b>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="tk-fieldset">
+            <legend>Что ответили (выберите одно) — и что после этого будет с заявкой</legend>
+            <div className="tk-radio-cards">
+              {REPLY_ANSWERS.map((w) => (
+                <label key={w.value} className={`tk-radio-card${replyAnswer === w.value ? ' on' : ''}`}>
+                  <input type="radio" name="tk-reply-answer" checked={replyAnswer === w.value} onChange={() => setReplyAnswer(w.value)} />
+                  <span>
+                    <b>{w.label}</b>
+                    <span className="tk-radio-text">{w.then}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <p className="tk-line">Ответ запишется в историю заявки. Отменить отметку будет нельзя.</p>
         </ConfirmDialog>
       )}
 

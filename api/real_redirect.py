@@ -52,7 +52,8 @@ def register(app, ctx) -> None:
 
     @app.post("/api/real/tasks/scope")
     def scope(request: Request, ids: list[int] = Body(..., max_length=10_000), out_of_scope: bool = Body(...)):
-        user = ctx.require_user(request, ctx.ADMINS)
+        # Returning a request to the general list is safe for inspectors; marking it out of scope stays with administrators.
+        user = ctx.require_user(request, ctx.ADMINS if out_of_scope else ctx.STAFF)
         return ctx.write(lambda con, today: ctx.J({
             "ok": True, "changed": redirect.change_scope(con, ids, out_of_scope, today, int(user["user_id"])),
         }))

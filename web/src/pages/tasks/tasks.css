@@ -747,3 +747,171 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* --- вкладка «Нагрузка» и блоки администратора --- */
+.tk-section {
+  padding: 14px 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tk-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 6px;
+}
+.tk-section-title {
+  font-size: 22px;
+  line-height: 1.25;
+  margin: 0 0 6px;
+}
+.tk-section-head .tk-section-title {
+  margin: 0;
+}
+.tk-section .tk-list {
+  margin-top: 10px;
+}
+.tk-signal {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.tk-signal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-height: 44px;
+}
+.tk-signal-head h3 {
+  font-size: 18px;
+  margin: 0;
+}
+.tk-insp-days {
+  font-size: 20px;
+  margin: 4px 0 8px;
+}
+.tk-insp-days .tk-soft {
+  font-size: 16px;
+}
+.tk-insp-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 12px;
+  margin: 8px 0;
+}
+.tk-insp-facts div {
+  padding: 6px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tk-insp-facts dt {
+  color: var(--ink-2);
+}
+.tk-insp-facts dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.tk-select-block {
+  margin: 12px 0;
+}
+.tk-select-block select,
+.tk-select-block input {
+  width: 100%;
+  max-width: 460px;
+}
+.tk-foot-note {
+  align-self: center;
+  color: var(--ink-2);
+}
+.tk-actionbar-note {
+  flex-basis: 100%;
+}
+.tk-list-in-dialog {
+  margin-top: 10px;
+}
+.tk-quote {
+  margin: 6px 0;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* --- график истории --- */
+.tk-chart {
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tk-chart-box {
+  width: 100%;
+  overflow: hidden;
+}
+.tk-chart-box svg {
+  display: block;
+}
+.tk-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin-bottom: 6px;
+}
+.tk-chart-key {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 6px;
+  background: var(--accent);
+}
+.tk-chart-key-line {
+  width: 26px;
+  height: 3px;
+  border-radius: 2px;
+}
+.tk-chart-key-bar {
+  width: 12px;
+  height: 16px;
+  border-radius: 3px 3px 0 0;
+}
+.tk-chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.tk-chart-cursor {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+.tk-chart-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.tk-chart-dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.tk-chart-bar {
+  fill: var(--accent);
+}
+.tk-chart-text {
+  fill: var(--ink-2);
+  font-size: 16px;
+}
+.tk-chart-readout {
+  min-height: 48px;
+}
+.tk-section h3 {
+  font-size: 18px;
+  margin: 12px 0 4px;
+}
