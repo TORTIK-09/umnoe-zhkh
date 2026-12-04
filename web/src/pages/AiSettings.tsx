@@ -74,7 +74,7 @@ export default function AiSettings() {
 
   if (!data && !error) {
     return (
-      <div className="page tk">
+      <div className="page tk tk-page tk-page-narrow">
         <h1>Нейросеть</h1>
         <LoadingLine>Загружаем настройки…</LoadingLine>
       </div>
@@ -85,7 +85,7 @@ export default function AiSettings() {
   const changed = !!data && (mode !== data.mode || url.trim() !== (data.url || ''));
 
   return (
-    <div className="page tk" style={{ maxWidth: 860 }}>
+    <div className="page tk tk-page tk-page-narrow">
       <h1>Нейросеть</h1>
       <Hint
         id="ai-settings"
@@ -139,20 +139,8 @@ export default function AiSettings() {
             <h2 style={{ marginTop: 0 }}>Где работает нейросеть</h2>
             <div role="radiogroup" aria-label="Где работает нейросеть" style={{ display: 'grid', gap: 10 }}>
               {OPTIONS.map((o) => (
-                <label
-                  key={o.value}
-                  style={{
-                    display: 'flex',
-                    gap: 12,
-                    alignItems: 'flex-start',
-                    padding: 14,
-                    borderRadius: 10,
-                    border: mode === o.value ? '2px solid var(--accent, #1f5fa8)' : '1px solid var(--border, #c9c9c9)',
-                    cursor: 'pointer',
-                    fontSize: 16,
-                  }}
-                >
-                  <input type="radio" name="ai-mode" checked={mode === o.value} onChange={() => setMode(o.value)} style={{ width: 22, height: 22, marginTop: 2 }} />
+                <label key={o.value} className={mode === o.value ? 'tk-radio-card on' : 'tk-radio-card'}>
+                  <input type="radio" name="ai-mode" checked={mode === o.value} onChange={() => setMode(o.value)} />
                   <span>
                     <b>{o.title}</b>
                     <br />

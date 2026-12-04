@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { IS_MOCK, api, clearAuthSession, getAuthToken, isTabInitialized, markTabInitialized, switchCity } from './api';
 import type { Cities, PortalEmail, PortalUser } from './api';
@@ -24,46 +24,59 @@ import { AnswersCases } from './pages/real/AnswersCases';
 import { AnswersSummary } from './pages/real/AnswersSummary';
 import { AnswersProof } from './pages/real/AnswersProof';
 
-const ADMIN_NAV: { to: string; label: string }[] = [
+/** Пункт верхнего меню: ссылка или группа с выпадающим списком. */
+type NavLeaf = { to: string; label: string; hint?: string };
+type NavEntry = NavLeaf | { label: string; items: NavLeaf[] };
+
+const HOUSES_GROUP: NavEntry = {
+  label: 'Дома и обращения',
+  items: [
+    { to: '/', label: 'Приоритеты проверок', hint: 'какие дома проверять в первую очередь' },
+    { to: '/map', label: 'Карта', hint: 'дома на карте города' },
+    { to: '/appeals', label: 'Обращения', hint: 'все обращения жителей' },
+    { to: '/topics', label: 'Новые темы', hint: 'о чём начали писать чаще' },
+    { to: '/proof', label: 'Доказательство', hint: 'насколько точен расчёт' },
+  ],
+};
+const CONTROL_GROUP: NavEntry = {
+  label: 'Контроль',
+  items: [
+    { to: '/answers', label: 'Контроль ответов', hint: 'как организации отвечают жителям' },
+    { to: '/orgs', label: 'Рейтинг компаний', hint: 'управляющие компании области' },
+  ],
+};
+const PORTAL_GROUP: NavEntry = {
+  label: 'Портал жителя',
+  items: [
+    { to: '/worker', label: 'Жалобы с портала', hint: 'жалобы, поданные через портал' },
+    { to: '/portal', label: 'Подать обращение', hint: 'так портал видит житель' },
+  ],
+};
+
+const ADMIN_NAV: NavEntry[] = [
   { to: '/tasks', label: 'Заявки' },
-  { to: '/', label: 'Приоритеты' },
-  { to: '/map', label: 'Карта' },
-  { to: '/appeals', label: 'Обращения' },
-  { to: '/topics', label: 'Новые темы' },
-  { to: '/answers', label: 'Контроль ответов' },
-  { to: '/orgs', label: 'Компании' },
-  { to: '/proof', label: 'Доказательство' },
-  { to: '/admin', label: 'Пользователи и почта' },
-  { to: '/ai', label: 'Нейросеть' },
-  { to: '/worker', label: 'Жалобы (Работник)' },
-  { to: '/portal', label: 'Портал жителя' },
-  { to: '/profile', label: 'Профиль' },
+  HOUSES_GROUP,
+  CONTROL_GROUP,
+  PORTAL_GROUP,
+  {
+    label: 'Настройки',
+    items: [
+      { to: '/admin', label: 'Пользователи и почта', hint: 'учётные записи и письма' },
+      { to: '/ai', label: 'Нейросеть', hint: 'подключение службы нейросети' },
+    ],
+  },
 ];
 
-const ADMINISTRATOR_NAV: { to: string; label: string }[] = [
-  { to: '/tasks', label: 'Заявки' },
-  { to: '/', label: 'Приоритеты' },
-  { to: '/map', label: 'Карта' },
-  { to: '/appeals', label: 'Обращения' },
-  { to: '/topics', label: 'Новые темы' },
-  { to: '/answers', label: 'Контроль ответов' },
-  { to: '/orgs', label: 'Компании' },
-  { to: '/proof', label: 'Доказательство' },
-  { to: '/worker', label: 'Жалобы (Работник)' },
-  { to: '/portal', label: 'Портал жителя' },
-  { to: '/profile', label: 'Профиль' },
-];
+const ADMINISTRATOR_NAV: NavEntry[] = [{ to: '/tasks', label: 'Заявки' }, HOUSES_GROUP, CONTROL_GROUP, PORTAL_GROUP];
 
-const WORKER_NAV: { to: string; label: string }[] = [
+const WORKER_NAV: NavEntry[] = [
   { to: '/tasks', label: 'Заявки' },
   { to: '/worker', label: 'Жалобы на исправление' },
   { to: '/portal', label: 'Подать обращение' },
-  { to: '/profile', label: 'Профиль' },
 ];
 
-const USER_NAV: { to: string; label: string }[] = [
+const USER_NAV: NavEntry[] = [
   { to: '/portal', label: 'Подача жалобы и мои обращения' },
-  { to: '/profile', label: 'Настройки профиля' },
 ];
 
 /** Выбор города: настоящие данные или вымышленный город. Скрыт, если город на сервере один. */
@@ -93,6 +106,53 @@ function CitySwitch({ floating }: { floating?: boolean }) {
 }
 
 const ANALYTICS_PATHS = new Set(['/', '/map', '/appeals', '/topics', '/proof']);
+
+/** Группа разделов в верхнем меню: кнопка и выпадающий список под ней. */
+function NavGroup({ label, items, pathname }: { label: string; items: NavLeaf[]; pathname: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const isOn = (to: string) => (to === '/' ? pathname === '/' || pathname.startsWith('/house/') : pathname === to || pathname.startsWith(to + '/'));
+  const current = items.find((i) => isOn(i.to));
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div className={open ? 'nav-group open' : 'nav-group'} ref={ref}>
+      <button type="button" className={current ? 'nav-group-btn on' : 'nav-group-btn'} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>
+          {label}
+          {current && <span className="nav-group-cur">: {current.label}</span>}
+        </span>
+        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+          <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="nav-menu">
+          {items.map((i) => (
+            <NavLink key={i.to} to={i.to} end={i.to === '/'} className={isOn(i.to) ? 'on' : ''}>
+              <b>{i.label}</b>
+              {i.hint && <small>{i.hint}</small>}
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Brand() {
   return (
@@ -158,7 +218,7 @@ function Shell({
   const loc = useLocation();
   const nav = useNavigate();
   const [roleBlockBanner, setRoleBlockBanner] = useState<string | null>(null);
-  // у инспектора на телефоне разделы и выход спрятаны за кнопкой «Меню» (на широком экране кнопки нет)
+  // на телефоне разделы и выход спрятаны за кнопкой «Меню» (на широком экране кнопки нет)
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [loc.pathname]);
 
@@ -174,7 +234,9 @@ function Shell({
         : user.role === 'worker'
           ? WORKER_NAV
           : USER_NAV
-  ).filter((n) => !hidden.has(n.to));
+  )
+    .map((n) => ('items' in n ? { ...n, items: n.items.filter((i) => !hidden.has(i.to)) } : n))
+    .filter((n) => ('items' in n ? n.items.length > 0 : !hidden.has(n.to)));
   const showTimeBar =
     (user.role === 'admin' || user.role === 'administrator') &&
     (ANALYTICS_PATHS.has(loc.pathname) || loc.pathname.startsWith('/house/'));
@@ -204,22 +266,19 @@ function Shell({
       <LiquidBackdrop />
       <header className={menuOpen ? 'topbar menu-open' : 'topbar'}>
         <Brand />
-        {user.role === 'worker' && (
-          <button type="button" className="nav-toggle" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-            {menuOpen ? 'Закрыть меню' : 'Меню'}
-          </button>
-        )}
+        <button type="button" className="nav-toggle" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+          {menuOpen ? 'Закрыть меню' : 'Меню'}
+        </button>
         <nav className="nav" aria-label="Разделы">
-          {navItems.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.to === '/'}
-              className={({ isActive }) => (isActive || (n.to === '/' && loc.pathname.startsWith('/house/')) ? 'on' : '')}
-            >
-              {n.label}
-            </NavLink>
-          ))}
+          {navItems.map((n) =>
+            'items' in n ? (
+              <NavGroup key={n.label} label={n.label} items={n.items} pathname={loc.pathname} />
+            ) : (
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')}>
+                {n.label}
+              </NavLink>
+            ),
+          )}
         </nav>
         <div className="topbar-right">
           {IS_MOCK && (
@@ -239,14 +298,9 @@ function Shell({
           </span>
           <div className="user-pill">
             <span className="user-pill-role">{user.role_label}</span>
-            <span
-              className="user-pill-name"
-              title="Открыть настройки профиля"
-              style={{ cursor: 'pointer' }}
-              onClick={() => nav('/profile')}
-            >
+            <button type="button" className="user-pill-name" title="Открыть настройки профиля" onClick={() => nav('/profile')}>
               {user.full_name}
-            </span>
+            </button>
             <button type="button" className="btn btn-small" onClick={onLogout}>
               Выйти
             </button>

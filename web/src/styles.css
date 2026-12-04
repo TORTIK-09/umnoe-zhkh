@@ -5050,19 +5050,19 @@ table.protocols .r {
 }
 
 /* --- инспектор на телефоне: шапка в одну строку, разделы — за кнопкой «Меню» ---
-   Только для роли «работник» и только на узком экране; на широком всё как было. */
+   Для всех ролей, только на узком экране; на широком всё как было. */
 .nav-toggle {
   display: none;
 }
 @media (max-width: 720px) {
-  .app[data-role='worker'] .topbar {
+  .app .topbar {
     position: static;
     min-height: 0;
     padding: 6px 12px;
     gap: 8px 10px;
     overflow: visible;
   }
-  .app[data-role='worker'] .nav-toggle {
+  .app .nav-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -5076,46 +5076,247 @@ table.protocols .r {
     border: 2px solid var(--ink-3);
     border-radius: 8px;
   }
-  .app[data-role='worker'] .topbar:not(.menu-open) .nav,
-  .app[data-role='worker'] .topbar:not(.menu-open) .topbar-right {
+  .app .topbar:not(.menu-open) .nav,
+  .app .topbar:not(.menu-open) .topbar-right {
     display: none;
   }
-  .app[data-role='worker'] .topbar .nav {
+  .app .topbar .nav {
     flex: 1 1 100%;
     flex-direction: column;
     align-items: stretch;
   }
-  .app[data-role='worker'] .topbar .nav a {
+  .app .topbar .nav a {
     min-height: 48px;
     padding: 0 14px;
     font-size: 16px;
     white-space: normal;
   }
-  .app[data-role='worker'] .topbar-right {
+  .app .topbar-right {
     flex: 1 1 100%;
     margin-left: 0;
     flex-wrap: wrap;
     gap: 8px;
   }
-  .app[data-role='worker'] .topbar-right .city {
+  .app .topbar-right .city {
     display: none;
   }
-  .app[data-role='worker'] .user-pill {
+  .app .user-pill {
     flex: 1;
     flex-wrap: wrap;
     white-space: normal;
   }
-  .app[data-role='worker'] .user-pill-name {
+  .app .user-pill-name {
     font-size: 16px;
     max-width: none;
     flex: 1;
   }
-  .app[data-role='worker'] .user-pill .btn {
+  .app .user-pill .btn {
     min-height: 44px;
     padding: 0 16px;
     font-size: 16px;
   }
-  .app[data-role='worker'] .main {
+  .app .main {
     padding: 10px 10px 24px;
   }
+}
+
+/* --- верхнее меню: одна ссылка «Заявки» и группы с выпадающими списками --- */
+.topbar {
+  overflow: visible;
+  flex-wrap: nowrap;
+}
+.nav {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.nav a,
+.nav-group-btn {
+  font-size: 0.95rem;
+  padding: 0.45rem 0.9rem;
+}
+.nav-group {
+  position: relative;
+}
+.nav-group-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: transparent;
+  border: none;
+  border-radius: 9px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nav-group-btn:hover,
+.nav-group.open .nav-group-btn {
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--ink);
+}
+.nav-group-btn.on {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--glass-bg);
+  box-shadow:
+    0 2px 10px -2px rgba(0, 0, 0, 0.22),
+    0 0 0 1px var(--glass-border);
+}
+.nav-group-cur {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.nav-group-btn svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+.nav-group.open .nav-group-btn svg {
+  transform: rotate(180deg);
+}
+.nav-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  min-width: 19rem;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.45);
+}
+.nav .nav-menu a {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 0.55rem 0.8rem;
+  white-space: normal;
+  border-radius: 8px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.nav .nav-menu a b {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.nav .nav-menu a small {
+  font-size: 0.85rem;
+  color: var(--ink-3);
+}
+.nav .nav-menu a:hover {
+  background: rgba(127, 127, 127, 0.14);
+}
+.nav .nav-menu a.on {
+  background: var(--accent-soft);
+}
+.topbar-right {
+  flex-shrink: 1;
+  gap: 0.7rem;
+}
+.city-switch + .city b {
+  display: none; /* город уже назван в списке выбора */
+}
+button.user-pill-name {
+  font-family: inherit;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+@media (max-width: 1500px) {
+  .nav-group-cur {
+    display: none;
+  }
+}
+@media (max-width: 1720px) {
+  .topbar-right .city {
+    display: none;
+  }
+}
+@media (max-width: 1420px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+  .nav {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+  }
+  .topbar-right {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 720px) {
+  .nav-menu {
+    position: static;
+    min-width: 0;
+    width: 100%;
+    box-shadow: none;
+  }
+  .nav-group {
+    flex: 1 1 100%;
+  }
+  .nav-group-btn {
+    width: 100%;
+    justify-content: space-between;
+    min-height: 44px;
+  }
+}
+.topbar-right .city {
+  min-width: 0;
+  flex-shrink: 8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-right .icon-btn,
+.topbar-right .user-pill,
+.topbar-right .city-switch {
+  flex-shrink: 0;
+}
+@media (max-width: 720px) {
+  .nav-group-btn {
+    font-size: 16px;
+    min-height: 48px;
+    padding: 0 14px;
+  }
+  .nav .nav-menu a {
+    padding-left: 28px;
+  }
+}
+@media (max-width: 720px) {
+  .app .topbar-right .city-switch {
+    flex: 1 1 100%;
+  }
+  .app .topbar-right .city-switch select {
+    flex: 1;
+    max-width: none;
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .app .topbar-right .user-pill {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+  .app button.user-pill-name {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: left;
+    white-space: nowrap;
+    min-height: 44px;
+  }
+}
+/* поля форм не шире своей колонки */
+.admin-page select,
+.admin-page input {
+  max-width: 100%;
+  min-width: 0;
 }
