@@ -5792,18 +5792,18 @@ button.brand:hover {
     overflow: clip;
   }
   .app[data-switching='to-side'] .topbar {
-    animation: menu-in-left 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: menu-in-left 0.55s cubic-bezier(0.45, 0, 0.2, 1) both;
   }
   .app[data-switching='to-top'] .topbar {
-    animation: menu-in-top 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: menu-in-top 0.55s cubic-bezier(0.45, 0, 0.2, 1) both;
   }
   .app[data-switching='to-side'] > .timebar,
   .app[data-switching='to-side'] > .main {
-    animation: page-from-top-layout 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: page-from-top-layout 0.55s cubic-bezier(0.45, 0, 0.2, 1) both;
   }
   .app[data-switching='to-top'] > .timebar,
   .app[data-switching='to-top'] > .main {
-    animation: page-from-side-layout 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: page-from-side-layout 0.55s cubic-bezier(0.45, 0, 0.2, 1) both;
   }
 }
 
@@ -5835,4 +5835,251 @@ button.brand:hover {
     border-color 0.16s ease,
     color 0.16s ease,
     box-shadow 0.16s ease;
+}
+
+/* полоса прокрутки не появляется и не пропадает при смене вида меню: место под неё занято всегда */
+html {
+  scrollbar-gutter: stable;
+}
+html:has(.app[data-switching]) {
+  overflow-x: hidden;
+}
+
+/* Тёмная тема, строгая редакция: графит без цветного акцента.
+   Выделение — светло-серым, главные кнопки — плотным серо-стальным; цвет остаётся только там,
+   где он что-то значит (серьёзность, срок, ошибка, «готово»). */
+:root[data-theme='dark'] {
+  --bg: #101214;
+  --surface: #181b1f;
+  --surface-2: #1f2328;
+  --surface-3: #2a2f36;
+  --line: #2f353d;
+  --line-soft: #252a31;
+  --ink: #e8eaed;
+  --ink-2: #adb3bc;
+  --ink-3: #7d848e;
+  --accent: #c3c9d2;
+  --accent-ink: #14171b;
+  --accent-soft: rgba(195, 201, 210, 0.09);
+  --fill: #3a424e;
+  --fill-hover: #47505e;
+  --fill-ink: #f4f5f7;
+  --glass-shadow-hover: 0 0 0 1px rgba(195, 201, 210, 0.35);
+  --bd-base-1: #101214;
+  --bd-base-2: #101214;
+  --bd-base-3: #101214;
+}
+:root[data-theme='dark'] .tk .tk-btn-primary {
+  border-color: #566070;
+}
+:root[data-theme='dark'] .tk-tabs-count,
+:root[data-theme='dark'] .tk-tabs-item.on .tk-tabs-count {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- узкие телефоны (от 320 px) */
+@media (max-width: 720px) {
+  .app .topbar-right .user-pill {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 8px 10px;
+  }
+  .app button.user-pill-name {
+    flex: 1 1 100%;
+    order: -1;
+    white-space: normal;
+    overflow: visible;
+    max-width: none;
+    font-size: 16px;
+    min-height: 0;
+  }
+  .app .topbar-tools {
+    margin-left: auto;
+  }
+  .app .topbar-tools .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- все экраны от 320 px
+   Ничего не шире экрана: поля и сетки ужимаются, шапки карточек переносятся, длинные слова рвутся. */
+@media (max-width: 720px) {
+  .main {
+    padding: 10px 10px 24px;
+  }
+  .card-head {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    padding: 0.7rem 0.85rem 0.6rem;
+  }
+  .card-head h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .card-head > :not(h2) {
+    flex: 1 1 100%;
+    text-align: left;
+  }
+  .portal-form,
+  .portal-form > *,
+  .field,
+  .admin-page,
+  .portal-page,
+  .worker-page {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .portal-form [style*='grid'],
+  .admin-page form [style*='grid'],
+  .form-row-2,
+  .form-row-3 {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .portal-form [style*='flex'] {
+    flex-wrap: wrap;
+  }
+  .field input,
+  .field select,
+  .field textarea,
+  .portal-form input,
+  .portal-form select,
+  .portal-form textarea {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 16px; /* меньше 16 px — телефон сам увеличивает страницу при вводе */
+  }
+  .portal-form .btn,
+  .admin-page .btn-primary {
+    min-height: 44px;
+    white-space: normal;
+  }
+  .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .toolbar,
+  .toolbar-right {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .toolbar select,
+  .toolbar .select {
+    max-width: 100%;
+  }
+  .table-wrap,
+  .card:has(> table),
+  .card:has(> div > table) {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* обращение: «что понято» — под текстом, а не узкой колонкой сбоку */
+  .appeal-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+    padding: 0.7rem 0.75rem;
+  }
+  .appeal-understood {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0.6rem 0 0;
+    border-left: none;
+    border-top: 1px solid var(--line-soft);
+  }
+
+  /* главная страница и вход */
+  .landing-topbar .brand span {
+    font-size: 1rem;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .landing-topbar {
+    flex-wrap: wrap;
+  }
+  .landing-hero {
+    padding: 1.6rem 1rem 1.8rem;
+  }
+  .landing-hero-inner,
+  .landing-hero-copy,
+  .landing-hero-preview,
+  .landing-section-inner {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .landing-hero-inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .landing-title {
+    font-size: clamp(1.55rem, 7.4vw, 2.2rem);
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .landing-lead {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+  .landing-badge {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .landing-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .landing-cta-row {
+    flex-wrap: wrap;
+  }
+  .landing-cta-row .btn {
+    flex: 1 1 100%;
+    min-height: 48px;
+  }
+  .landing-section {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  .auth-card {
+    max-width: 100%;
+  }
+  .city-switch-floating {
+    position: static;
+    margin: 0.6rem 1rem;
+    display: flex;
+  }
+  .city-switch-floating select {
+    flex: 1;
+    max-width: none;
+    min-height: 40px;
+  }
+}
+@media (max-width: 720px) {
+  .card-head h2 {
+    white-space: normal;
+  }
+  .card-head *,
+  .card-head {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .card-head input {
+    width: 100%;
+  }
+  .filters {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .filters .select,
+  .filters select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .city-switch-floating {
+    position: relative;
+    z-index: 2;
+  }
 }

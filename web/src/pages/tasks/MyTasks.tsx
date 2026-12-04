@@ -96,7 +96,7 @@ function TaskRow({ t, today, onAct }: { t: Task; today: string; onAct: (a: Act) 
         <div className="tk-task-more">
           {t.status === 'in_work' && !t.arrived && (
             <BigButton variant="quiet" onClick={act('reschedule')}>
-              Перенести дату
+              Перенести
             </BigButton>
           )}
           <BigButton variant="quiet" onClick={act('cant')}>

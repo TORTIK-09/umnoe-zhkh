@@ -220,7 +220,9 @@ export function Hint({ id, title = 'Что здесь делать', lines, star
   const [open, setOpen] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem(key);
-      return saved ? saved !== 'closed' : !startClosed;
+      // на телефоне памятка по умолчанию свёрнута: иначе она занимает весь первый экран
+      const phone = window.matchMedia('(max-width: 720px)').matches;
+      return saved ? saved !== 'closed' : !(startClosed || phone);
     } catch {
       return !startClosed;
     }
