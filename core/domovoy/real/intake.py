@@ -35,7 +35,7 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS ix_ti_ext ON t_intake(source, external_id)",
 )
 # наше состояние заявки → простое состояние для источника
-STATES = {"review": "received", "assigned": "in_progress", "in_work": "in_progress", "resolved_reply": "done",
+STATES = {"review": "received", "assigned": "in_progress", "in_work": "in_progress", "unknown": "in_progress", "resolved_reply": "done",
           "accepted": "in_progress", "done": "done", "withdrawn": "withdrawn", "rejected": "rejected",
           "redirected": "redirected"}
 STATE_NAMES = {"received": "принято, на рассмотрении", "in_progress": "в работе", "done": "решено",

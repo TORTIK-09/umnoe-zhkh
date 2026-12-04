@@ -36,12 +36,17 @@ AGE, DEADLINE, VISIT = 3, 15, 5
 CANT_PER_DAY = 2
 WINDOW_DAYS = 40         # за сколько дней до «сегодня» обращения становятся заявками при первом запуске
 
-OPEN = ("assigned", "in_work")
+VISITS_PER_DAY = 3       # не больше стольких выездов на одного инспектора в один день
+MOVE_AHEAD_DAYS = 2      # дату выезда можно менять не позже чем за столько дней
+TOP_REST = 59            # потолок очков для заявок ниже «угрозы людям»: срок не поднимает их выше аварий
+
+OPEN = ("assigned", "in_work", "unknown")
+VISITING = ("in_work", "unknown")          # выезд назначен: ждём итог
 CLOSED = ("resolved_reply", "accepted", "withdrawn", "rejected", "redirected", "done")
 STATUS_NAMES = {
     "review": "На рассмотрении", "resolved_reply": "Решено по ответу", "accepted": "Принята исполнителем",
     "withdrawn": "Отозвана", "rejected": "Отклонена", "redirected": "Перенаправлена",
-    "assigned": "У инспектора", "in_work": "В работе", "done": "Закрыта",
+    "assigned": "У инспектора", "in_work": "В работе", "unknown": "Неизвестно", "done": "Закрыта",
 }
 SEVERITY_NAMES = {5: "авария", 4: "угроза людям", 3: "серьёзно", 2: "обычная", 1: "мелочь"}
 REPLY_NAMES = {"none": "нет ответа", "accepted": "принято", "solved": "решено", "not_solved": "не решено"}
@@ -335,7 +340,13 @@ def priority(t: dict, today: date) -> float:
         p += VISIT * (today - vd).days
     if t.get("returned"):
         p += 10
-    return float(p)
+    # срок и возраст двигают заявку только внутри её ступени: обычная просроченная не обгоняет аварию и угрозу людям
+    return float(p if sev >= 4 else min(p, TOP_REST))
+
+
+def tier(sev_now: int) -> int:
+    """Ступень очереди: 0 — авария, 1 — угроза людям, 2 — всё остальное. Между ступенями срок ничего не решает."""
+    return 0 if sev_now >= 5 else 1 if sev_now == 4 else 2
 
 
 def days_word(n: int) -> str:
@@ -353,30 +364,27 @@ def why(t: dict, today: date) -> str:
     sev, stale = effective_severity(int(t["severity"]), day(t["created_at"]), today)
     due, fp, vd = day(t.get("due_at")), day(t.get("first_postponed_at")), day(t.get("visit_due"))
     left = (due - today).days if due else None
+    if t.get("status") == "unknown":
+        return "В день выезда итог не отмечен — отметьте, решена ли проблема, или назначьте новую дату"
     if t.get("status") == "in_work":
         vp, repeat = day(t.get("visit_planned")), int(t.get("visit_no") or 0) > 1
-        if t.get("arrived_at"):
-            return "Вы на месте — отметьте, решена ли проблема"
-        if vp and vp < today:
-            return (f"Дата {'повторного' if repeat else 'первого'} выезда прошла {days_word((today - vp).days)} назад — "
-                    "отметьте прибытие или перенесите дату")
         if vp and vp == today:
             return "Повторный выезд сегодня: проверить, устранено ли" if repeat else "Первый выезд сегодня"
         return "Повторный выезд: проверить, устранено ли" if repeat else "Первый выезд"
-    if left is not None and left < 0:
-        return f"Срок истёк {days_word(-left)} назад"
-    if left is not None and left <= PIN_DEADLINE_DAYS:
-        return ("Сегодня последний день срока" if left == 0 else f"До срока {days_word(left)}") + " — закреплена, откладывать нельзя"
-    if fp and (today - fp).days >= PIN_AFTER_DAYS:
-        return "Её сдвигали срочными 4 дня — закреплена, сегодня нужно сделать"
     if sev == 5:
         return "Авария: происходит сейчас"
     if sev == 4:
         return "Угроза людям"
+    if left is not None and left < 0:
+        return f"Срок истёк {days_word(-left)} назад — выше стоят только аварии и угроза людям"
+    if left is not None and left <= PIN_DEADLINE_DAYS:
+        return ("Сегодня последний день срока" if left == 0 else f"До срока {days_word(left)}") + " — закреплена, откладывать нельзя"
+    if fp and (today - fp).days >= PIN_AFTER_DAYS:
+        return "Её сдвигали срочными 4 дня — закреплена, сегодня нужно сделать"
     if stale:
         return "Была авария, прошло больше 3 дней — проверьте, актуально ли"
     if t.get("returned"):
-        return "Возврат: по этому дому уже отвечали «решено», а жалоба пришла снова"
+        return "Повторное обращение: заявку по этому дому уже закрывали, а жалоба пришла снова"
     if vd and not t.get("visited_at") and today > vd:
         return f"Желаемый срок первого выезда прошёл {days_word((today - vd).days)} назад — возьмите в работу"
     if fp:
@@ -395,22 +403,31 @@ def plan(tasks: list[dict], capacity: int, today: date) -> list[dict]:
         sev, stale = effective_severity(int(t["severity"]), day(t["created_at"]), today)
         rows.append(dict(t, pinned=is_pinned(t, today), priority=priority(t, today), sev_now=sev, stale=stale,
                          pts=int(t.get("points_manual") or t["points"])))
-    def visit_now(r):          # выезд на сегодня или просроченная дата выезда
+    def visit_now(r):          # итог не отмечен в день выезда, либо выезд сегодня
         vp = day(r.get("visit_planned"))
-        return r["status"] == "in_work" and (r.get("arrived_at") or vp is None or vp <= today)
+        return r["status"] == "unknown" or (r["status"] == "in_work" and (vp is None or vp <= today))
 
-    # сверху — выезды на сегодня; затем новые (закреплённые первыми); в конце — выезды, назначенные на другие дни
-    rows.sort(key=lambda r: (0 if visit_now(r) else 3 if r["status"] == "in_work" else 1 if r["pinned"] else 2,
-                             r.get("visit_planned") or "" if r["status"] == "in_work" else "", -r["priority"], r["task_id"]))
+    def place(r):
+        """Сверху — выезды на сегодня; затем новые; в конце — выезды на другие дни. Среди новых: авария,
+        угроза людям, остальные — и только внутри ступени закрепление, срок и возраст."""
+        if r["status"] in VISITING:
+            if visit_now(r):
+                return (0, 0 if r["status"] == "unknown" else 1, tier(r["sev_now"]), r.get("visit_planned") or "")
+            return (2, 0, 0, r.get("visit_planned") or "")
+        return (1, tier(r["sev_now"]), 0 if r["pinned"] else 1, "")
+
+    rows.sort(key=lambda r: (*place(r), -r["priority"], r["task_id"]))
     cap = max(int(capacity), 1)
     soft = cap * (1 - RESERVE)
-    used_today = used_tomorrow = 0
+    used_today = used_tomorrow = new_today = 0
     for pos, r in enumerate(rows):
         pts = r["pts"]
-        if r["status"] == "in_work":
+        if r["status"] in VISITING:
             bucket = "today" if visit_now(r) else "scheduled"      # выезд на будущую дату сегодняшний день не занимает
         elif r["pinned"]:
             bucket = "today"
+        elif new_today >= VISITS_PER_DAY:                          # в день — не больше трёх выездов: остальное на завтра и позже
+            bucket = "tomorrow" if used_tomorrow + pts <= cap or used_tomorrow == 0 else "later"
         elif r["sev_now"] >= 4 and used_today + pts <= cap:
             bucket = "today"
         elif used_today + pts <= soft or used_today == 0:
@@ -421,6 +438,7 @@ def plan(tasks: list[dict], capacity: int, today: date) -> list[dict]:
             bucket = "later"
         if bucket == "today":
             used_today += pts
+            new_today += r["status"] == "assigned"
         elif bucket == "tomorrow":
             used_tomorrow += pts
         r["bucket"], r["position"], r["why"] = bucket, pos, why(r, today)
@@ -488,7 +506,7 @@ def inspectors(con, today: date, with_load: bool = True) -> list[Inspector]:
     if with_load and out:
         for t in con.execute(text(
                 "SELECT assignee_id, house_id, class, COALESCE(points_manual, points) AS pts, status, due_at, "
-                "first_postponed_at FROM t_tasks WHERE status IN ('assigned', 'in_work')")).mappings():
+                "first_postponed_at FROM t_tasks WHERE status IN ('assigned', 'in_work', 'unknown')")).mappings():
             i = out.get(int(t["assignee_id"] or 0))
             if not i:
                 continue
@@ -631,73 +649,126 @@ def _visit(con, task_id: int, no: int, planned: date, today: date) -> None:
                 {"t": task_id, "n": no, "p": iso(planned), "c": iso(today)})
 
 
+def busy_days(con, user_id: int, since: date, until: date, skip_task: int | None = None) -> dict[str, int]:
+    """Сколько выездов у инспектора назначено на каждый день отрезка."""
+    return {r[0]: int(r[1]) for r in con.execute(text(
+        "SELECT visit_planned, COUNT(*) FROM t_tasks WHERE assignee_id = :u AND status = 'in_work' AND visit_planned >= :a "
+        "AND visit_planned <= :b AND task_id != :skip GROUP BY visit_planned"),
+        {"u": user_id, "a": iso(since), "b": iso(until), "skip": skip_task or 0})}
+
+
+def _free_day(con, user_id: int, planned: date, today: date, skip_task: int | None = None) -> None:
+    """Отказ, если на этот день у инспектора уже три выезда; в отказе — ближайший свободный день."""
+    busy = busy_days(con, user_id, planned, planned + timedelta(days=60), skip_task)
+    if busy.get(iso(planned), 0) < VISITS_PER_DAY:
+        return
+    d = planned + timedelta(days=1)
+    while busy.get(iso(d), 0) >= VISITS_PER_DAY or not is_workday(d):
+        d += timedelta(days=1)
+    raise TaskError(f"На {planned.strftime('%d.%m')} у вас уже {VISITS_PER_DAY} выезда — больше на один день назначить нельзя. "
+                    f"Ближайший свободный рабочий день — {d.strftime('%d.%m')}")
+
+
+def can_reschedule(t: dict, today: date) -> bool:
+    """Дату выезда можно менять не позже чем за два дня до него."""
+    vp = day(t.get("visit_planned"))
+    return t.get("status") == "in_work" and vp is not None and (vp - today).days >= MOVE_AHEAD_DAYS
+
+
 def start(con, task_id: int, user_id: int, today: date, visit_date=None) -> dict:
     """«Взять в работу»: дата планируемого выезда обязательна."""
     _own(con, task_id, user_id, ("assigned",))
     planned = _date(visit_date, today, "дату выезда")
+    _free_day(con, user_id, planned, today)
     _visit(con, task_id, 1, planned, today)
     return set_status(con, task_id, "in_work", today, user_id, "manual", kind="started", started_at=iso(today),
                       visit_planned=iso(planned), visit_no=1, arrived_at=None, reason=f"выезд назначен на {planned.strftime('%d.%m.%Y')}")
 
 
 def reschedule(con, task_id: int, user_id: int, today: date, visit_date) -> dict:
-    """Перенести дату выезда — первого или повторного. Пока инспектор не отметил прибытие."""
+    """Перенести дату выезда — первого или повторного. Не позже чем за два дня до выезда."""
     t = _own(con, task_id, user_id, ("in_work",))
-    if t["arrived_at"]:
-        raise TaskError("Вы уже отметили прибытие — отметьте, решена ли проблема")
+    if not can_reschedule(t, today):
+        raise TaskError(f"Дату выезда можно менять не позже чем за {MOVE_AHEAD_DAYS} дня до него. "
+                        "Если не успеваете — нажмите «Не успеваю», решит администратор")
     planned = _date(visit_date, today, "новую дату выезда")
     old = day(t["visit_planned"])
     if old == planned:
         return t
+    _free_day(con, user_id, planned, today, task_id)
     con.execute(text("UPDATE t_tasks SET visit_planned = :p WHERE task_id = :t"), {"p": iso(planned), "t": task_id})
-    con.execute(text("UPDATE t_visits SET planned_for = :p WHERE task_id = :t AND no = :n"),
+    con.execute(text("UPDATE t_visits SET planned_for = :p WHERE task_id = :t AND no = :n AND outcome IS NULL"),
                 {"p": iso(planned), "t": task_id, "n": int(t["visit_no"] or 1)})
     log_event(con, task_id, "rescheduled", user_id, "manual",
               f"выезд перенесён с {old.strftime('%d.%m.%Y') if old else '—'} на {planned.strftime('%d.%m.%Y')}", today=today)
     return task_row(con, task_id)
 
 
-def arrive(con, task_id: int, user_id: int, today: date) -> dict:
-    """«Прибыл на место»."""
-    t = _own(con, task_id, user_id, ("in_work",))
-    if t["arrived_at"]:
-        return t
-    con.execute(text("UPDATE t_tasks SET arrived_at = :d, visited_at = COALESCE(visited_at, :d) WHERE task_id = :t"),
-                {"d": iso(today), "t": task_id})
-    con.execute(text("UPDATE t_visits SET arrived_at = :d WHERE task_id = :t AND no = :n"),
-                {"d": iso(today), "t": task_id, "n": int(t["visit_no"] or 1)})
-    log_event(con, task_id, "visited", user_id, "manual",
-              "повторный выезд" if int(t["visit_no"] or 1) > 1 else "первый выезд", today=today)
-    return task_row(con, task_id)
+def _close_visit(con, task_id: int, no: int, outcome: str, note: str | None, today: date) -> None:
+    """Итог текущего выезда: пишется в последнюю запись этого выезда (после «выезда не было» их несколько)."""
+    con.execute(text("UPDATE t_visits SET outcome = :o, note = :n, arrived_at = COALESCE(arrived_at, :d) WHERE visit_id = "
+                     "(SELECT MAX(visit_id) FROM t_visits WHERE task_id = :t AND no = :no)"),
+                {"o": outcome, "n": note or None, "d": iso(today) if outcome != "missed" else None, "t": task_id, "no": no})
 
 
 def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: str = "", next_date=None,
             effort_mark: str | None = None) -> dict:
-    """Итог выезда. Решено — заявка закрыта. Не решено — назначается повторный выезд, и так до решения."""
-    t = _own(con, task_id, user_id, ("in_work",))
-    if not t["arrived_at"]:
-        raise TaskError("Сначала отметьте, что вы прибыли на место")
+    """Итог выезда. Решено — заявка закрыта. Не решено — назначается повторный выезд, и так до решения.
+    Из «Неизвестно» итог отмечается так же, но с обязательным пояснением и пометкой «отмечено позже»."""
+    t = _own(con, task_id, user_id, VISITING)
     note = (note or "").strip()
     no = int(t["visit_no"] or 1)
+    late = t["status"] == "unknown"
     if effort_mark not in (None, "", "easier", "as_rated", "harder"):
         raise TaskError("Неверная оценка объёма работы", 422)
+    if late and len(note) < 5:
+        raise TaskError("Итог отмечается позже дня выезда — напишите, что было на месте", 422)
+    stamp = f"Отмечено позже, {today.strftime('%d.%m.%Y')}. " if late else ""
     if solved:
-        con.execute(text("UPDATE t_visits SET outcome = 'solved', note = :n WHERE task_id = :t AND no = :no"),
-                    {"n": note[:2000] or None, "t": task_id, "no": no})
+        _close_visit(con, task_id, no, "solved", (stamp + note)[:2000], today)
         return set_status(con, task_id, "done", today, user_id, "manual", done_at=iso(today), result="solved",
+                          visited_at=t["visited_at"] or iso(today),
                           result_text=note[:2000], effort_mark=effort_mark or None, cant_comment=None, cant_at=None,
-                          reason="проблема решена")
+                          reason=stamp + "проблема решена")
     if len(note) < 5:
         raise TaskError("Напишите, что сделано и что должна исправить управляющая компания", 422)
     planned = _date(next_date, today, "дату повторного выезда", min_ahead=1)
-    con.execute(text("UPDATE t_visits SET outcome = 'not_solved', note = :n WHERE task_id = :t AND no = :no"),
-                {"n": note[:2000], "t": task_id, "no": no})
+    _free_day(con, user_id, planned, today, task_id)
+    _close_visit(con, task_id, no, "not_solved", (stamp + note)[:2000], today)
     _visit(con, task_id, no + 1, planned, today)
-    con.execute(text("UPDATE t_tasks SET visit_no = :n, visit_planned = :p, arrived_at = NULL, result_text = :note WHERE task_id = :t"),
-                {"n": no + 1, "p": iso(planned), "note": note[:2000], "t": task_id})
-    log_event(con, task_id, "not_solved", user_id, "manual",
-              f"не решено: {note[:300]}. Повторный выезд {planned.strftime('%d.%m.%Y')}", today=today)
-    return task_row(con, task_id)
+    return set_status(con, task_id, "in_work", today, user_id, "manual", kind="not_solved", visit_no=no + 1,
+                      visit_planned=iso(planned), visited_at=t["visited_at"] or iso(today), result_text=note[:2000],
+                      reason=f"{stamp}не решено: {note[:300]}. Повторный выезд {planned.strftime('%d.%m.%Y')}")
+
+
+def no_visit(con, task_id: int, user_id: int, today: date, reason: str, visit_date) -> dict:
+    """Из «Неизвестно»: выезда не было — причина и новая дата. Номер выезда не растёт: тот выезд не состоялся."""
+    t = _own(con, task_id, user_id, ("unknown",))
+    reason = (reason or "").strip()
+    if len(reason) < 5:
+        raise TaskError("Напишите, почему выезда не было", 422)
+    planned = _date(visit_date, today, "новую дату выезда")
+    _free_day(con, user_id, planned, today, task_id)
+    no = int(t["visit_no"] or 1)
+    _close_visit(con, task_id, no, "missed", reason[:2000], today)
+    _visit(con, task_id, no, planned, today)
+    return set_status(con, task_id, "in_work", today, user_id, "manual", kind="no_visit", visit_planned=iso(planned),
+                      reason=f"выезда не было: {reason[:300]}. Новая дата {planned.strftime('%d.%m.%Y')}")
+
+
+def mark_unknown(con, today: date) -> int:
+    """День выезда прошёл, а итог не отмечен — заявка становится «Неизвестно». Возвращает число таких заявок."""
+    late = [dict(r) for r in con.execute(text(
+        "SELECT task_id, visit_no, visit_planned FROM t_tasks WHERE status = 'in_work' AND visit_planned IS NOT NULL "
+        "AND visit_planned < :d"), {"d": iso(today)}).mappings()]
+    for t in late:
+        when = day(t["visit_planned"])
+        con.execute(text("UPDATE t_visits SET outcome = 'unknown' WHERE visit_id = (SELECT MAX(visit_id) FROM t_visits "
+                         "WHERE task_id = :t AND no = :n) AND outcome IS NULL"), {"t": t["task_id"], "n": int(t["visit_no"] or 1)})
+        set_status(con, int(t["task_id"]), "unknown", today, None, "system",
+                   reason=f"в день выезда {when.strftime('%d.%m.%Y')} инспектор не отметил, решена ли проблема: "
+                          "возможно, забыл отметиться или не приехал")
+    return len(late)
 
 
 def visits_of(con, task_id: int) -> list[dict]:
@@ -706,13 +777,14 @@ def visits_of(con, task_id: int) -> list[dict]:
 
 
 def calendar(con, user_id: int, today: date, days: int = 14) -> list[dict]:
-    """Календарь выездов инспектора: по дням, первые выезды и повторные отдельно. Просроченные даты — в сегодняшнем дне."""
+    """Календарь выездов инспектора: по дням, первые выезды и повторные отдельно. Выезд, итог которого
+    не отметили в его день, в календарь не попадает — такая заявка становится «Неизвестно»."""
     rows = [dict(r) for r in con.execute(text(
         "SELECT * FROM t_tasks WHERE assignee_id = :u AND status = 'in_work' AND visit_planned IS NOT NULL"), {"u": user_id}).mappings()]
     out = []
     for n in range(days):
         d = today + timedelta(days=n)
-        mine = [r for r in rows if day(r["visit_planned"]) == d or (n == 0 and day(r["visit_planned"]) < today)]
+        mine = [r for r in rows if day(r["visit_planned"]) == d]
         mine.sort(key=lambda r: (r["visit_planned"], -priority(r, today), r["task_id"]))
         out.append({"date": iso(d), "workday": is_workday(d),
                     "first": [r for r in mine if int(r["visit_no"] or 1) <= 1],
@@ -769,7 +841,7 @@ def replan(con, user_id: int, today: date, capacity: int | None = None) -> list[
     if capacity is None:
         capacity = con.execute(text("SELECT capacity FROM t_inspectors WHERE user_id = :u"), {"u": user_id}).scalar() or CAPACITY
     rows = [dict(r) for r in con.execute(text(
-        "SELECT * FROM t_tasks WHERE assignee_id = :u AND status IN ('assigned', 'in_work')"), {"u": user_id}).mappings()]
+        "SELECT * FROM t_tasks WHERE assignee_id = :u AND status IN ('assigned', 'in_work', 'unknown')"), {"u": user_id}).mappings()]
     out = plan(rows, int(capacity), today)
     for r in out:
         po = day(r.get("planned_on"))
@@ -801,7 +873,7 @@ def tick(con, today: date) -> dict:
             n += promote(con, own, today, None, "system", reason="не перенаправлена за 7 дней — отвечаем сами")["promoted"]
     except TaskError:
         pass                                   # инспекторов нет — заявки ждут на рассмотрении
-    return {"promoted": n}
+    return {"promoted": n, "unknown": mark_unknown(con, today)}
 
 
 # ------------------------------------------------------------------ создание заявок из обращений
@@ -879,7 +951,7 @@ TASK_DEFAULTS = dict(self_answer=0, promoted_at=None, due_at=None, visit_due=Non
 def _recent_closed(con) -> dict:
     """(дом, группа) → последняя дата закрытия ответом «решено» или «принято»."""
     return {(r[0], r[1]): r[2] for r in con.execute(text(
-        "SELECT house_id, group_code, MAX(closed_at) FROM t_tasks WHERE status IN ('resolved_reply', 'accepted') "
+        "SELECT house_id, group_code, MAX(COALESCE(closed_at, done_at)) FROM t_tasks WHERE status IN ('resolved_reply', 'accepted', 'done') "
         "AND house_id IS NOT NULL GROUP BY house_id, group_code"))}
 
 
@@ -918,7 +990,7 @@ def create_task(con, a: dict, today: date, on_created=None, applicant_email: str
     hid, grp, created = a.get("house_id"), a["group_code"], day(a["day"])
     prev, n = None, 0
     if hid is not None:
-        prev = con.execute(text("SELECT MAX(closed_at) FROM t_tasks WHERE status IN ('resolved_reply', 'accepted') "
+        prev = con.execute(text("SELECT MAX(COALESCE(closed_at, done_at)) FROM t_tasks WHERE status IN ('resolved_reply', 'accepted', 'done') "
                                 "AND house_id = :h AND group_code = :g"), {"h": hid, "g": grp}).scalar()
         n = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE house_id = :h AND group_code = :g AND created_at >= :d"),
                         {"h": hid, "g": grp, "d": iso(today - timedelta(days=90))}).scalar() or 0
@@ -1052,7 +1124,21 @@ def seed_demo(con, today: date, letters_to: str | None = None) -> dict:
                         pool[uid].houses.discard(t["house_id"])
         d += timedelta(days=1)
 
-    # часть заявок уже взята в работу: выезды на сегодня (первый и повторный), один просроченный и несколько на ближайшие дни
+    # просрочки в учебных данных инспектора нет: заявки, у которых истёк общий срок, закрыты накануне
+    eve = today - timedelta(days=1)
+    while not is_workday(eve):
+        eve -= timedelta(days=1)
+    for uid, mine in held.items():
+        for i in [i for i in mine if day(tasks[i]["due_at"]) <= today]:
+            t = tasks[i]
+            when = max(eve, day(t["assigned_at"]))
+            visits.append({"i": i, "no": 1, "p": iso(when), "a": iso(when), "o": "solved", "n": "Нарушение устранено."})
+            t.update(status="done", done_at=iso(when), closed_at=iso(when), started_at=iso(when), visited_at=iso(when),
+                     visit_planned=iso(when), visit_no=1, result="solved", result_text="Нарушение устранено, заявителю дан ответ.")
+            ev(i, "done", when, "проблема решена", actor=uid, source="manual")
+            mine.remove(i)
+
+    # часть заявок уже взята в работу: выезды на сегодня (первый и повторный) и несколько на ближайшие дни
     for uid, mine in held.items():
         rows = [r for r in plan([dict(tasks[i], task_id=i) for i in mine], pool[uid].capacity, today)]
         for n, r in enumerate(rows[:7]):
@@ -1068,11 +1154,17 @@ def seed_demo(con, today: date, letters_to: str | None = None) -> dict:
                          result_text="Нарушение подтверждено, управляющей компании выдано предписание.")
                 ev(i, "not_solved", first, f"не решено. Повторный выезд {today.strftime('%d.%m.%Y')}", actor=uid, source="manual")
                 continue
-            planned = today + timedelta(days=(0, 0, -1, 1, 1, 2, 3)[n])
+            planned = today + timedelta(days=(0, 0, 1, 1, 2, 2, 3)[n])      # на день — не больше трёх выездов
             planned = max(planned, since)
             visits.append({"i": i, "no": 1, "p": iso(planned), "a": None, "o": None, "n": None})
             t.update(status="in_work", started_at=iso(min(since, today)), visit_planned=iso(planned), visit_no=1)
             ev(i, "started", min(since, today), f"выезд назначен на {planned.strftime('%d.%m.%Y')}", actor=uid, source="manual")
+
+    # и пропущенного «выезда к 4-му дню» тоже нет: у оставшихся открытых заявок желаемый срок выезда — не раньше сегодняшнего
+    for mine in held.values():
+        for n, i in enumerate(mine):
+            if tasks[i]["visit_due"] and day(tasks[i]["visit_due"]) < today:
+                tasks[i]["visit_due"] = iso(today + timedelta(days=n % 3))
 
     ids = []
     for t in tasks:

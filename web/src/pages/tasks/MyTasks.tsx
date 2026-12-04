@@ -1,31 +1,31 @@
 // Спека 4, часть 1: вкладка инспектора «Заявки». Сверху — выезды на сегодня (первые и повторные
 // отдельно), ниже — новые заявки, в конце — выезды, назначенные на другие дни.
-// У каждой заявки одно главное действие: взять в работу → я на месте → решена / не решена.
+// У каждой заявки одно главное действие: взять в работу → решена / не решена.
+// Если в день выезда итог не отмечен, заявка становится «Неизвестно» и встаёт в самый верх.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, tasksApi } from './api';
 import type { MyTasksResponse, Task } from './api';
 import { BigButton, DaysLeft, EmptyState, Hint, LoadingLine, Mark, Notice, SeverityBadge, countDays, countTasks, dayFull, dayNear, weekdayWords } from './kit';
 import type { TaskTabProps } from './kit';
 import { NormLine, TaskCardDialog, TaskMarks } from './TaskCard';
-import { ArriveDialog, CantDialog, NotSolvedDialog, RescheduleDialog, SolvedDialog, TakeDialog, useWorkdays } from './VisitDialogs';
+import { CantDialog, NoVisitDialog, NotSolvedDialog, RescheduleDialog, SolvedDialog, TakeDialog, useWorkdays } from './VisitDialogs';
 
 const MINE = '__mine';
 /** сколько новых заявок показываем сразу; остальные — по кнопке */
 const NEW_FIRST = 8;
 
 type Msg = { kind: 'ok' | 'error'; text: string };
-type ActKind = 'take' | 'arrive' | 'solved' | 'not_solved' | 'reschedule' | 'cant' | 'card';
+type ActKind = 'take' | 'no_visit' | 'solved' | 'not_solved' | 'reschedule' | 'cant' | 'card';
 type Act = { kind: ActKind; task: Task };
 
 /** Когда выезд — пометкой со словом и цветом. */
 function VisitMark({ t, today }: { t: Task; today: string }) {
+  if (t.unknown) return <Mark tone="alert">Неизвестно: выезд был назначен {countDays(t.visit_overdue_days)} назад, итог не отмечен</Mark>;
   if (t.status !== 'in_work') return null;
-  if (t.arrived) return <Mark tone="ok">Вы на месте</Mark>;
-  if (t.visit_overdue_days > 0) return <Mark tone="alert">Дата выезда прошла {countDays(t.visit_overdue_days)} назад</Mark>;
   if (!t.visit_planned) return <Mark tone="warn">Дата выезда не указана</Mark>;
   return (
     <Mark tone={t.visit_planned === today ? 'warn' : 'info'}>
-      {t.repeat ? 'Повторный выезд' : 'Выезд'}: {dayNear(t.visit_planned, today)}
+      {t.repeat_visit ? 'Повторный выезд' : 'Выезд'}: {dayNear(t.visit_planned, today)}
       {t.visit_planned === today ? '' : `, ${weekdayWords(t.visit_planned)}`}
     </Mark>
   );
@@ -34,7 +34,7 @@ function VisitMark({ t, today }: { t: Task; today: string }) {
 function TaskRow({ t, today, onAct }: { t: Task; today: string; onAct: (a: Act) => void }) {
   const act = (kind: ActKind) => () => onAct({ kind, task: t });
   return (
-    <li className={`tk-task tk-vcard tk-sevline-${t.severity}${t.status === 'in_work' ? ' tk-vcard-work' : ''}`}>
+    <li className={`tk-task tk-vcard tk-sevline-${t.severity}${t.status !== 'assigned' ? ' tk-vcard-work' : ''}`}>
       <div className="tk-task-main">
         <div className="tk-task-address">{t.address}</div>
         <div className="tk-task-sub">
@@ -50,7 +50,8 @@ function TaskRow({ t, today, onAct }: { t: Task; today: string; onAct: (a: Act) 
           {t.next_step === 'take' && t.bucket === 'tomorrow' && <Mark>Можно завтра</Mark>}
           <TaskMarks t={t} />
         </div>
-        {t.repeat && t.last_note && (
+        {t.unknown && t.unknown_text && <p className="tk-why">{t.unknown_text}</p>}
+        {t.repeat_visit && t.last_note && (
           <p className="tk-lastnote">
             <b>В прошлый раз:</b> {t.last_note}
           </p>
@@ -78,11 +79,6 @@ function TaskRow({ t, today, onAct }: { t: Task; today: string; onAct: (a: Act) 
             Взять в работу
           </BigButton>
         )}
-        {t.next_step === 'arrive' && (
-          <BigButton variant="primary" className="tk-btn-main" onClick={act('arrive')}>
-            Я на месте
-          </BigButton>
-        )}
         {t.next_step === 'resolve' && (
           <div className="tk-resolve">
             <BigButton variant="primary" className="tk-btn-main" onClick={act('solved')}>
@@ -94,7 +90,12 @@ function TaskRow({ t, today, onAct }: { t: Task; today: string; onAct: (a: Act) 
           </div>
         )}
         <div className="tk-task-more">
-          {t.status === 'in_work' && !t.arrived && (
+          {t.unknown && (
+            <BigButton variant="quiet" onClick={act('no_visit')}>
+              Выезда не было
+            </BigButton>
+          )}
+          {t.can_reschedule && (
             <BigButton variant="quiet" onClick={act('reschedule')}>
               Перенести
             </BigButton>
@@ -106,6 +107,7 @@ function TaskRow({ t, today, onAct }: { t: Task; today: string; onAct: (a: Act) 
             Подробнее
           </BigButton>
         </div>
+        {t.status === 'in_work' && !t.can_reschedule && <p className="tk-field-note tk-nomove">Дату можно менять не позже чем за 2 дня до выезда.</p>}
       </div>
     </li>
   );
@@ -244,7 +246,8 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
         title="Как работать с заявками"
         startClosed
         lines={[
-          'Сверху — выезды на сегодня. Приехали — нажмите «Я на месте», после осмотра — «Проблема решена» или «Не решена».',
+          'Сверху — выезды на сегодня. После осмотра нажмите «Проблема решена» или «Не решена» — в тот же день, иначе заявка станет «Неизвестно».',
+          'На один день — не больше трёх выездов. Дату выезда можно перенести не позже чем за 2 дня.',
           'Если проблема не решена, напишите, что сделано, и назначьте дату повторного выезда. Заявка остаётся у вас, пока проблема не решена.',
           'Новую заявку берите кнопкой «Взять в работу» и сразу укажите, когда поедете. Дату можно перенести.',
           'Если не успеваете — нажмите «Не успеваю» и напишите почему: администратор решит, что делать.',
@@ -335,6 +338,15 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
         </EmptyState>
       ) : (
         <>
+          {s.unknown.length > 0 && (
+            <section className="tk-todaybox tk-unknownbox" aria-labelledby="tk-my-unknown">
+              <h2 id="tk-my-unknown" className="tk-todaybox-title">
+                Нет отметки о выезде <span className="tk-group-count">— {s.unknown.length}</span>
+              </h2>
+              <p className="tk-group-note">День выезда прошёл, а итог не отмечен. Отметьте, решена ли проблема, или укажите, что выезда не было.</p>
+              <ul className="tk-list">{s.unknown.map(row)}</ul>
+            </section>
+          )}
           <section className="tk-todaybox" aria-labelledby="tk-my-today">
             <h2 id="tk-my-today" className="tk-todaybox-title">
               Выезды на сегодня <span className="tk-group-count">— {visitsShown === 0 ? 'нет' : visitsShown}</span>
@@ -417,7 +429,7 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
       {act?.kind === 'card' && <TaskCardDialog taskId={act.task.task_id} title={act.task.address} onClose={cancel} />}
       {act?.kind === 'take' && <TakeDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
       {act?.kind === 'reschedule' && <RescheduleDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
-      {act?.kind === 'arrive' && <ArriveDialog task={act.task} today={today} onCancel={cancel} onDone={after} />}
+      {act?.kind === 'no_visit' && <NoVisitDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
       {act?.kind === 'solved' && <SolvedDialog task={act.task} onCancel={cancel} onDone={after} />}
       {act?.kind === 'not_solved' && <NotSolvedDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
       {act?.kind === 'cant' && <CantDialog task={act.task} onCancel={cancel} onDone={after} />}

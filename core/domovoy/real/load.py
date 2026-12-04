@@ -20,7 +20,7 @@ BURNING_DAYS = 7
 
 def _open(con, where: str = "", params: dict | None = None) -> list[dict]:
     return [dict(r) for r in con.execute(text(
-        "SELECT * FROM t_tasks WHERE status IN ('assigned', 'in_work')" + (f" AND {where}" if where else "")), params or {}).mappings()]
+        "SELECT * FROM t_tasks WHERE status IN ('assigned', 'in_work', 'unknown')" + (f" AND {where}" if where else "")), params or {}).mappings()]
 
 
 def movable(t: dict, today: date) -> bool:

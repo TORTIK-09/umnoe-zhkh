@@ -49,7 +49,7 @@ def register(app, ctx) -> None:
 
         def run(con, today):
             rows = [dict(r) for r in con.execute(text(
-                "SELECT * FROM t_tasks WHERE assignee_id = :u AND status IN ('assigned', 'in_work') ORDER BY due_at, task_id"),
+                "SELECT * FROM t_tasks WHERE assignee_id = :u AND status IN ('assigned', 'in_work', 'unknown') ORDER BY due_at, task_id"),
                 {"u": user_id}).mappings()]
             return ctx.J({"items": with_owner(con, rows, today)})
         return ctx.read(run)

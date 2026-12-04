@@ -2050,3 +2050,17 @@ button.tk-grid-cell:hover {
     background: var(--surface-3);
   }
 }
+
+/* «Нет отметки о выезде»: день выезда прошёл, итог неизвестен — блок выше всех, с тревожной полосой */
+.tk-unknownbox {
+  border-color: var(--tk-alert-line);
+  background: var(--tk-alert-bg);
+  margin-bottom: 16px;
+}
+.tk-unknownbox .tk-todaybox-title {
+  background: var(--tk-alert-line);
+  color: #fff;
+}
+.tk-nomove {
+  margin: 6px 0 0;
+}
