@@ -216,8 +216,12 @@ def grade(text_: str, group_code: str | None, repeated: bool = False, many_voice
             elif ev is None:
                 ev = _quote(src, nm)
             break
-    if sev in (3, 4) and (many_voices or r["vulnerable"].search(low)):
-        sev += 1 if sev == 3 else 0          # усилитель: 3 → 4; выше четвёрки поднимает только «сейчас»
+    if sev == 3:                             # усилитель: 3 → 4; выше четвёрки поднимает только «сейчас»
+        vm = r["vulnerable"].search(low)
+        if vm or many_voices:
+            sev = 4
+            if vm:
+                ev = _quote(src, vm)
     cls = r["by_group"].get(g, "simple")
     if r["heavy"].search(low):
         cls = "heavy"
