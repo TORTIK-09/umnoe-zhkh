@@ -704,10 +704,14 @@ def source_appeals(con, since: date, until: date) -> list[dict]:
 
 def new_task(a: dict, repeated: bool = False, returned: bool = False) -> dict:
     """Заявка из обращения: оценки и сроки. Состояние — «на рассмотрении»."""
+    from .redirect import matches_keywords
+
     created = day(a["day"])
-    g = grade(a.get("text") or "", a["group_code"], repeated=repeated)
+    description = a.get("text") or ""
+    g = grade(description, a["group_code"], repeated=repeated)
     sev = min(5, g.severity + 1) if returned and g.severity < 4 else g.severity
-    oos = a["group_code"] in rules()["out_of_scope"]
+    # слова «не по теме» не уводят из общего списка серьёзные заявки: аварию и угрозу людям должен увидеть администратор
+    oos = a["group_code"] in rules()["out_of_scope"] or (g.severity < 4 and matches_keywords(description))
     return {
         "appeal_id": int(a["appeal_id"]), "house_id": a.get("house_id"), "municipality": a.get("municipality"),
         "address": a.get("address"), "group_code": a["group_code"], "channel": a.get("channel"), "status": "review",
@@ -764,7 +768,7 @@ def sync(con, today: date, on_created=None) -> int:
         t["task_id"] = int(res.lastrowid)
         log_event(con, t["task_id"], "created", today=today)
         counts[key] = counts.get(key, 0) + 1
-        if on_created:
+        if on_created and not t["out_of_scope"]:
             on_created(con, t)
         n += 1
     return n
