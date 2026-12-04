@@ -2,8 +2,8 @@
 // «Подробнее» из любого списка: <TaskCardDialog taskId={…} onClose={…} />.
 import { useApi } from '../../state';
 import { tasksApi } from './api';
-import type { Task, TaskCard } from './api';
-import { BigButton, DaysLeft, Dialog, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, dayWords, weekdayWords } from './kit';
+import type { Task, TaskCard, TaskVisit } from './api';
+import { BigButton, DaysLeft, Dialog, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countDays, dayWords, weekdayWords } from './kit';
 
 /** Пометки заявки словами — одинаковые в списке и в карточке. */
 export function TaskMarks({ t }: { t: Task }) {
@@ -27,7 +27,20 @@ export function NormLine({ t }: { t: Task }) {
   );
 }
 
+/** Выезд одной строкой: «не решена: выдано предписание», «назначен на 19 ноября». */
+function visitWords(v: TaskVisit, overdueDays: number): string {
+  if (v.outcome) {
+    const when = dayWords(v.arrived_at || v.planned_for);
+    const what = v.outcome === 'solved' ? 'проблема решена' : 'не решена';
+    return `${when} — ${what}${v.note ? `: ${v.note}` : ''}`;
+  }
+  if (v.arrived_at) return `${dayWords(v.arrived_at)} — инспектор на месте, итог пока не отмечен`;
+  if (!v.planned_for) return 'дата не назначена';
+  return `назначен на ${dayWords(v.planned_for)} (${weekdayWords(v.planned_for)})${overdueDays > 0 ? ` — эта дата прошла ${countDays(overdueDays)} назад` : ''}`;
+}
+
 function Body({ c }: { c: TaskCard }) {
+  const visits = c.visits ?? [];
   return (
     <div className="tk-card-full">
       <div className="tk-badges">
@@ -41,6 +54,12 @@ function Body({ c }: { c: TaskCard }) {
         <dd>{c.status_name}</dd>
         <dt>Округ</dt>
         <dd>{c.municipality || 'не указан'}</dd>
+        {c.district && (
+          <>
+            <dt>Район</dt>
+            <dd>{c.district}</dd>
+          </>
+        )}
         <dt>Тема</dt>
         <dd>{c.group_name}</dd>
         <dt>Поступила</dt>
@@ -63,7 +82,7 @@ function Body({ c }: { c: TaskCard }) {
             <dd>до {dayWords(c.due_at, true)}</dd>
           </>
         )}
-        {c.visited_at ? (
+        {visits.length > 0 ? null : c.visited_at ? (
           <>
             <dt>Выезд</dt>
             <dd>состоялся {dayWords(c.visited_at)}</dd>
@@ -106,6 +125,19 @@ function Body({ c }: { c: TaskCard }) {
 
       <h3>Текст обращения</h3>
       <p className="tk-fulltext">{c.excerpt || 'Текст обращения пуст.'}</p>
+
+      <h3>Выезды</h3>
+      {visits.length ? (
+        <ol className="tk-visits">
+          {visits.map((v, i) => (
+            <li key={v.no}>
+              <b>Выезд {v.no}</b> — {visitWords(v, i === visits.length - 1 ? c.visit_overdue_days : 0)}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="tk-line">Выездов пока не было: заявку ещё не взяли в работу.</p>
+      )}
 
       <h3>История</h3>
       {c.history.length ? (

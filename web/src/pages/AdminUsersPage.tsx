@@ -5,6 +5,8 @@ import type { PortalEmail, PortalUser, SmtpConfig, UserRole } from '../api';
 import { PasswordInput } from '../LegalDocs';
 import { Card, Segmented } from '../ui';
 import { useApp } from '../state';
+import { DistrictChecks, UserDistrictEditor, districtGroups, useInspectorDistricts } from './tasks/InspectorDistricts';
+import { loadApi } from './tasks/loadApi';
 
 /** Закрепление территорий за инспектором или работником. Пусто — вся область. */
 function TerritoryEditor({ user, all, onSaved }: { user: PortalUser; all: string[]; onSaved: (u: PortalUser) => void }) {
@@ -58,6 +60,10 @@ export function AdminUsersPage() {
   const [newRole, setNewRole] = useState<UserRole>('worker');
   const [newPhone, setNewPhone] = useState('');
   const [newDistrict, setNewDistrict] = useState('');
+  // район большого города — необязательное поле инспектора (работника)
+  const cityDistricts = useInspectorDistricts();
+  const [newCityDistricts, setNewCityDistricts] = useState<string[]>([]);
+  const newDistrictGroups = newRole === 'worker' ? districtGroups(cityDistricts.names, newDistrict ? [newDistrict] : []) : [];
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -111,8 +117,21 @@ export function AdminUsersPage() {
       setNewPass('');
       setNewPhone('');
       setNewDistrict('');
+      setNewCityDistricts([]);
+      const offered = new Set(newDistrictGroups.flatMap((g) => g.districts));
+      const picked = newCityDistricts.filter((d) => offered.has(d));
+      let districtNote = '';
+      if (picked.length) {
+        try {
+          const res = await loadApi.inspector(created.user_id, { districts: picked });
+          cityDistricts.remember(created.user_id, res.districts);
+          districtNote = ` Район: ${res.districts.join(', ')}.`;
+        } catch (err) {
+          setError(`Пользователь создан, но район сохранить не удалось: ${err instanceof Error ? err.message : 'ошибка сервера'}. Укажите район в таблице ниже.`);
+        }
+      }
       setSuccessMsg(
-        `Создан пользователь ${created.full_name} (${created.email}) с ролью «${created.role_label}». Уведомление с anisim@anisim-site.ru отправлено.`,
+        `Создан пользователь ${created.full_name} (${created.email}) с ролью «${created.role_label}». Уведомление с anisim@anisim-site.ru отправлено.${districtNote}`,
       );
       await loadAll();
     } catch (err) {
@@ -247,6 +266,13 @@ export function AdminUsersPage() {
                 </select>
               </div>
             </div>
+
+            {newDistrictGroups.length > 0 && (
+              <div className="field">
+                <label>Район (необязательно)</label>
+                <DistrictChecks groups={newDistrictGroups} value={newCityDistricts} onChange={setNewCityDistricts} className="territory-list" />
+              </div>
+            )}
 
             <div className="form-actions">
               <button type="submit" className="btn btn-primary" disabled={creating}>
@@ -388,6 +414,23 @@ export function AdminUsersPage() {
                           onSaved={(nu) => setUsers((list) => list.map((x) => (x.user_id === nu.user_id ? { ...x, ...nu } : x)))}
                         />
                       )}
+                      {u.role === 'worker' &&
+                        (() => {
+                          const saved = cityDistricts.saved[u.user_id] ?? [];
+                          const groups = districtGroups(cityDistricts.names, u.territories ?? [], saved);
+                          return groups.length > 0 ? (
+                            <UserDistrictEditor
+                              key={`d:${u.user_id}:${saved.join(';')}:${(u.territories ?? []).join(';')}`}
+                              userId={u.user_id}
+                              saved={saved}
+                              groups={groups}
+                              onSaved={(d) => {
+                                cityDistricts.remember(u.user_id, d);
+                                setSuccessMsg(`Район пользователя ${u.email} сохранён: ${d.length ? d.join(', ') : 'не указан'}.`);
+                              }}
+                            />
+                          ) : null;
+                        })()}
                     </td>
                     <td>
                       {u.active !== false ? (

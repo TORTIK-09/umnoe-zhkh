@@ -7,6 +7,8 @@ import { useApi } from '../../state';
 import { errorText } from './api';
 import { BigButton, ConfirmDialog, DaysLeft, Dialog, EmptyState, Hint, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks } from './kit';
 import type { TaskTabProps } from './kit';
+import { districtsApi } from './districtsApi';
+import { InspectorDistrictsDialog, districtGroups } from './InspectorDistricts';
 import { loadApi } from './loadApi';
 import type { InspectorLoad, LoadResponse, LoadTask, RebalanceResult, SignalKind, Visits } from './loadApi';
 import { LoadChart } from './LoadChart';
@@ -87,6 +89,7 @@ function LoadTaskRow({
         <div className="tk-task-address">{t.address}</div>
         <div className="tk-task-sub">
           Тема: {t.group_name} · {t.municipality ? `Округ: ${t.municipality}` : 'Округ не указан'}
+          {t.district ? ` · Район: ${t.district}` : ''}
           {showOwner ? ` · Инспектор: ${t.assignee || 'не назначен'}` : ''}
         </div>
         <div className="tk-badges">
@@ -277,16 +280,26 @@ function InspectorCard({
   onTasks,
   onAbsent,
   onNorm,
+  onDistricts,
 }: {
   i: InspectorLoad;
   onTasks: () => void;
   onAbsent: () => void;
   onNorm: () => void;
+  /** нет — в муниципалитетах инспектора районов нет, предлагать нечего */
+  onDistricts?: () => void;
 }) {
   return (
     <li className="tk-task tk-insp">
       <div className="tk-task-main">
         <div className="tk-task-address">{i.name}</div>
+        {((i.territories ?? []).length > 0 || (i.districts ?? []).length > 0) && (
+          <div className="tk-task-sub">
+            {[(i.territories ?? []).length ? `Округ: ${i.territories.join(', ')}` : '', (i.districts ?? []).length ? `Район: ${i.districts.join(', ')}` : '']
+              .filter(Boolean)
+              .join(' · ')}
+          </div>
+        )}
         <div className="tk-badges">
           {i.absent ? <Mark tone="warn">Отсутствует</Mark> : <Mark>На месте</Mark>}
           {i.overloaded && <Mark tone="alert">Перегруз на сегодня</Mark>}
@@ -314,11 +327,11 @@ function InspectorCard({
             <dd>{i.burning}</dd>
           </div>
           <div>
-            <dt>Закрыто за 7 дней</dt>
+            <dt>Решено за 7 дней</dt>
             <dd>{i.done_week}</dd>
           </div>
           <div>
-            <dt>Закрыто за 30 дней</dt>
+            <dt>Решено за 30 дней</dt>
             <dd>{i.done_month}</dd>
           </div>
         </dl>
@@ -341,6 +354,7 @@ function InspectorCard({
         </BigButton>
         <BigButton onClick={onAbsent}>{i.absent ? 'Вернулся' : 'Отметить отсутствие'}</BigButton>
         <BigButton onClick={onNorm}>Изменить норму</BigButton>
+        {onDistricts && <BigButton onClick={onDistricts}>Районы инспектора</BigButton>}
       </div>
     </li>
   );
@@ -359,6 +373,9 @@ export default function Load({ user, onChanged }: TaskTabProps) {
   const [tasksOf, setTasksOf] = useState<InspectorLoad | null>(null);
   const [absence, setAbsence] = useState<InspectorLoad | null>(null);
   const [norm, setNorm] = useState<InspectorLoad | null>(null);
+  const [districtsOf, setDistrictsOf] = useState<InspectorLoad | null>(null);
+  // какие районы есть в каких муниципалитетах; не загрузилось — кнопки «Районы инспектора» просто не будет
+  const names = useApi(() => districtsApi.names(), []);
   const [balance, setBalance] = useState<RebalanceResult | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [floodN, setFloodN] = useState('5000');
@@ -388,6 +405,7 @@ export default function Load({ user, onChanged }: TaskTabProps) {
     setMove(null);
     setAbsence(null);
     setNorm(null);
+    setDistrictsOf(null);
     setBalance(null);
     setAskFlood(false);
     setMsg({ kind: 'ok', text, action });
@@ -423,6 +441,7 @@ export default function Load({ user, onChanged }: TaskTabProps) {
   const flood = Number(floodN);
   const floodOk = /^\d+$/.test(floodN.trim()) && flood >= 1 && flood <= 5000;
   const showDemo = data.demo && user.role === 'admin';
+  const groupsOf = (i: InspectorLoad) => districtGroups(names.data?.districts ?? {}, i.territories ?? [], i.districts ?? []);
 
   // перенос по одной заявке из сигналов
   const moveOne = (t: LoadTask) => setMove({ ids: [t.task_id], what: `заявка «${t.address}» (${t.group_name}), сейчас у инспектора ${t.assignee || 'без имени'}`, fromId: t.assignee_id });
@@ -443,7 +462,7 @@ export default function Load({ user, onChanged }: TaskTabProps) {
         id="load"
         lines={[
           'Сначала посмотрите сигналы: кто написал «не успеваю», где срок горит или уже истёк. Такую заявку можно перенести другому инспектору.',
-          'Ниже — каждый инспектор: на сколько дней у него работы и из чего она состоит. Если человека нет на месте, нажмите «Отметить отсутствие».',
+          'Ниже — каждый инспектор: на сколько дней у него работы и из чего она состоит. Если человека нет на месте, нажмите «Отметить отсутствие». Район большого города задаётся кнопкой «Районы инспектора».',
           'Если у одних работы намного больше, чем у других, нажмите «Выровнять загрузку» — система покажет, что перенесёт, и спросит подтверждение.',
           'Сама система переносит только новые заявки: не начатые и не закреплённые. Остальные переносите руками, с причиной.',
         ]}
@@ -524,7 +543,14 @@ export default function Load({ user, onChanged }: TaskTabProps) {
         ) : (
           <ul className="tk-list">
             {data.inspectors.map((i) => (
-              <InspectorCard key={i.user_id} i={i} onTasks={() => setTasksOf(i)} onAbsent={() => setAbsence(i)} onNorm={() => setNorm(i)} />
+              <InspectorCard
+                key={i.user_id}
+                i={i}
+                onTasks={() => setTasksOf(i)}
+                onAbsent={() => setAbsence(i)}
+                onNorm={() => setNorm(i)}
+                onDistricts={groupsOf(i).length > 0 ? () => setDistrictsOf(i) : undefined}
+              />
             ))}
           </ul>
         )}
@@ -583,6 +609,17 @@ export default function Load({ user, onChanged }: TaskTabProps) {
       )}
 
       {move && <ReassignDialog move={move} inspectors={data.inspectors} onCancel={() => setMove(null)} onDone={(text) => after(text)} />}
+
+      {districtsOf && (
+        <InspectorDistrictsDialog
+          userId={districtsOf.user_id}
+          name={districtsOf.name}
+          saved={districtsOf.districts ?? []}
+          groups={groupsOf(districtsOf)}
+          onCancel={() => setDistrictsOf(null)}
+          onDone={(text) => after(text)}
+        />
+      )}
 
       {norm && <NormDialog insp={norm} onCancel={() => setNorm(null)} onDone={(text) => after(text)} />}
 

@@ -354,14 +354,14 @@ def why(t: dict, today: date) -> str:
     left = (due - today).days if due else None
     if t.get("status") == "in_work":
         vp, repeat = day(t.get("visit_planned")), int(t.get("visit_no") or 0) > 1
-        kind = "Повторный выезд — проверить, устранено ли" if repeat else "Первый выезд"
         if t.get("arrived_at"):
             return "Вы на месте — отметьте, решена ли проблема"
         if vp and vp < today:
-            return f"{kind} был назначен {days_word((today - vp).days)} назад — отметьте прибытие или перенесите дату"
+            return (f"Дата {'повторного' if repeat else 'первого'} выезда прошла {days_word((today - vp).days)} назад — "
+                    "отметьте прибытие или перенесите дату")
         if vp and vp == today:
-            return f"{kind} назначен на сегодня"
-        return kind
+            return "Повторный выезд сегодня: проверить, устранено ли" if repeat else "Первый выезд сегодня"
+        return "Повторный выезд: проверить, устранено ли" if repeat else "Первый выезд"
     if left is not None and left < 0:
         return f"Срок истёк {days_word(-left)} назад"
     if left is not None and left <= PIN_DEADLINE_DAYS:
@@ -377,7 +377,7 @@ def why(t: dict, today: date) -> str:
     if t.get("returned"):
         return "Возврат: по этому дому уже отвечали «решено», а жалоба пришла снова"
     if vd and not t.get("visited_at") and today > vd:
-        return f"Выезд желателен был {days_word((today - vd).days)} назад"
+        return f"Желаемый срок первого выезда прошёл {days_word((today - vd).days)} назад — возьмите в работу"
     if fp:
         return "Её уже сдвигали срочными — поднята выше"
     return "По очереди: серьёзность и срок"

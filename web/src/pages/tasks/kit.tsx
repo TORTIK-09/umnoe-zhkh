@@ -41,6 +41,35 @@ export function weekdayWords(iso: string | null | undefined): string {
   return d ? WEEKDAYS[d.getUTCDay()] : '';
 }
 
+/** Дата через `n` дней от `iso`, в виде ГГГГ-ММ-ДД. */
+export function addDays(iso: string, n: number): string {
+  const d = parts(iso);
+  if (!d) return iso;
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** На сколько дней `iso` позже `from` (отрицательное — раньше). */
+export function daysBetween(from: string, iso: string): number {
+  const a = parts(from);
+  const b = parts(iso);
+  return a && b ? Math.round((b.getTime() - a.getTime()) / 86400000) : 0;
+}
+
+/** Близкая дата словом: «сегодня», «завтра», «вчера»; остальные — «17 ноября». `today` — «сегодня» системы. */
+export function dayNear(iso: string | null | undefined, today: string): string {
+  if (!iso) return '—';
+  const n = daysBetween(today, iso);
+  return n === 0 ? 'сегодня' : n === 1 ? 'завтра' : n === -1 ? 'вчера' : dayWords(iso);
+}
+
+/** Полная подпись дня: «сегодня, 17 ноября, вторник». */
+export function dayFull(iso: string, today: string): string {
+  const near = dayNear(iso, today);
+  const date = dayWords(iso);
+  return `${near === date ? '' : `${near}, `}${date}, ${weekdayWords(iso)}`;
+}
+
 /** «5 заявок», «1 заявка», «2 заявки». */
 export function countTasks(n: number): string {
   return `${n} ${plural(n, 'заявка', 'заявки', 'заявок')}`;
@@ -95,8 +124,8 @@ export function PointsBadge({ points, kind }: { points: number; kind?: string | 
   );
 }
 
-/** Простая пометка словами: «Закреплена», «Возврат». tone: warn — жёлтая, alert — красная, info — спокойная. */
-export function Mark({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'alert'; children: ReactNode }) {
+/** Простая пометка словами: «Закреплена», «Возврат». tone: warn — жёлтая, alert — красная, ok — зелёная, info — спокойная. */
+export function Mark({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'alert' | 'ok'; children: ReactNode }) {
   return <span className={`tk-badge tk-mark tk-mark-${tone}`}>{children}</span>;
 }
 
@@ -154,7 +183,10 @@ export function Notice({
   onClose,
   action,
   floating,
+  lead,
 }: {
+  /** свои первые слова вместо «Готово.» / «Не получилось.»; пустая строка — без них */
+  lead?: string;
   kind: 'ok' | 'error';
   children: ReactNode;
   onClose?: () => void;
@@ -164,7 +196,7 @@ export function Notice({
   const box = (
     <div className={`tk-notice tk-notice-${kind}`} role={kind === 'error' ? 'alert' : 'status'}>
       <span className="tk-notice-text">
-        <b>{kind === 'ok' ? 'Готово. ' : 'Не получилось. '}</b>
+        <b>{lead ?? (kind === 'ok' ? 'Готово. ' : 'Не получилось. ')}</b>
         {children}
       </span>
       {action}
@@ -327,9 +359,12 @@ export function ConfirmDialog({
   textPlaceholder,
   canConfirm = true,
   wide,
+  after,
   onConfirm,
   onCancel,
 }: {
+  /** что показать под полем для текста (например, поле даты) */
+  after?: ReactNode;
   title: string;
   children?: ReactNode;
   confirmLabel: string;
@@ -407,6 +442,7 @@ export function ConfirmDialog({
           {textRequired && !textOk && <div className="tk-field-note">Пока текст не введён, кнопка «{confirmLabel}» не нажимается.</div>}
         </div>
       )}
+      {after}
       {error && (
         <div className="tk-notice tk-notice-error" role="alert">
           <span className="tk-notice-text">

@@ -28,7 +28,10 @@ export function errorText(e: unknown): string {
 /** Вид работы по заявке — от него зависит объём. */
 export type TaskClass = 'paper' | 'simple' | 'survey' | 'heavy';
 export type Reply = 'none' | 'accepted' | 'solved' | 'not_solved';
-export type Bucket = 'today' | 'tomorrow' | 'later';
+/** Для новой заявки — совет системы, когда её взять; для взятой — выезд сегодня ('today') или в другой день ('scheduled'). */
+export type Bucket = 'today' | 'tomorrow' | 'later' | 'scheduled';
+/** Что инспектору делать дальше: взять в работу → отметить прибытие → отметить итог. */
+export type NextStep = 'take' | 'arrive' | 'resolve';
 
 export interface Norm {
   key: string;
@@ -81,6 +84,20 @@ export interface Task {
   result: string | null;
   result_text: string | null;
   close_reason: string | null;
+  /** район большого города; null — не указан */
+  district: string | null;
+  /** дата назначенного выезда, ГГГГ-ММ-ДД */
+  visit_planned: string | null;
+  /** номер выезда: 0 — ещё не брали в работу, 1 — первый, 2 и больше — повторный */
+  visit_no: number;
+  repeat: boolean;
+  /** инспектор отметил «я на месте» */
+  arrived: boolean;
+  /** на сколько дней прошла дата выезда; 0 — не прошла */
+  visit_overdue_days: number;
+  next_step: NextStep | null;
+  /** что записано по итогам прошлого выезда */
+  last_note: string | null;
   // есть в списке инспектора
   bucket?: Bucket;
   pinned?: boolean;
@@ -111,8 +128,17 @@ export interface TaskLetter {
   reply_at: string | null;
 }
 /** Карточка заявки: полный текст в `excerpt`, история и письма. */
+export interface TaskVisit {
+  no: number;
+  planned_for: string | null;
+  arrived_at: string | null;
+  outcome: 'solved' | 'not_solved' | null;
+  outcome_name: string | null;
+  note: string | null;
+}
 export interface TaskCard extends Task {
   assignee: string | null;
+  visits: TaskVisit[];
   history: TaskEvent[];
   letters: TaskLetter[];
 }
@@ -130,30 +156,51 @@ export interface Summary {
   open?: number;
 }
 
+export type MySection = 'visits_first' | 'visits_repeat' | 'new' | 'scheduled';
 export interface MyTasksResponse {
   today: string;
-  groups: Record<Bucket, Task[]>;
+  /** выезды на сегодня (первые и повторные), новые заявки, выезды на другие дни */
+  sections: Record<MySection, Task[]>;
   shown: number;
   total: number;
+  /** числа по всем заявкам инспектора — от отбора не зависят */
   me: {
     points: number;
     capacity: number;
     days: number;
-    today_points: number;
+    visits_today: number;
+    new: number;
+    scheduled: number;
     done_week: number;
     done_week_points: number;
-    /** пока сервер не присылает; если появится — возьмём отсюда число заявок на сегодня */
-    today_count?: number;
   };
   municipalities: string[];
+  districts: string[];
   my_territories: string[];
+  my_districts: string[];
   demo: boolean;
 }
 export interface MyTasksQuery {
   /** один округ или несколько через «;» */
   municipality?: string;
+  /** один район или несколько через «;» */
+  district?: string;
   severity?: number;
   due?: 'week' | '';
+}
+
+export interface CalendarDay {
+  date: string;
+  /** false — выходной или праздник */
+  workday: boolean;
+  first: Task[];
+  repeat: Task[];
+}
+export interface CalendarResponse {
+  today: string;
+  /** просроченные даты выезда сервер кладёт в сегодняшний день */
+  days: CalendarDay[];
+  new_without_date: number;
 }
 
 export interface ReviewResponse {
@@ -195,7 +242,6 @@ export interface PromoteResult {
   by_inspector: PromoteRow[];
 }
 
-export type DoneResult = 'solved' | 'not_solved';
 export type EffortMark = 'easier' | 'as_rated' | 'harder';
 export type WithdrawBy = 'applicant' | 'uk' | 'municipality';
 
@@ -218,10 +264,15 @@ export const tasksApi = {
 
   // инспектор
   my: (q: MyTasksQuery = {}) => call<MyTasksResponse>('GET', `${BASE}/my`, { ...q, severity: q.severity || undefined }),
-  start: (id: number) => call<TaskAnswer>('POST', `${BASE}/${id}/start`, undefined, {}),
-  visited: (id: number) => call<TaskAnswer>('POST', `${BASE}/${id}/visited`, undefined, {}),
-  done: (id: number, body: { result: DoneResult; result_text: string; effort_mark?: EffortMark }) =>
-    call<TaskAnswer>('POST', `${BASE}/${id}/done`, undefined, body),
+  /** «Взять в работу»: дата выезда обязательна. */
+  start: (id: number, visitDate: string) => call<TaskAnswer>('POST', `${BASE}/${id}/start`, undefined, { visit_date: visitDate }),
+  /** Перенести дату выезда — пока не отмечено прибытие. */
+  reschedule: (id: number, visitDate: string) => call<TaskAnswer>('POST', `${BASE}/${id}/reschedule`, undefined, { visit_date: visitDate }),
+  arrive: (id: number) => call<TaskAnswer>('POST', `${BASE}/${id}/arrive`, undefined, {}),
+  /** Итог выезда. Не решено — нужны текст и дата повторного выезда. */
+  resolve: (id: number, body: { solved: boolean; note: string; next_date?: string; effort_mark?: EffortMark }) =>
+    call<TaskAnswer>('POST', `${BASE}/${id}/resolve`, undefined, body),
+  calendar: (days = 14) => call<CalendarResponse>('GET', `${BASE}/my/calendar`, { days }),
   cant: (id: number, comment: string) => call<TaskAnswer>('POST', `${BASE}/${id}/cant`, undefined, { comment }),
 
   // администратор

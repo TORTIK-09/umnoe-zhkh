@@ -156,6 +156,9 @@ function Shell({
   const loc = useLocation();
   const nav = useNavigate();
   const [roleBlockBanner, setRoleBlockBanner] = useState<string | null>(null);
+  // у инспектора на телефоне разделы и выход спрятаны за кнопкой «Меню» (на широком экране кнопки нет)
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [loc.pathname]);
 
   // разделы, для которых в выбранном городе нет данных (карта, отчёт о качестве), не показываем
   const hidden = new Set<string>();
@@ -195,10 +198,15 @@ function Shell({
   }, [loc.pathname, user.role]);
 
   return (
-    <div className="app">
+    <div className="app" data-role={user.role}>
       <LiquidBackdrop />
-      <header className="topbar">
+      <header className={menuOpen ? 'topbar menu-open' : 'topbar'}>
         <Brand />
+        {user.role === 'worker' && (
+          <button type="button" className="nav-toggle" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? 'Закрыть меню' : 'Меню'}
+          </button>
+        )}
         <nav className="nav" aria-label="Разделы">
           {navItems.map((n) => (
             <NavLink

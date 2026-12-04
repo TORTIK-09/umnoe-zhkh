@@ -5048,3 +5048,74 @@ table.protocols .r {
   gap: 0.35rem;
   white-space: nowrap;
 }
+
+/* --- инспектор на телефоне: шапка в одну строку, разделы — за кнопкой «Меню» ---
+   Только для роли «работник» и только на узком экране; на широком всё как было. */
+.nav-toggle {
+  display: none;
+}
+@media (max-width: 720px) {
+  .app[data-role='worker'] .topbar {
+    position: static;
+    min-height: 0;
+    padding: 6px 12px;
+    gap: 8px 10px;
+    overflow: visible;
+  }
+  .app[data-role='worker'] .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--surface);
+    border: 2px solid var(--ink-3);
+    border-radius: 8px;
+  }
+  .app[data-role='worker'] .topbar:not(.menu-open) .nav,
+  .app[data-role='worker'] .topbar:not(.menu-open) .topbar-right {
+    display: none;
+  }
+  .app[data-role='worker'] .topbar .nav {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .app[data-role='worker'] .topbar .nav a {
+    min-height: 48px;
+    padding: 0 14px;
+    font-size: 16px;
+    white-space: normal;
+  }
+  .app[data-role='worker'] .topbar-right {
+    flex: 1 1 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .app[data-role='worker'] .topbar-right .city {
+    display: none;
+  }
+  .app[data-role='worker'] .user-pill {
+    flex: 1;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .app[data-role='worker'] .user-pill-name {
+    font-size: 16px;
+    max-width: none;
+    flex: 1;
+  }
+  .app[data-role='worker'] .user-pill .btn {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 16px;
+  }
+  .app[data-role='worker'] .main {
+    padding: 10px 10px 24px;
+  }
+}

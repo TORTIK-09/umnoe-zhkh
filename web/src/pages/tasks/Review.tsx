@@ -57,7 +57,8 @@ function ReviewRow({ t, checked, onToggle, onOpen, onReply }: { t: Task; checked
       <div className="tk-task-main">
         <div className="tk-task-address">{t.address}</div>
         <div className="tk-task-sub">
-          Поступила {dayWords(t.created_at)} · {t.municipality ? `Округ: ${t.municipality}` : 'Округ не указан'} · Тема: {t.group_name}
+          Поступила {dayWords(t.created_at)} · {t.municipality ? `Округ: ${t.municipality}` : 'Округ не указан'}
+          {t.district ? ` · Район: ${t.district}` : ''} · Тема: {t.group_name}
         </div>
         <div className="tk-badges">
           <SeverityBadge level={t.severity} name={t.severity_name} />

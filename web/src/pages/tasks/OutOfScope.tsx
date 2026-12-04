@@ -88,7 +88,7 @@ function RedirectCard({ task, onClose, onChanged }: {
     setError('');
     try {
       await redirectApi.scope([task.task_id], false);
-      onChanged('Заявка возвращена в общий список «На рассмотрении» — дальше ею занимается администратор.');
+      onChanged('Заявка перенесена в список «На рассмотрении».');
     } catch (failure) {
       setError(errorText(failure));
       setBusy(false);

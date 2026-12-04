@@ -28,6 +28,10 @@ export interface InspectorLoad {
   done_week_points: number;
   done_month: number;
   done_month_points: number;
+  /** районы большого города, за которыми закреплён инспектор (необязательно) */
+  districts: string[];
+  /** закреплённые муниципалитеты; пусто — вся область */
+  territories: string[];
 }
 
 /** Заявка с именем инспектора и пометкой, может ли система перенести её сама. */
@@ -89,6 +93,7 @@ export interface InspectorChange {
   moved: number;
   /** номера заявок, которые остались у инспектора */
   left: number[];
+  districts: string[];
 }
 
 const BASE = '/real/tasks';
@@ -100,7 +105,7 @@ export const loadApi = {
   reassign: (ids: number[], to: number | null, reason: string) =>
     call<{ moved: number; skipped: number }>('POST', `${BASE}/reassign`, undefined, { ids, to, reason }),
   rebalance: (dryRun: boolean) => call<RebalanceResult>('POST', `${BASE}/rebalance`, undefined, { dry_run: dryRun }),
-  inspector: (userId: number, body: { capacity?: number; absent?: boolean }) =>
+  inspector: (userId: number, body: { capacity?: number; absent?: boolean; districts?: string[] }) =>
     call<InspectorChange>('POST', `/real/inspectors/${userId}`, undefined, body),
   /** Только главный администратор и только в режиме показа. */
   flood: (n: number) => call<{ created: number; in_scope: number }>('POST', `${BASE}/demo/flood`, undefined, { n }),

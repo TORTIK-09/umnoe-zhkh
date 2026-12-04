@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Домовой — что сделано по вашим словам</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1d2127; --muted: #5b636e; --line: #d9d6cd;
+    --accent: #1f5fa8; --accent-bg: #e6eef8;
+    --red: #b3372b; --red-bg: #fbe9e6;
+    --amber: #8a5a06; --amber-bg: #fbf0d6;
+    --green: #2c7248; --green-bg: #e3f2e8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181c; --card: #1e2227; --ink: #e8e9eb; --muted: #a3abb5; --line: #353b43;
+      --accent: #7fb2ee; --accent-bg: #1d2f45;
+      --red: #f08f84; --red-bg: #40211e;
+      --amber: #e6b962; --amber-bg: #3b2f14;
+      --green: #7fcb9c; --green-bg: #1b3526;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 18px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 36px 22px 72px; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 0 0 10px; text-wrap: balance; }
+  h2 { font-size: 24px; line-height: 1.25; margin: 0 0 6px; }
+  h3 { font-size: 18px; margin: 0 0 4px; }
+  p { margin: 0 0 10px; }
+  .lead { color: var(--muted); max-width: 68ch; font-size: 19px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 26px; margin-top: 22px; }
+  .said { display: block; border-left: 5px solid var(--amber); background: var(--amber-bg);
+    color: var(--ink); border-radius: 0 10px 10px 0; padding: 10px 14px; margin: 0 0 16px; }
+  .said b { color: var(--amber); font-size: 14px; text-transform: uppercase; letter-spacing: .04em;
+    display: block; margin-bottom: 2px; }
+  .small { font-size: 15.5px; color: var(--muted); }
+  ul { margin: 0; padding-left: 22px; } li { margin: 5px 0; }
+
+  .flow { display: flex; align-items: stretch; overflow-x: auto; padding-bottom: 6px; }
+  .step { flex: 1 0 168px; border: 2px solid var(--line); border-radius: 12px; padding: 14px; }
+  .step b { display: block; margin-bottom: 4px; font-size: 18px; }
+  .step.sys { border-color: var(--accent); background: var(--accent-bg); }
+  .step.admin { border-color: var(--amber); background: var(--amber-bg); }
+  .step.insp { border-color: var(--green); background: var(--green-bg); }
+  .arrow { flex: 0 0 30px; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 24px; }
+  .tag { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 10px;
+    border-radius: 99px; margin-top: 8px; color: var(--card); }
+  .tag.sys { background: var(--accent); } .tag.admin { background: var(--amber); }
+  .tag.insp { background: var(--green); }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .box { border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .tint { background: var(--accent-bg); border-radius: 12px; padding: 14px; }
+  .tint b { color: var(--accent); }
+  .ok { background: var(--green-bg); border-radius: 12px; padding: 14px; }
+  .ok b { color: var(--green); }
+
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .sev { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center;
+    border-radius: 50%; font-weight: 700; color: #fff; font-size: 18px; }
+  .s5 { background: #b3372b; } .s4 { background: #c8641f; } .s3 { background: #a8850f; }
+  .s2 { background: #5f7f8f; } .s1 { background: #8a9199; }
+
+  .row { display: grid; grid-template-columns: 30px 1fr 96px; align-items: center; gap: 10px; margin-top: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { height: 30px; border-radius: 5px; color: #fff; font-size: 13px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+  .c1 { width: 44px; background: #7a8794; } .c2 { width: 62px; background: #3f8f6b; }
+  .c3 { width: 84px; background: #2f6fb5; } .c5 { width: 124px; background: #b3472b; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; font-size: 15.5px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 16px; height: 16px; border-radius: 4px; display: inline-block; }
+
+  .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+  .cell { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex;
+    flex-direction: column; gap: 6px; min-height: 118px; }
+  .cell .h { font-size: 14px; color: var(--muted); font-weight: 700; }
+  .job { border-radius: 6px; padding: 3px 9px; font-size: 15px; font-weight: 700; }
+  .gas { background: var(--red-bg); color: var(--red); }
+  .roof { background: var(--accent-bg); color: var(--accent); }
+  .roof.moved { opacity: .6; } .roof.pin { outline: 3px solid var(--accent); }
+  .note { font-size: 14px; color: var(--muted); line-height: 1.35; }
+
+  .hero { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px; }
+  .hero div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .hero b { display: block; font-size: 17px; margin-bottom: 2px; }
+  .ask { background: var(--amber-bg); border-color: var(--amber); }
+  .tech { font-size: 15.5px; color: var(--muted); }
+
+  @media (max-width: 880px) {
+    .grid2, .grid3, .grid4, .hero, .days { grid-template-columns: 1fr; }
+  }
+  @media print { section { break-inside: avoid; } body { background: #fff; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>«Домовой»: что сделано по вашим словам</h1>
+  <p class="lead">Мы прошли по тому, что вы говорили на встречах, и по каждому пункту показываем, как это теперь устроено в системе. Жёлтая плашка — ваши слова, под ней — что сделано.</p>
+
+  <div class="hero">
+    <div><b>Один список инспектора</b><span class="small">Что делать сегодня, завтра и позже — и почему.</span></div>
+    <div><b>Срочное видно сразу</b><span class="small">Серьёзность от 1 до 5 у каждой заявки.</span></div>
+    <div><b>Работа поровну</b><span class="small">По объёму, а не по числу заявок.</span></div>
+    <div><b>Письма под контролем</b><span class="small">Решено, не решено или нет ответа.</span></div>
+  </div>
+
+  <section>
+    <h2>1. Путь заявки — как вы его описали</h2>
+    <span class="said"><b>Вы сказали</b>Просим ответить за три рабочих дня. Могут ответить, могут не ответить. Если не ответили — заявка идёт инспектору, и у него 30 дней.</span>
+    <div class="flow">
+      <div class="step sys"><b>Заявка пришла</b>Система сразу оценивает, насколько это серьёзно и сколько в заявке работы. Готовит письмо в муниципалитет этого адреса.
+        <br><span class="tag sys">система</span></div>
+      <div class="arrow">→</div>
+      <div class="step admin"><b>На рассмотрении</b>Три рабочих дня ждём ответа. Выходные и праздники не считаются. Этот список видит только администратор.
+        <br><span class="tag admin">администратор</span></div>
+      <div class="arrow">→</div>
+      <div class="step sys"><b>Распределение</b>Никто не ответил или ответили «не решено» — система сама выбирает инспектора.
+        <br><span class="tag sys">система</span></div>
+      <div class="arrow">→</div>
+      <div class="step insp"><b>У инспектора</b>Берёт заявку в работу и сразу назначает дату выезда. Приехал — отмечает «я на месте».
+        <br><span class="tag insp">инспектор</span></div>
+      <div class="arrow">→</div>
+      <div class="step insp"><b>Решена или нет</b>«Решена» — заявка закрыта. «Не решена» — пишет, что должна исправить компания, и назначает повторный выезд. Так до решения.
+        <br><span class="tag insp">инспектор</span></div>
+    </div>
+    <div class="grid3" style="margin-top:16px">
+      <div class="ok"><b>Ответили «решено» или «принято»</b><br>Заявка закрыта, инспектора не занимает.</div>
+      <div class="tint"><b>Заявку отозвали или отклонили</b><br>Отзыв — без причины. Отклонение — только с причиной, система без неё не примет.</div>
+      <div class="tint"><b>Администратор может не ждать</b><br>Кнопка «Передать инспектору»: одну заявку или сразу сотню. Перед этим видно, кому сколько уйдёт.</div>
+    </div>
+    <p class="small" style="margin-top:14px">На всю заявку 30 дней с её поступления, три рабочих дня ожидания входят в срок. Инспектор видит, сколько дней осталось на самом деле. Срок истёк — заявка не закрывается: её ведут, пока проблема не решена.</p>
+  </section>
+
+  <section>
+    <h2>2. Срочное больше не теряется в общей стопке</h2>
+    <span class="said"><b>Вы сказали</b>Авария лежит в общей стопке и не подсвечивается. Протечка крыши и окурок — в одной очереди. Приоритеты нужны однозначно, по шкале от 1 до 5.</span>
+    <div class="grid2">
+      <div>
+        <table>
+          <tr><td><span class="sev s5">5</span></td><td><b>Авария сейчас</b><br><span class="small">заливает подъезд, запах газа, люди застряли в лифте</span></td></tr>
+          <tr><td><span class="sev s4">4</span></td><td><b>Угроза людям</b><br><span class="small">вот-вот упадёт козырёк, оголён провод</span></td></tr>
+          <tr><td><span class="sev s3">3</span></td><td><b>Серьёзно, но не горит</b><br><span class="small">течёт кровля, выбивает автомат, дом признан аварийным</span></td></tr>
+          <tr><td><span class="sev s2">2</span></td><td><b>Обычная проблема дома</b><br><span class="small">не убирают подъезд</span></td></tr>
+          <tr><td><span class="sev s1">1</span></td><td><b>Мелочь</b><br><span class="small">окурки, вопрос, квитанция</span></td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>Как система это понимает</h3>
+        <ul>
+          <li>Смотрит и на тему, и на слова в тексте.</li>
+          <li>Пятёрку даёт только то, что происходит сейчас. «Запаха газа нет» и «прорвало в прошлом году» — не авария.</li>
+          <li>Авария, которой больше трёх дней, получает пометку «проверьте, актуально ли».</li>
+          <li>Рядом с оценкой — строка из обращения, по которой система так решила.</li>
+          <li>Где есть норматив, он показан: «по правилам — устранить за 1 сутки». Это готовое основание для требования к управляющей компании.</li>
+        </ul>
+        <p class="small" style="margin-top:12px">Серьёзные заявки стоят в самом верху — и у администратора, и у инспектора. Цвет всегда вместе со словом: «5 · авария».</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Один список инспектора — без лишнего</h2>
+    <span class="said"><b>Вы сказали</b>Главный экран инспектора — список его заявок. Одна вкладка, остальное фильтрами. Без лишнего мусора.</span>
+    <div class="grid2">
+      <div class="box">
+        <h3>Что видит инспектор</h3>
+        <ul>
+          <li>Только свои заявки — из любого округа.</li>
+          <li><b>Сверху — выезды на сегодня</b>, первые и повторные отдельно. Их видно сразу.</li>
+          <li>Ниже — <b>новые заявки</b>, которые он ещё не взял. Система подсказывает, какие взять сегодня.</li>
+          <li>В конце — выезды, назначенные на другие дни.</li>
+          <li>У каждой заявки: почему она здесь и сколько дней осталось до срока.</li>
+          <li>Отбор по округу, району, серьёзности и сроку.</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>Что он делает с заявкой</h3>
+        <ul>
+          <li><b>Взять в работу</b> — и сразу указать дату выезда. Без даты система не пустит.</li>
+          <li><b>Я на месте</b> — отметка о прибытии.</li>
+          <li><b>Проблема решена</b> — заявка закрыта.</li>
+          <li><b>Не решена</b> — пишет, что сделано и что должна исправить компания, и назначает повторный выезд.</li>
+          <li><b>Перенести дату</b> — если планы изменились.</li>
+          <li><b>Не успеваю</b> — обязательно пишет почему; решает администратор.</li>
+        </ul>
+        <p class="small" style="margin-top:10px">Крупный текст, большие кнопки с подписями, обычные слова. Перед важным действием система переспрашивает.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. Работа делится справедливо</h2>
+    <span class="said"><b>Вы сказали</b>Нормы нет, но принцип справедливости должен быть. Заставить отремонтировать крышу и убрать мусор — это разный труд.</span>
+    <p>Система оценивает объём работы в каждой заявке и раздаёт так, чтобы у всех было поровну — и по общему объёму, и по составу.</p>
+    <div class="box" style="margin-top:8px">
+      <h3>Пример: 22 заявки на четырёх инспекторов</h3>
+      <div class="row"><b>А</b><div class="chips"><span class="chip c5">большая</span><span class="chip c5">большая</span><span class="chip c1">бум.</span><span class="chip c1">бум.</span><span class="chip c1">бум.</span></div><div class="small">поровну</div></div>
+      <div class="row"><b>Б</b><div class="chips"><span class="chip c5">большая</span><span class="chip c5">большая</span><span class="chip c1">бум.</span><span class="chip c1">бум.</span><span class="chip c1">бум.</span></div><div class="small">поровну</div></div>
+      <div class="row"><b>В</b><div class="chips"><span class="chip c5">большая</span><span class="chip c3">средняя</span><span class="chip c2">малая</span><span class="chip c1">бум.</span><span class="chip c1">бум.</span><span class="chip c1">бум.</span></div><div class="small">поровну</div></div>
+      <div class="row"><b>Г</b><div class="chips"><span class="chip c5">большая</span><span class="chip c3">средняя</span><span class="chip c2">малая</span><span class="chip c1">бум.</span><span class="chip c1">бум.</span><span class="chip c1">бум.</span></div><div class="small">поровну</div></div>
+      <div class="legend">
+        <span><i class="dot" style="background:#b3472b"></i>большая — кровля, фасад</span>
+        <span><i class="dot" style="background:#2f6fb5"></i>средняя — выезд и предписание</span>
+        <span><i class="dot" style="background:#3f8f6b"></i>малая — запрос и контроль</span>
+        <span><i class="dot" style="background:#7a8794"></i>бумаги — ответ, справка</span>
+      </div>
+    </div>
+    <div class="grid3" style="margin-top:14px">
+      <div class="tint"><b>Никто не сидит только на кровлях.</b> Тяжёлые и лёгкие заявки раздаются по кругу.</div>
+      <div class="tint"><b>Один дом — один инспектор.</b> Чтобы одним адресом не занимались двое.</div>
+      <div class="tint"><b>Загрузка живая.</b> Закрыл заявку — стало меньше, дали новую — больше.</div>
+    </div>
+    <p class="small" style="margin-top:14px">Оценку объёма администратор может поправить руками. Инспектор при закрытии отмечает, оказалось ли работы больше или меньше, — оценки со временем становятся точнее.</p>
+  </section>
+
+  <section>
+    <h2>5. Чужую старую заявку никому не подбрасываем</h2>
+    <span class="said"><b>Вы сказали</b>Человек из другого города не поедет доделывать чужую заявку — у него полно своих. Как это решить?</span>
+    <div class="grid3">
+      <div class="box"><h3>Инспектор отстаёт</h3>Новые заявки идут мимо него, пока он не догонит. Старые остаются у него и поднимаются в его списке.</div>
+      <div class="box"><h3>Инспектор заболел</h3>Администратор ставит отметку. Свежие заявки, за которые он ещё не брался, расходятся по остальным. Начатые остаются — администратор видит их список и решает сам.</div>
+      <div class="box"><h3>Решает администратор</h3>Перенести любую заявку можно руками, с причиной. Кнопка «Выровнять загрузку» сначала показывает, что именно переедет.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>6. Срочное не вытесняет плановое навсегда</h2>
+    <span class="said"><b>Вы спросили</b>Сегодня срочный газ — кровлю перенесли на завтра. Завтра опять газ. Кровлю так и не сделают?</span>
+    <div class="days">
+      <div class="cell"><span class="h">День 1</span><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">сдвинута</span></div>
+      <div class="cell"><span class="h">День 2</span><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">поднялась в списке</span></div>
+      <div class="cell"><span class="h">День 3</span><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">ещё выше</span></div>
+      <div class="cell"><span class="h">День 4</span><span class="job gas">Газ</span><span class="job roof moved">Кровля</span><span class="note">последний сдвиг</span></div>
+      <div class="cell"><span class="h">День 5</span><span class="job roof pin">Кровля</span><span class="job gas">Газ</span><span class="note">кровля закреплена, новый газ — строкой ниже</span></div>
+    </div>
+    <div class="grid4" style="margin-top:16px">
+      <div class="box"><b>Запас на срочное</b><br><span class="small">Четверть дня утром не занимаем.</span></div>
+      <div class="box"><b>Заявка «стареет»</b><br><span class="small">Каждый день ожидания поднимает её выше.</span></div>
+      <div class="box"><b>Пятый день — стоп</b><br><span class="small">Заявку больше нельзя сдвинуть.</span></div>
+      <div class="box"><b>Семь дней до срока</b><br><span class="small">Заявка наверху, администратор видит «срок горит».</span></div>
+    </div>
+    <p style="margin-top:14px"><b>Итог:</b> плановую заявку сдвигают не дольше четырёх дней. На пятый её делает тот же инспектор.</p>
+  </section>
+
+  <section>
+    <h2>7. Письма: видно, кто ответил и что</h2>
+    <span class="said"><b>Вы сказали</b>Отслеживать письма — обязательно. Нужен фильтр: решено, не решено, нет ответа. Муниципалитет давит на управляющую компанию сильнее нас.</span>
+    <div class="grid2">
+      <div class="box">
+        <h3>Как это устроено</h3>
+        <ul>
+          <li>Письмо уходит в муниципалитет того адреса, откуда заявка: у Балтийска свой адрес, у Зеленоградска свой.</li>
+          <li>Ответ управляющей компании учитывается так же.</li>
+          <li>В списке у каждой заявки видно: «Ответ муниципалитета: не решено».</li>
+          <li>Отбор по ответу — одним выбором.</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>Проверяем не только ответ, но и дело</h3>
+        <p>Ответили «решено», а по тому же дому и той же теме через две недели пишут снова? Новая заявка получает пометку <b>«возврат»</b> и встаёт в самый верх.</p>
+        <p class="small">Письмо не попало в систему — администратор отмечает ответ кнопкой. Записывается, кто и когда это сделал.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>8. Календарь выездов, районы и телефон</h2>
+    <span class="said"><b>Вы сказали</b>Даты нужно держать на контроле не в блокноте, а в системе: проверить, исполнила ли компания предписание, и не ездить лишний раз. В Калининграде инспекторы делят город по районам. Работать будут и с телефона.</span>
+    <div class="grid3">
+      <div class="box"><h3>Календарь</h3>Две недели по дням. В каждом дне отдельно: куда едет впервые и куда — повторно, проверить, устранено ли. Дату можно перенести прямо в календаре.</div>
+      <div class="box"><h3>Районы</h3>Система знает, какая улица в каком районе Калининграда: справочник на 1 065 улиц собран по открытой карте, вы можете его править. У инспектора — необязательное поле «район», в списке — отбор по району.</div>
+      <div class="box"><h3>Телефон</h3>У инспектора на телефоне одна колонка: крупный адрес и одна большая кнопка следующего шага. Внизу две вкладки — «Заявки» и «Календарь».</div>
+    </div>
+    <p class="small" style="margin-top:12px">Праздники и переносы выходных взяты из производственного календаря на 2025–2027 годы: три рабочих дня считаются правильно и в январе, и в мае.</p>
+  </section>
+
+  <section>
+    <h2>9. Заявки не по вашим полномочиям</h2>
+    <span class="said"><b>Вы сказали</b>«Уважаемые парки, как обстоят дела с этим местом?» Не успеваем за неделю передать — приходится отвечать самим. Нужна подсветка и шаблон.</span>
+    <div class="flow">
+      <div class="step sys"><b>Отдельная вкладка</b>Такие заявки система отбирает сама. Вкладка есть только у администратора. Видно, сколько дней осталось из семи.
+        <br><span class="tag sys">система</span></div>
+      <div class="arrow">→</div>
+      <div class="step sys"><b>Готовый текст письма</b>Остаётся вписать, кому, и нажать «Скопировать».
+        <br><span class="tag sys">система</span></div>
+      <div class="arrow">→</div>
+      <div class="step admin"><b>Отправляете сами</b>Своей почтой или через ПОС — как привыкли.
+        <br><span class="tag admin">человек</span></div>
+      <div class="arrow">→</div>
+      <div class="step admin"><b>«Запрос перенаправлен»</b>Одна кнопка. Заявка закрыта, записано, кто и когда.
+        <br><span class="tag admin">человек</span></div>
+      <div class="arrow">→</div>
+      <div class="step sys"><b>Сообщение заявителю</b>«Вопрос не относится к полномочиям жилищного надзора, обращение направлено в компетентный орган».
+        <br><span class="tag sys">система</span></div>
+    </div>
+    <p class="small" style="margin-top:12px">Текст сообщения заявителю виден до нажатия, его можно поправить. Если система ошиблась с темой — кнопка «Это наша тема» возвращает заявку в общий список.</p>
+  </section>
+
+  <section>
+    <h2>10. Обзор для руководителя</h2>
+    <span class="said"><b>Вы сказали</b>Нужен отдельный обзор нагрузки и её история. Выезжать хотим на четвёртый день, а ждут до полутора месяцев.</span>
+    <div class="grid3">
+      <div class="box"><h3>Нагрузка</h3>По каждому инспектору: сколько заявок, на сколько дней работы, сколько закрыл за неделю и за месяц, кто отсутствует.</div>
+      <div class="box"><h3>Сигналы</h3>Три списка, которые требуют внимания: «инспектор не успевает» с его объяснением, «срок горит», «срок истёк».</div>
+      <div class="box"><h3>Выезд к четвёртому дню</h3>Доля выездов в срок и среднее ожидание. Видно, становится лучше или нет. График очереди по дням.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Что остаётся за человеком</h2>
+    <div class="grid2">
+      <div class="ok">
+        <b>Система не решает за вас</b>
+        <ul>
+          <li>Официальный ответ жителю и согласование остаются в ПОС.</li>
+          <li>Письма в другие организации отправляете вы сами.</li>
+          <li>Любую оценку и любое распределение администратор может поправить руками.</li>
+        </ul>
+      </div>
+      <div class="ok">
+        <b>Всё записывается</b>
+        <ul>
+          <li>У каждой заявки есть история: кто, когда и что сделал.</li>
+          <li>Отклонение, перенос и «не успеваю» — только с объяснением.</li>
+          <li>Инспектор видит только свои заявки; чужую нагрузку и комментарии — только администратор.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Что можно посмотреть уже сейчас</h2>
+    <p>Всё описанное выше работает на ваших обращениях: за последние 40 дней набора это 2 597 заявок.</p>
+    <p class="small">В наборе нет отметок, кто и что ответил и какие заявки закрыты. Поэтому ответы муниципалитетов и работа инспекторов для показа разыграны: шесть учебных инспекторов, условные ответы. Письма наружу при показе не уходят.</p>
+  </section>
+
+  <section class="ask">
+    <h2>Что хотим уточнить у вас</h2>
+    <ol style="margin:8px 0 0; padding-left:24px">
+      <li><b>Давно ждущие заявки.</b> Мы предложили: каждый день ожидания поднимает заявку, на пятый день сдвигов она закрепляется, за семь дней до срока — тоже. Подходит ли вам такой порядок?</li>
+      <li><b>Срок ответа муниципалитета.</b> Сейчас стоит три рабочих дня, меняется одной настройкой. Оставить три или сделать пять?</li>
+      <li><b>Адреса почты муниципалитетов.</b> Список из 22 муниципалитетов готов, адреса нужно вписать.</li>
+      <li><b>Улицы на границе районов.</b> Около ста улиц Калининграда идут через несколько районов — район у них нужно указать вам.</li>
+      <li><b>Оценка объёма работы.</b> Мы разделили на четыре вида: бумаги, малая, средняя, большая. Совпадает ли это с тем, как вы сами делите заявки?</li>
+    </ol>
+  </section>
+
+  <p class="tech" style="margin-top:22px">Для разработчика: веб-приложение, сервер на Python (FastAPI), база SQLite, интерфейс на React. Языковых моделей нет — словари и правила, каждое решение объяснимо. Правила, словари серьёзности, нормативные сроки и календарь праздников лежат в отдельных файлах и правятся без программиста. Роли проверяет сервер. Точка входа для чтения почтового ящика подготовлена.</p>
+</main>
+</body>
+</html>
