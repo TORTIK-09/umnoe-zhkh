@@ -1,6 +1,6 @@
 // Экран «Сводка ответов» (спека 2): доли исходов по ведомствам, число случаев каждого вида.
 import { api } from '../api';
-import type { AnswerOutcome, AgencySummary, AnswerSummary, CaseKind } from '../api';
+import type { AnswersSummaryData, AnswerOutcome, AgencyRow, CaseKind } from '../api';
 import { arr, fmtNum, fmtPct } from '../lib';
 import { useApi, useApp } from '../state';
 import { Async, Card, Empty } from '../ui';
@@ -33,7 +33,7 @@ export function AnswersSummary() {
       <p className="hint">Доли исходов ответов по обращениям на дату {date}. Квартал сравнивается с тем же кварталом других ведомств.</p>
 
       <Async q={q} rows={8}>
-        {(s: AnswerSummary) => (
+        {(s: AnswersSummaryData) => (
           <>
             <div className="kpi-row">
               <Card title="Всего ответов">{fmtNum(s.total)}</Card>
@@ -60,7 +60,7 @@ export function AnswersSummary() {
                 </tr>
               </thead>
               <tbody>
-                {arr(s.agency_by).map((a: AgencySummary) => (
+                {arr(s.agency_by).map((a: AgencyRow) => (
                   <tr key={a.agency}>
                     <td>{a.agency}</td>
                     <td className="num">{fmtNum(a.total)}</td>

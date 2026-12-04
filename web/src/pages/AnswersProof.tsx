@@ -1,6 +1,6 @@
 // Экран «Проверка качества» (спека 2): точность разбора ответов и доля подтверждённых случаев.
 import { api } from '../api';
-import type { AnswersProof } from '../api';
+import type { AnswersProofData } from '../api';
 import { arr, fmtNum } from '../lib';
 import { useApi } from '../state';
 import { Async, Card } from '../ui';
@@ -17,7 +17,7 @@ export function AnswersProof() {
       </p>
 
       <Async q={q} rows={4}>
-        {(s: AnswersProof) => (
+        {(s: AnswersProofData) => (
           <>
             <div className="kpi-row">
               <Card title="Разобрано ответов">{fmtNum(s.outcomes_parsed)}</Card>

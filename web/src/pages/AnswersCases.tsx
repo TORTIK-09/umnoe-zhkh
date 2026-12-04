@@ -2,7 +2,7 @@
 // Главная страница контроля ответов — список того, что нужно проверить, а не отчёт.
 import { useState } from 'react';
 import { api } from '../api';
-import type { AnswersCases, CaseKind } from '../api';
+import type { AnswersCasesPage, CaseKind } from '../api';
 import { arr, fmtDate, fmtNum, isNum, plural } from '../lib';
 import { useApi } from '../state';
 import { Async, Empty } from '../ui';
@@ -70,7 +70,7 @@ export function AnswersCases() {
       </div>
 
       <Async q={query} rows={8}>
-        {(s: AnswersCases) => {
+        {(s: AnswersCasesPage) => {
           const items = arr(s.items);
           if (items.length === 0) {
             return <Empty title="Случаев не найдено" compact />;

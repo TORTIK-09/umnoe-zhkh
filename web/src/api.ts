@@ -388,6 +388,92 @@ export interface Ok {
 }
 
 // ---------------------------------------------------------------------------
+// Спека 2: контроль ответов ведомств
+
+export type CaseKind = 'broken_promise' | 'open_promise' | 'returned' | 'ping_pong' | 'ignored';
+export type AnswerOutcome = 'done' | 'promise' | 'redirect' | 'refusal' | 'formal' | 'empty' | 'explain';
+
+export interface AnswerSummary {
+  appeal_id: number;
+  outcome: AnswerOutcome;
+  outcomes_all: string;
+  due_date: string | null;
+  answer_date: string | null;
+  evidence: string | null;
+  org_raw: string | null;
+  text: string;
+  address_raw: string | null;
+  house_id: number | null;
+  house_address: string | null;
+  group_code: string | null;
+  municipality: string | null;
+  agency: string | null;
+  date: string;
+}
+export interface AnswersPage {
+  total: number;
+  items: AnswerSummary[];
+}
+
+export interface CaseItem {
+  case_id: number;
+  kind: CaseKind;
+  house_id: number;
+  address: string;
+  district: string;
+  municipality: string;
+  group_code: string;
+  first_appeal_id: number;
+  next_appeal_id: number;
+  first_date: string;
+  next_date: string;
+  first_outcome: AnswerOutcome;
+  next_outcome: AnswerOutcome;
+  first_evidence: string | null;
+  next_evidence: string | null;
+  first_text: string;
+  next_text: string;
+  first_agency: string | null;
+  due_date: string | null;
+  days_after: number;
+  serial: boolean;
+}
+export interface AnswersCasesPage {
+  total: number;
+  items: CaseItem[];
+}
+
+export interface AgencyRow {
+  agency: string;
+  total: number;
+  share_done: number;
+  share_promise: number;
+  share_redirect: number;
+  share_refusal: number;
+  share_formal: number;
+}
+export interface AnswersSummaryData {
+  total: number;
+  by_outcome: Record<AnswerOutcome, number>;
+  share_done: number;
+  share_promise: number;
+  share_redirect: number;
+  share_refusal: number;
+  share_formal: number;
+  share_empty: number;
+  share_explain: number;
+  agency_by: AgencyRow[];
+  cases_total: number;
+  cases_by_kind: Record<CaseKind, number>;
+}
+export interface AnswersProofData {
+  outcomes_parsed: number;
+  cases_found: number;
+  cases_by_kind: Record<CaseKind, number>;
+  note: string;
+}
+
+// ---------------------------------------------------------------------------
 
 export const IS_MOCK = import.meta.env.VITE_MOCK === '1';
 
@@ -835,4 +921,32 @@ export const api = {
     smtp_password?: string;
     smtp_security: string;
   }) => request<Ok>('POST', '/admin/smtp', undefined, body),
+
+  // --- Спека 2: контроль ответов ведомств ---
+  answersCases: (params?: {
+    kind?: CaseKind;
+    agency?: string;
+    municipality?: string;
+    group?: string;
+    org_id?: string;
+    no_serial?: boolean;
+    limit?: number;
+    offset?: number;
+  }) => request<AnswersCasesPage>('GET', '/real/answers/cases', params),
+  answersSummary: (params?: {
+    date_from?: string;
+    date_to?: string;
+    agency?: string;
+    group?: string;
+    channel?: string;
+  }) => request<AnswersSummaryData>('GET', '/real/answers/summary', params),
+  answersAppeals: (params?: {
+    outcome?: AnswerOutcome;
+    agency?: string;
+    group?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }) => request<AnswersPage>('GET', '/real/answers/appeals', params),
+  answersProof: () => request<AnswersProofData>('GET', '/real/answers/proof'),
 };
