@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { IS_MOCK, api, clearAuthSession, getAuthToken, isTabInitialized, markTabInitialized, switchCity } from './api';
 import type { Cities, PortalEmail, PortalUser } from './api';
@@ -160,16 +159,23 @@ function Shell({
   const side = user.menu_layout === 'side';
   const inline = side || phone; // пункты групп видны сразу, без выпадающих списков
 
+  // Переезд меню: новое меню выезжает со своей стороны, а страница и «машина времени»
+  // плавно сдвигаются с прежнего места (вверх — когда меню уходит влево, вниз — когда возвращается наверх).
+  const [switching, setSwitching] = useState<'to-side' | 'to-top' | null>(null);
+  useEffect(() => {
+    if (!switching) return;
+    const t = window.setTimeout(() => setSwitching(null), 460);
+    return () => window.clearTimeout(t);
+  }, [switching]);
+
   const toggleLayout = () => {
     const next = side ? 'top' : 'side';
-    const apply = () => onUserUpdated({ ...user, menu_layout: next });
-    // плавный переезд меню, где браузер это умеет; иначе — сразу
-    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-    if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      doc.startViewTransition(() => flushSync(apply));
-    } else {
-      apply();
-    }
+    const bar = document.querySelector<HTMLElement>('.topbar');
+    // с какого места страница начнёт движение: высота верхнего меню и ширина бокового
+    document.documentElement.style.setProperty('--menu-shift-y', `${side ? 56 : (bar?.offsetHeight ?? 56)}px`);
+    document.documentElement.style.setProperty('--menu-shift-x', `${side ? (bar?.offsetWidth ?? 264) : 264}px`);
+    setSwitching(next === 'side' ? 'to-side' : 'to-top');
+    onUserUpdated({ ...user, menu_layout: next });
     api.setMenuLayout(next).catch(() => {}); // не сохранилось — вид останется до конца сеанса
   };
 
@@ -198,7 +204,7 @@ function Shell({
   }, [loc.pathname, user.role]);
 
   return (
-    <div className="app" data-role={user.role} data-menu={side ? 'side' : 'top'}>
+    <div className="app" data-role={user.role} data-menu={side ? 'side' : 'top'} data-switching={switching ?? undefined}>
       <LiquidBackdrop />
       <header className={menuOpen ? 'topbar menu-open' : 'topbar'}>
         <Brand onClick={() => nav(defaultHomeForRole(user.role))} />

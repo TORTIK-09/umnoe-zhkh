@@ -5415,19 +5415,10 @@ body {
 
 /* ---------------------------------------------------------------- шапка: меню сверху */
 .topbar {
-  view-transition-name: domovoy-menu;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   box-shadow: none;
   gap: 0.5rem 1rem;
-}
-.main {
-  view-transition-name: domovoy-page;
-}
-::view-transition-group(domovoy-menu),
-::view-transition-group(domovoy-page) {
-  animation-duration: 0.38s;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 button.brand {
   font-family: inherit;
@@ -5772,4 +5763,46 @@ button.brand:hover {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
+}
+
+/* ---------------------------------------------------------------- переезд меню
+   Меню выезжает со своей стороны; страница и «машина времени» едут с прежнего места. */
+@keyframes menu-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes menu-in-top {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes page-from-top-layout {
+  from {
+    transform: translate(calc(-1 * var(--menu-shift-x, 264px)), var(--menu-shift-y, 56px));
+  }
+}
+@keyframes page-from-side-layout {
+  from {
+    transform: translate(var(--menu-shift-x, 264px), calc(-1 * var(--menu-shift-y, 56px)));
+  }
+}
+@media (min-width: 721px) and (prefers-reduced-motion: no-preference) {
+  .app[data-switching] {
+    overflow: clip;
+  }
+  .app[data-switching='to-side'] .topbar {
+    animation: menu-in-left 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .app[data-switching='to-top'] .topbar {
+    animation: menu-in-top 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .app[data-switching='to-side'] > .timebar,
+  .app[data-switching='to-side'] > .main {
+    animation: page-from-top-layout 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .app[data-switching='to-top'] > .timebar,
+  .app[data-switching='to-top'] > .main {
+    animation: page-from-side-layout 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
