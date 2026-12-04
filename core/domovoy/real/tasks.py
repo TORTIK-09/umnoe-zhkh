@@ -315,6 +315,16 @@ def priority(t: dict, today: date) -> float:
     return float(p)
 
 
+def days_word(n: int) -> str:
+    """«1 день», «3 дня», «5 дней»."""
+    n = abs(int(n))
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} день"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} дня"
+    return f"{n} дней"
+
+
 def why(t: dict, today: date) -> str:
     """Одна фраза: почему заявка стоит на этом месте."""
     sev, stale = effective_severity(int(t["severity"]), day(t["created_at"]), today)
@@ -323,9 +333,9 @@ def why(t: dict, today: date) -> str:
     if t.get("status") == "in_work":
         return "Вы взяли её в работу"
     if left is not None and left < 0:
-        return f"Срок истёк {-left} дн. назад"
+        return f"Срок истёк {days_word(-left)} назад"
     if left is not None and left <= PIN_DEADLINE_DAYS:
-        return f"До срока осталось {left} дн. — закреплена, откладывать нельзя"
+        return ("Сегодня последний день срока" if left == 0 else f"До срока {days_word(left)}") + " — закреплена, откладывать нельзя"
     if fp and (today - fp).days >= PIN_AFTER_DAYS:
         return "Её сдвигали срочными 4 дня — закреплена, сегодня нужно сделать"
     if sev == 5:
@@ -337,7 +347,7 @@ def why(t: dict, today: date) -> str:
     if t.get("returned"):
         return "Возврат: по этому дому уже отвечали «решено», а жалоба пришла снова"
     if vd and not t.get("visited_at") and today > vd:
-        return f"Выезд желателен был {(today - vd).days} дн. назад"
+        return f"Выезд желателен был {days_word((today - vd).days)} назад"
     if fp:
         return "Её уже сдвигали срочными — поднята выше"
     return "По очереди: серьёзность и срок"
@@ -477,15 +487,19 @@ def promote(con, ids: list[int], today: date, actor_id: int | None = None, sourc
     before = {i.user_id: i.load for i in insp}
     picks = distribute(rows, insp)
     names = {i.user_id: i.name for i in insp}
+    caps = {i.user_id: max(i.capacity, 1) for i in insp}
     got: dict[int, dict] = {}
     pts = {int(r["task_id"]): int(r["points"]) for r in rows}
     for tid, uid, _ in picks:
-        g = got.setdefault(uid, {"user_id": uid, "name": names[uid], "tasks": 0, "points": 0, "load_before": before[uid]})
+        g = got.setdefault(uid, {"user_id": uid, "name": names[uid], "tasks": 0, "points": 0, "load_before": before[uid],
+                                 "capacity": caps[uid]})
         g["tasks"] += 1
         g["points"] += pts[tid]
     summary = {"promoted": len(picks), "by_inspector": sorted(got.values(), key=lambda g: g["user_id"])}
     for g in summary["by_inspector"]:
         g["load_after"] = g["load_before"] + g["points"]
+        g["days_before"] = round(g["load_before"] / g["capacity"], 1)
+        g["days_after"] = round(g["load_after"] / g["capacity"], 1)
     if dry_run:
         return summary
     due, visit = iso(today + timedelta(days=DUE_DAYS)), iso(today + timedelta(days=VISIT_DAYS))
@@ -827,6 +841,9 @@ def seed_demo(con, today: date, letters_to: str | None = None) -> dict:
     pool = {x.user_id: x for x in insp}
     held: dict[int, list[int]] = {u: [] for u in pool}
     d = min(by_day) if by_day else today
+    # в городе, где обращений намного больше, чем успевают инспекторы, закрываем быстрее — иначе очередь для показа бессмысленна
+    inflow = sum(tasks[i]["points"] for idx in by_day.values() for i in idx) / max((today - d).days, 1)
+    boost = max(0, round(0.85 * inflow * 7 / 5 / max(len(pool), 1)) - CAPACITY)
     while d <= today and pool:
         idx = by_day.get(d, [])
         if idx:
@@ -845,9 +862,9 @@ def seed_demo(con, today: date, letters_to: str | None = None) -> dict:
                 if not mine:
                     continue
                 rows = plan([dict(tasks[i], task_id=i) for i in mine], pool[uid].capacity, d)
-                budget = pool[uid].capacity - 2 + (uid + d.toordinal()) % 3      # в день закрывает 6–8 баллов
+                budget = pool[uid].capacity - 2 + (uid + d.toordinal()) % 3 + boost      # в день закрывает 6–8 баллов
                 for r in rows:
-                    if r["bucket"] != "today" or budget < r["pts"]:
+                    if budget < r["pts"] or (r["bucket"] != "today" and not boost):
                         continue
                     i = r["task_id"]
                     t = tasks[i]

@@ -393,10 +393,13 @@ export const IS_MOCK = import.meta.env.VITE_MOCK === '1';
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Текст ошибки от сервера (`detail`) без служебной приставки — если сервер его прислал. */
+  detail: string | null;
+  constructor(message: string, status: number, detail: string | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -604,7 +607,7 @@ export function clearAuthSession(): void {
   }
 }
 
-async function request<T>(method: 'GET' | 'POST', path: string, params?: Params, body?: unknown): Promise<T> {
+export async function request<T>(method: 'GET' | 'POST', path: string, params?: Params, body?: unknown): Promise<T> {
   if (import.meta.env.VITE_MOCK === '1') {
     const mock = await import('./mock/server');
     return mock.handle(method, path, params ?? {}, body) as Promise<T>;
@@ -662,7 +665,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, params?: Params,
               : res.status >= 500
                 ? 'Сервер данных недоступен или вернул ошибку'
                 : 'Ошибка запроса';
-    throw new ApiError(detail ? `${base}: ${detail}` : `${base} (код ${res.status}).`, res.status);
+    throw new ApiError(detail ? `${base}: ${detail}` : `${base} (код ${res.status}).`, res.status, detail);
   }
   if (parsed === null) {
     throw new ApiError('Сервер вернул ответ, который не удалось разобрать.', res.status);

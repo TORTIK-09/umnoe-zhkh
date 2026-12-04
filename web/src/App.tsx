@@ -17,8 +17,10 @@ import { CitizenPortal } from './pages/CitizenPortal';
 import { WorkerPage } from './pages/WorkerPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { ProfilePage } from './pages/ProfilePage';
+import TasksPage from './pages/tasks/TasksPage';
 
 const ADMIN_NAV: { to: string; label: string }[] = [
+  { to: '/tasks', label: 'Заявки' },
   { to: '/', label: 'Приоритеты' },
   { to: '/map', label: 'Карта' },
   { to: '/appeals', label: 'Обращения' },
@@ -31,6 +33,7 @@ const ADMIN_NAV: { to: string; label: string }[] = [
 ];
 
 const ADMINISTRATOR_NAV: { to: string; label: string }[] = [
+  { to: '/tasks', label: 'Заявки' },
   { to: '/', label: 'Приоритеты' },
   { to: '/map', label: 'Карта' },
   { to: '/appeals', label: 'Обращения' },
@@ -42,6 +45,7 @@ const ADMINISTRATOR_NAV: { to: string; label: string }[] = [
 ];
 
 const WORKER_NAV: { to: string; label: string }[] = [
+  { to: '/tasks', label: 'Заявки' },
   { to: '/worker', label: 'Жалобы на исправление' },
   { to: '/portal', label: 'Подать обращение' },
   { to: '/profile', label: 'Профиль' },
@@ -116,14 +120,14 @@ function isRouteAllowedForRole(pathname: string, role: PortalUser['role']): bool
     return pathname !== '/admin' && !pathname.startsWith('/admin/');
   }
   if (role === 'worker') {
-    return pathname === '/worker' || pathname === '/portal';
+    return pathname === '/worker' || pathname === '/portal' || pathname === '/tasks' || pathname.startsWith('/tasks/');
   }
   return pathname === '/portal';
 }
 
 function defaultHomeForRole(role: PortalUser['role']): string {
   if (role === 'admin' || role === 'administrator') return '/';
-  if (role === 'worker') return '/worker';
+  if (role === 'worker') return '/tasks';
   return '/portal';
 }
 
@@ -259,6 +263,9 @@ function Shell({
             {user.role === 'admin' && <Route path="/admin" element={<AdminUsersPage />} />}
             {(user.role === 'worker' || user.role === 'administrator' || user.role === 'admin') && (
               <Route path="/worker" element={<WorkerPage user={user} />} />
+            )}
+            {(user.role === 'worker' || user.role === 'administrator' || user.role === 'admin') && (
+              <Route path="/tasks/*" element={<TasksPage user={user} />} />
             )}
             <Route
               path="/portal"

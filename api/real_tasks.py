@@ -232,6 +232,7 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                 "today": T.iso(today), "groups": groups, "shown": len(items), "total": len(rows),
                 "me": {"points": total, "capacity": int(cap), "days": round(total / max(int(cap), 1), 1),
                        "today_points": sum(int(r["pts"]) for r in rows if r["bucket"] == "today"),
+                       "today_count": sum(1 for r in rows if r["bucket"] == "today"),
                        "done_week": int(done[0]), "done_week_points": int(done[1])},
                 "municipalities": all_mun,
                 "my_territories": T_split(sess.get("district") or ""),
@@ -284,6 +285,8 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             municipalities = sorted({i["municipality"] for i in items if i["municipality"]})
             channels = sorted({i["channel"] for i in items if i["channel"]})
             needle = q.strip().lower()
+            all_urgent = sum(1 for i in items if i["severity"] >= 4)
+            all_returned = sum(1 for i in items if i["returned"])
             if municipality:
                 items = [i for i in items if i["municipality"] == municipality]
             if severity:
@@ -303,8 +306,9 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             return J({
                 "today": T.iso(today), "total": len(items), "items": items[offset:offset + limit],
                 "all_ids": [i["task_id"] for i in items],
-                "counts": {"review": len(rows), "urgent": sum(1 for i in items if i["severity"] >= 4),
-                           "returned": sum(1 for i in items if i["returned"]), "out_of_scope": int(n_out)},
+                "counts": {"review": len(rows), "urgent": all_urgent, "returned": all_returned, "out_of_scope": int(n_out),
+                           "shown_urgent": sum(1 for i in items if i["severity"] >= 4),
+                           "shown_returned": sum(1 for i in items if i["returned"])},
                 "municipalities": municipalities, "channels": channels, "demo": demo,
             })
         return write(run)
