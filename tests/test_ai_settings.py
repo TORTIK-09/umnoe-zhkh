@@ -18,7 +18,7 @@ def env(tmp_path, monkeypatch):
     # setenv, а не delenv: сохранение настроек пишет в окружение, и после теста оно должно вернуться как было
     monkeypatch.setenv("DOMOVOY_AI_MODE", "off")
     monkeypatch.setenv("DOMOVOY_AI_URL", "")
-    monkeypatch.setenv("DOMOVOY_AI_LOCAL_URL", AI.LOCAL_DEFAULT)
+    monkeypatch.setenv("DOMOVOY_AI_LOCAL_URL", "")
     return f
 
 
@@ -41,10 +41,19 @@ def test_off_by_default_and_save_rewrites_only_own_lines(env):
     text = env.read_text(encoding="utf-8")
     assert "SMTP_PASSWORD=secret-value" in text and "DOMOVOY_DEMO=1" in text and "# почта" in text
     assert "DOMOVOY_AI_MODE=remote" in text and "DOMOVOY_AI_URL=http://192.168.1.20:8100" in text
-    AI.save("local")
+    with pytest.raises(AI.AIError):
+        AI.save("local")                         # адрес на этом компьютере сам не подставляется
+    AI.save("local", local_url="http://127.0.0.1:9000/")
     text = env.read_text(encoding="utf-8")
     assert text.count("DOMOVOY_AI_MODE=") == 1 and "DOMOVOY_AI_MODE=local" in text and "SMTP_PASSWORD=secret-value" in text
-    assert AI.settings()["active_url"] == AI.LOCAL_DEFAULT
+    assert "DOMOVOY_AI_LOCAL_URL=http://127.0.0.1:9000" in text
+    assert "DOMOVOY_AI_URL=http://192.168.1.20:8100" in text           # адрес другого компьютера не потерян
+    assert AI.settings()["active_url"] == "http://127.0.0.1:9000"
+    AI.save("local", local_url="http://127.0.0.1:9100")                # адрес можно поменять
+    assert AI.settings()["active_url"] == "http://127.0.0.1:9100"
+    assert env.read_text(encoding="utf-8").count("DOMOVOY_AI_LOCAL_URL=") == 1
+    AI.save("off")                                                     # выключение адреса не стирает
+    assert AI.settings()["local_url"] == "http://127.0.0.1:9100"
     with pytest.raises(AI.AIError):
         AI.save("remote", "")                    # для другого компьютера адрес обязателен
     with pytest.raises(AI.AIError):

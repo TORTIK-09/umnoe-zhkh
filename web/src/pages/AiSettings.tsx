@@ -11,6 +11,7 @@ interface AiState {
   mode_name: string;
   url: string;
   local_url: string;
+  local_example: string;
   active_url: string;
   ok: boolean;
   model: string | null;
@@ -33,6 +34,7 @@ export default function AiSettings() {
   const [data, setData] = useState<AiState | null>(null);
   const [mode, setMode] = useState<Mode>('off');
   const [url, setUrl] = useState('');
+  const [localUrl, setLocalUrl] = useState('');
   const [sample, setSample] = useState('Течёт крыша над пятым этажом, заливает квартиру');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +44,7 @@ export default function AiSettings() {
     setData(d);
     setMode(d.mode);
     setUrl(d.url || '');
+    setLocalUrl(d.local_url || '');
   };
 
   useEffect(() => {
@@ -67,7 +70,7 @@ export default function AiSettings() {
 
   const save = () =>
     run(
-      () => call<AiState>('POST', '/admin/ai', undefined, { mode, url: url.trim() }),
+      () => call<AiState>('POST', '/admin/ai', undefined, { mode, url: url.trim(), local_url: localUrl.trim() }),
       (d) => `Настройка сохранена и записана в файл ${d.env_file}: она останется после перезапуска.`,
     );
   const check = () => run(() => call<AiState>('POST', '/admin/ai/check', undefined, { text: sample }));
@@ -82,7 +85,7 @@ export default function AiSettings() {
   }
 
   const m = data?.machine;
-  const changed = !!data && (mode !== data.mode || url.trim() !== (data.url || ''));
+  const changed = !!data && (mode !== data.mode || url.trim() !== (data.url || '') || localUrl.trim() !== (data.local_url || ''));
 
   return (
     <div className="page tk tk-page tk-page-narrow">
@@ -151,14 +154,32 @@ export default function AiSettings() {
                         <Mark tone={m.enough ? 'ok' : 'warn'}>{m.enough ? 'этот компьютер подходит' : 'этот компьютер слабоват'}</Mark>{' '}
                         {m.ram_gb !== null ? `Память: ${m.ram_gb} ГБ, ядер: ${m.cores}` : `Ядер: ${m.cores}`}
                         {m.gpu ? ', есть видеокарта для вычислений' : ''} — {m.why}.
-                        <br />
-                        Адрес службы на этом компьютере: {data.local_url}
                       </>
                     )}
                   </span>
                 </label>
               ))}
             </div>
+
+            {mode === 'local' && (
+              <p style={{ marginTop: 14 }}>
+                <label htmlFor="ai-local-url" style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+                  Адрес службы нейросети на этом компьютере
+                </label>
+                <input
+                  id="ai-local-url"
+                  type="url"
+                  inputMode="url"
+                  value={localUrl}
+                  onChange={(e) => setLocalUrl(e.target.value)}
+                  placeholder={data.local_example}
+                  style={{ width: '100%', fontSize: 17, padding: '10px 12px', minHeight: 44 }}
+                />
+                <span style={{ display: 'block', marginTop: 6 }}>
+                  Адрес и порт, на которых вы запустили службу, например {data.local_example}. Сам он не подставляется: сохранённый адрес записывается в файл настроек и действует, пока вы его не поменяете.
+                </span>
+              </p>
+            )}
 
             {mode === 'remote' && (
               <p style={{ marginTop: 14 }}>
@@ -181,7 +202,7 @@ export default function AiSettings() {
             )}
 
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
-              <BigButton variant="primary" onClick={save} disabled={busy || !changed || (mode === 'remote' && !url.trim())}>
+              <BigButton variant="primary" onClick={save} disabled={busy || !changed || (mode === 'remote' && !url.trim()) || (mode === 'local' && !localUrl.trim())}>
                 Сохранить настройку
               </BigButton>
               {!changed && <span style={{ alignSelf: 'center' }}>Изменений нет.</span>}

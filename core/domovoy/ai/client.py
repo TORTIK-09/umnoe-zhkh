@@ -7,7 +7,7 @@
 Настройки живут в окружении и в файле .env:
     DOMOVOY_AI_MODE       off | local | remote
     DOMOVOY_AI_URL        адрес службы на другом компьютере (режим remote)
-    DOMOVOY_AI_LOCAL_URL  адрес службы на этом компьютере (режим local), по умолчанию http://127.0.0.1:8100
+    DOMOVOY_AI_LOCAL_URL  адрес службы на этом компьютере (режим local); задаёт главный админ, сам не подставляется
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[3]
 MODES = ("off", "local", "remote")
 LOCAL_DEFAULT = "http://127.0.0.1:8100"
 TIMEOUT = 4.0
-KEYS = ("DOMOVOY_AI_MODE", "DOMOVOY_AI_URL")
+KEYS = ("DOMOVOY_AI_MODE", "DOMOVOY_AI_URL", "DOMOVOY_AI_LOCAL_URL")
 # для работы нейросети на этом же компьютере: память и ядра (или видеокарта)
 MIN_RAM_GB, MIN_CORES = 16, 8
 
@@ -71,7 +71,7 @@ def settings() -> dict:
     if mode not in MODES:
         mode = "off"
     remote = (os.environ.get("DOMOVOY_AI_URL") or "").strip().rstrip("/")
-    local = (os.environ.get("DOMOVOY_AI_LOCAL_URL") or LOCAL_DEFAULT).strip().rstrip("/")
+    local = (os.environ.get("DOMOVOY_AI_LOCAL_URL") or "").strip().rstrip("/")   # сам адрес не подставляется
     return {"mode": mode, "url": remote, "local_url": local,
             "active_url": local if mode == "local" else remote if mode == "remote" else ""}
 
@@ -101,17 +101,23 @@ def write_env(values: dict[str, str], path: Path | None = None) -> None:
     os.replace(tmp, path)
 
 
-def save(mode: str, url: str = "") -> dict:
-    """Сохраняет режим и адрес: в окружение работающего сервера и в .env — чтобы пережить перезапуск."""
+def save(mode: str, url: str = "", local_url: str = "") -> dict:
+    """Сохраняет режим и адреса: в окружение работающего сервера и в .env — чтобы пережить перезапуск.
+
+    Оба адреса задаёт человек: адрес на этом компьютере тоже не подставляется сам. Пустой адрес при
+    другом режиме значит «не менять сохранённый»."""
     mode = (mode or "").strip().lower()
     if mode not in MODES:
         raise AIError("Выберите режим: выключено, на этом компьютере или на другом компьютере")
-    url = (url or "").strip()
-    if mode == "remote":
-        url = check_url(url)
-    elif url:
-        url = check_url(url)                 # адрес другого компьютера можно хранить и при другом режиме
-    values = {"DOMOVOY_AI_MODE": mode, "DOMOVOY_AI_URL": url}
+    cur = settings()
+    url, local_url = (url or "").strip(), (local_url or "").strip()
+    if mode == "remote" and not url:
+        raise AIError("Укажите адрес компьютера с нейросетью")
+    if mode == "local" and not local_url:
+        raise AIError("Укажите адрес службы нейросети на этом компьютере")
+    url = check_url(url) if url else cur["url"]
+    local_url = check_url(local_url) if local_url else cur["local_url"]
+    values = {"DOMOVOY_AI_MODE": mode, "DOMOVOY_AI_URL": url, "DOMOVOY_AI_LOCAL_URL": local_url}
     write_env(values)
     os.environ.update(values)
     return settings()

@@ -15,7 +15,7 @@ def register_ai(app, J) -> None:
     def view() -> dict:
         st = AI.status()
         return {**st, "mode_name": MODE_NAMES[st["mode"]], "machine": AI.machine(),
-                "env_file": AI.env_path().name}
+                "env_file": AI.env_path().name, "local_example": AI.LOCAL_DEFAULT}
 
     @app.get("/api/admin/ai")
     def get(request: Request):
@@ -23,10 +23,10 @@ def register_ai(app, J) -> None:
         return J(view())
 
     @app.post("/api/admin/ai")
-    def save(request: Request, mode: str = Body(...), url: str = Body("")):
+    def save(request: Request, mode: str = Body(...), url: str = Body(""), local_url: str = Body("")):
         admin(request)
         try:
-            AI.save(mode, url)
+            AI.save(mode, url, local_url)
         except AI.AIError as e:
             raise HTTPException(422, str(e))
         except OSError:
