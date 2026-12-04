@@ -55,19 +55,35 @@ def test_protocol_address_is_split_into_houses():
 
 
 def test_person_names_are_dropped_from_protocol_subject():
-    assert base.org_without_names("ДЛ ООО УКЛР Гонда А.Н.") == ("ДЛ", "ООО УКЛР")
+    assert base.org_without_names("ДЛ ООО УКЛР Выдумкин А.Н.") == ("ДЛ", "ООО УКЛР")
     assert base.org_without_names("ООО ЖЭУ №12Ц") == ("ЮЛ", "ООО ЖЭУ №12Ц")
-    assert base.org_without_names("Дир. Ярмошик И.Г. ООО ЖЭУ-23") == ("ЮЛ", "ООО ЖЭУ-23")
-    kind, org = base.org_without_names("Палян А.Ш.")
+    assert base.org_without_names("Дир. Небылицын И.Г. ООО ЖЭУ-23") == ("ЮЛ", "ООО ЖЭУ-23")
+    kind, org = base.org_without_names("Сказочкин А.Ш.")
     assert kind == "ФЛ" and org == ""
-    kind, org = base.org_without_names('ДЛ ООО "Волшебный дом" Ломако С.А.')
-    assert kind == "ДЛ" and "Ломако" not in org and "Волшебный дом" in org
+    kind, org = base.org_without_names('ДЛ ООО "Волшебный дом" Придуманов С.А.')
+    assert kind == "ДЛ" and "Придуманов" not in org and "Волшебный дом" in org
+
+
+def test_surnames_without_initials_in_caps_or_after_a_position_are_dropped():
+    for raw in ("ООО УКЛР Выдумкин", "ДЛ ООО УКЛР Выдумкова", "ООО УКЛР ВЫДУМКИН А.Н.", "ООО УКЛР Выдумкин Петр Ильич",
+                "ООО УКЛР Сказочкин Е.", "ООО УКЛР генеральный директор Небылицын", "ООО УКЛР Выдумкин Магомед Али оглы"):
+        org = base.org_without_names(raw)[1]
+        assert org == "ООО УКЛР", (raw, org)
+    assert base.org_without_names("ООО Балтийская Жилищная Компания")[1] == "ООО Балтийская Жилищная Компания"
+    assert base.org_without_names('ООО "Чайка Сервис"')[1] == "ООО Чайка Сервис"
+
+
+def test_direct_management_phrase_does_not_find_a_form_inside_a_word():
+    m = base.UK_DIRECT.search("Управление домом осуществляет управляющая компания ООО «Уют».")
+    assert m and base.norm_org(m.group(1)) == "ООО УЮТ"
+    assert base.UK_DIRECT.search("Управление домом осуществляет управляющая компания «Уют».") is None
 
 
 def test_article_and_decision_are_normalised():
     assert base.article_norm("ч.2 ст.14.1.3") == "14.1.3 ч.2"
     assert base.article_norm("ч.24 ст.19,5") == "19.5 ч.24"
     assert base.article_norm("ч. 24 ст. 19.5") == "19.5 ч.24"
+    assert base.article_norm("ч 24.19.5") == "19.5 ч.24"
     assert base.article_norm("ст.7.22") == "7.22"
     assert base.decision_norm(25000) == ("штраф", 25000.0)
     assert base.decision_norm("прекращение (малозначительность)")[0] == "прекращено"

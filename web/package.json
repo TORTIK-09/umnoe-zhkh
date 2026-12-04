@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
-    "build": "tsc --noEmit && vite build",
-    "build:mock": "tsc --noEmit && vite build --mode mock",
+    "build": "tsc --noEmit && vite build && node build-rating.mjs",
+    "build:mock": "tsc --noEmit && vite build --mode mock && node build-rating.mjs",
+    "build:rating": "tsc --noEmit && node build-rating.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
