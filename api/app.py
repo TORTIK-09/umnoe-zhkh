@@ -819,6 +819,9 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     register_portal(app, eng, write_lock, houses, meta, d_max, weights_at, J,
                     cookie_name=f"domovoy_token_{city_key}" if city_key else "domovoy_token")
 
+    from api.ai_settings import register_ai
+    register_ai(app, J)
+
     from api.real_orgs import register_orgs
     register_orgs(app, J, data_dir)
 

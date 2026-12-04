@@ -1,0 +1,209 @@
+"""Клиент службы нейросети и её настройки.
+
+Нейросеть — отдельная служба с простым HTTP-договором (docs/ai-service.md). Она может стоять на этом же
+компьютере, если он достаточно мощный, или на другом — тогда слабый компьютер только обращается к ней.
+По умолчанию подключение выключено: система работает без нейросети.
+
+Настройки живут в окружении и в файле .env:
+    DOMOVOY_AI_MODE       off | local | remote
+    DOMOVOY_AI_URL        адрес службы на другом компьютере (режим remote)
+    DOMOVOY_AI_LOCAL_URL  адрес службы на этом компьютере (режим local), по умолчанию http://127.0.0.1:8100
+"""
+from __future__ import annotations
+
+import ipaddress
+import os
+import re
+import shutil
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[3]
+MODES = ("off", "local", "remote")
+LOCAL_DEFAULT = "http://127.0.0.1:8100"
+TIMEOUT = 4.0
+KEYS = ("DOMOVOY_AI_MODE", "DOMOVOY_AI_URL")
+# для работы нейросети на этом же компьютере: память и ядра (или видеокарта)
+MIN_RAM_GB, MIN_CORES = 16, 8
+
+
+class AIError(Exception):
+    """Нейросеть недоступна или настройка неверна; текст — для человека."""
+
+
+def env_path() -> Path:
+    return Path(os.environ.get("DOMOVOY_ENV_FILE") or ROOT / ".env")
+
+
+def check_url(url: str) -> str:
+    """Проверяет адрес службы и возвращает его в аккуратном виде. Адрес задаёт главный админ."""
+    url = (url or "").strip().rstrip("/")
+    if not url:
+        raise AIError("Укажите адрес службы нейросети")
+    if len(url) > 200 or re.search(r"[\s\"'<>\\]", url):
+        raise AIError("В адресе есть недопустимые знаки")
+    p = urlsplit(url)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        raise AIError("Адрес должен начинаться с http:// или https:// и содержать имя или IP компьютера")
+    if p.username or p.password:
+        raise AIError("Не указывайте в адресе имя пользователя и пароль")
+    if p.query or p.fragment:
+        raise AIError("Укажите только адрес и порт, без знаков ? и #")
+    try:
+        port = p.port
+    except ValueError:
+        raise AIError("Неверный номер порта")
+    if port is not None and not 1 <= port <= 65535:
+        raise AIError("Неверный номер порта")
+    try:                                   # адреса «для всех» и служебные диапазоны службой быть не могут
+        ip = ipaddress.ip_address(p.hostname)
+        if ip.is_unspecified or ip.is_multicast or ip.is_link_local:
+            raise AIError("Этот адрес не подходит для службы нейросети")
+    except ValueError:
+        pass
+    return url
+
+
+def settings() -> dict:
+    mode = (os.environ.get("DOMOVOY_AI_MODE") or "off").strip().lower()
+    if mode not in MODES:
+        mode = "off"
+    remote = (os.environ.get("DOMOVOY_AI_URL") or "").strip().rstrip("/")
+    local = (os.environ.get("DOMOVOY_AI_LOCAL_URL") or LOCAL_DEFAULT).strip().rstrip("/")
+    return {"mode": mode, "url": remote, "local_url": local,
+            "active_url": local if mode == "local" else remote if mode == "remote" else ""}
+
+
+def write_env(values: dict[str, str], path: Path | None = None) -> None:
+    """Записывает настройки в .env: меняет только свои строки, остальное в файле не трогает."""
+    path = path or env_path()
+    for k, v in values.items():
+        if k not in KEYS or re.search(r"[\r\n]", v):
+            raise AIError("Неверное значение настройки")
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
+    left = dict(values)
+    out = []
+    for line in lines:
+        key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+        if key in left:
+            out.append(f"{key}={left.pop(key)}")
+        else:
+            out.append(line)
+    if left:
+        if out and out[-1].strip():
+            out.append("")
+        out.append("# --- Нейросеть (меняется главным админом на странице «Нейросеть») ---")
+        out += [f"{k}={v}" for k, v in left.items()]
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def save(mode: str, url: str = "") -> dict:
+    """Сохраняет режим и адрес: в окружение работающего сервера и в .env — чтобы пережить перезапуск."""
+    mode = (mode or "").strip().lower()
+    if mode not in MODES:
+        raise AIError("Выберите режим: выключено, на этом компьютере или на другом компьютере")
+    url = (url or "").strip()
+    if mode == "remote":
+        url = check_url(url)
+    elif url:
+        url = check_url(url)                 # адрес другого компьютера можно хранить и при другом режиме
+    values = {"DOMOVOY_AI_MODE": mode, "DOMOVOY_AI_URL": url}
+    write_env(values)
+    os.environ.update(values)
+    return settings()
+
+
+def machine() -> dict:
+    """Хватит ли этого компьютера, чтобы нейросеть работала прямо на нём. Это подсказка, а не запрет."""
+    cores = os.cpu_count() or 1
+    ram = None
+    try:
+        ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+    except (AttributeError, ValueError, OSError):
+        try:                                                        # Windows
+            import ctypes                                           # noqa: PLC0415
+
+            class _Mem(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong)] + \
+                           [(n, ctypes.c_ulonglong) for n in ("ullTotalPhys", "ullAvailPhys", "ullTotalPageFile",
+                                                              "ullAvailPageFile", "ullTotalVirtual", "ullAvailVirtual",
+                                                              "ullAvailExtendedVirtual")]
+            m = _Mem()
+            m.dwLength = ctypes.sizeof(_Mem)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+                ram = m.ullTotalPhys / 2 ** 30
+        except Exception:                                           # noqa: BLE001
+            ram = None
+    gpu = bool(shutil.which("nvidia-smi"))
+    enough = gpu or (ram is not None and ram >= MIN_RAM_GB - 0.5 and cores >= MIN_CORES)
+    if gpu:
+        why = "есть видеокарта для вычислений"
+    elif ram is None:
+        why = "объём памяти определить не удалось"
+    elif enough:
+        why = "памяти и ядер достаточно"
+    else:
+        why = f"для нейросети нужно от {MIN_RAM_GB} ГБ памяти и {MIN_CORES} ядер или видеокарта"
+    return {"cores": cores, "ram_gb": round(ram, 1) if ram is not None else None, "gpu": gpu,
+            "enough": bool(enough), "why": why, "min_ram_gb": MIN_RAM_GB, "min_cores": MIN_CORES}
+
+
+def _call(method: str, path: str, json: dict | None = None, timeout: float = TIMEOUT) -> dict:
+    cfg = settings()
+    if cfg["mode"] == "off" or not cfg["active_url"]:
+        raise AIError("Подключение к нейросети выключено")
+    try:
+        r = httpx.request(method, cfg["active_url"] + path, json=json, timeout=timeout, follow_redirects=False)
+    except httpx.TimeoutException:
+        raise AIError("Служба нейросети не ответила вовремя")
+    except httpx.HTTPError:
+        raise AIError("Не удалось соединиться со службой нейросети: проверьте адрес и что служба запущена")
+    if r.status_code != 200:
+        raise AIError(f"Служба нейросети ответила ошибкой {r.status_code}")
+    try:
+        data = r.json()
+    except ValueError:
+        raise AIError("Служба нейросети ответила не в том виде, который ждёт система")
+    if not isinstance(data, dict):
+        raise AIError("Служба нейросети ответила не в том виде, который ждёт система")
+    return data
+
+
+def status() -> dict:
+    """Состояние подключения — для страницы настроек. Никогда не падает."""
+    cfg = settings()
+    out = {**cfg, "ok": False, "model": None, "device": None, "error": None}
+    if cfg["mode"] == "off":
+        out["error"] = "Подключение выключено: система работает без нейросети"
+        return out
+    try:
+        h = _call("GET", "/health")
+        out.update(ok=bool(h.get("ok", True)), model=str(h.get("model") or "")[:100] or None,
+                   device=str(h.get("device") or "")[:40] or None)
+    except AIError as e:
+        out["error"] = str(e)
+    return out
+
+
+def classify(texts: list[str]) -> list[dict]:
+    """Темы обращений от нейросети: [{label, score}] в порядке текстов. Бросает AIError, если служба недоступна."""
+    if not texts:
+        return []
+    data = _call("POST", "/classify", {"texts": [str(t)[:4000] for t in texts[:64]]}, timeout=30.0)
+    items = data.get("items")
+    if not isinstance(items, list) or len(items) != min(len(texts), 64):
+        raise AIError("Служба нейросети вернула не столько ответов, сколько было текстов")
+    out = []
+    for it in items:
+        if not isinstance(it, dict):
+            raise AIError("Служба нейросети ответила не в том виде, который ждёт система")
+        try:
+            score = float(it.get("score"))
+        except (TypeError, ValueError):
+            score = None
+        out.append({"label": str(it.get("label") or "")[:60], "score": score})
+    return out

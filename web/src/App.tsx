@@ -19,6 +19,7 @@ import { AdminUsersPage } from './pages/AdminUsersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import TasksPage from './pages/tasks/TasksPage';
 import OrgsFrame from './pages/real/OrgsFrame';
+import AiSettings from './pages/AiSettings';
 import { AnswersCases } from './pages/real/AnswersCases';
 import { AnswersSummary } from './pages/real/AnswersSummary';
 import { AnswersProof } from './pages/real/AnswersProof';
@@ -33,6 +34,7 @@ const ADMIN_NAV: { to: string; label: string }[] = [
   { to: '/orgs', label: 'Компании' },
   { to: '/proof', label: 'Доказательство' },
   { to: '/admin', label: 'Пользователи и почта' },
+  { to: '/ai', label: 'Нейросеть' },
   { to: '/worker', label: 'Жалобы (Работник)' },
   { to: '/portal', label: 'Портал жителя' },
   { to: '/profile', label: 'Профиль' },
@@ -125,7 +127,7 @@ function isRouteAllowedForRole(pathname: string, role: PortalUser['role']): bool
   if (pathname === '/profile') return true;
   if (role === 'admin') return true;
   if (role === 'administrator') {
-    return pathname !== '/admin' && !pathname.startsWith('/admin/');
+    return pathname !== '/admin' && !pathname.startsWith('/admin/') && pathname !== '/ai'; // нейросеть настраивает только главный админ
   }
   if (role === 'worker') {
     return pathname === '/worker' || pathname === '/portal' || pathname === '/tasks' || pathname.startsWith('/tasks/');
@@ -281,6 +283,7 @@ function Shell({
               </>
             )}
             {user.role === 'admin' && <Route path="/admin" element={<AdminUsersPage />} />}
+            {user.role === 'admin' && <Route path="/ai" element={<AiSettings />} />}
             {(user.role === 'worker' || user.role === 'administrator' || user.role === 'admin') && (
               <Route path="/worker" element={<WorkerPage user={user} />} />
             )}

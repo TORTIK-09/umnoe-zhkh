@@ -1,0 +1,227 @@
+// Настройка подключения к нейросети. Только для главного админа.
+// Нейросеть — отдельная служба: на этом компьютере (если он достаточно мощный) или на другом.
+import { useEffect, useState } from 'react';
+import { call, errorText } from './tasks/api';
+import { BigButton, Hint, LoadingLine, Mark, Notice } from './tasks/kit';
+
+type Mode = 'off' | 'local' | 'remote';
+
+interface AiState {
+  mode: Mode;
+  mode_name: string;
+  url: string;
+  local_url: string;
+  active_url: string;
+  ok: boolean;
+  model: string | null;
+  device: string | null;
+  error: string | null;
+  env_file: string;
+  machine: { cores: number; ram_gb: number | null; gpu: boolean; enough: boolean; why: string; min_ram_gb: number; min_cores: number };
+  sample?: { label: string; score: number | null } | null;
+}
+
+const CARD = { padding: 18, marginTop: 14, borderRadius: 12, border: '1px solid var(--border, #c9c9c9)', fontSize: 16 } as const;
+
+const OPTIONS: { value: Mode; title: string; text: string }[] = [
+  { value: 'off', title: 'Выключено', text: 'Система работает без нейросети — на словарях и правилах.' },
+  { value: 'local', title: 'На этом компьютере', text: 'Служба нейросети запущена здесь же. Нужен мощный компьютер.' },
+  { value: 'remote', title: 'На другом компьютере', text: 'Нейросеть стоит на мощном компьютере, этот только обращается к ней по сети.' },
+];
+
+export default function AiSettings() {
+  const [data, setData] = useState<AiState | null>(null);
+  const [mode, setMode] = useState<Mode>('off');
+  const [url, setUrl] = useState('');
+  const [sample, setSample] = useState('Течёт крыша над пятым этажом, заливает квартиру');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  const apply = (d: AiState) => {
+    setData(d);
+    setMode(d.mode);
+    setUrl(d.url || '');
+  };
+
+  useEffect(() => {
+    call<AiState>('GET', '/admin/ai')
+      .then(apply)
+      .catch((e) => setError(errorText(e)));
+  }, []);
+
+  const run = async (fn: () => Promise<AiState>, done?: (d: AiState) => string) => {
+    setBusy(true);
+    setError(null);
+    setSaved(null);
+    try {
+      const d = await fn();
+      apply({ ...d, sample: d.sample });
+      if (done) setSaved(done(d));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = () =>
+    run(
+      () => call<AiState>('POST', '/admin/ai', undefined, { mode, url: url.trim() }),
+      (d) => `Настройка сохранена и записана в файл ${d.env_file}: она останется после перезапуска.`,
+    );
+  const check = () => run(() => call<AiState>('POST', '/admin/ai/check', undefined, { text: sample }));
+
+  if (!data && !error) {
+    return (
+      <div className="page tk">
+        <h1>Нейросеть</h1>
+        <LoadingLine>Загружаем настройки…</LoadingLine>
+      </div>
+    );
+  }
+
+  const m = data?.machine;
+  const changed = !!data && (mode !== data.mode || url.trim() !== (data.url || ''));
+
+  return (
+    <div className="page tk" style={{ maxWidth: 860 }}>
+      <h1>Нейросеть</h1>
+      <Hint
+        id="ai-settings"
+        lines={[
+          'Нейросеть — отдельная служба. Она нужна не обязательно: без неё система работает на словарях и правилах.',
+          'Если этот компьютер мощный, службу можно запустить прямо на нём. Если нет — укажите адрес компьютера, где она стоит.',
+          'Настройку может менять только главный админ. Она записывается в файл настроек и переживает перезапуск.',
+        ]}
+      />
+
+      {error && (
+        <Notice kind="error" onClose={() => setError(null)}>
+          {error}
+        </Notice>
+      )}
+      {saved && (
+        <Notice kind="ok" onClose={() => setSaved(null)}>
+          {saved}
+        </Notice>
+      )}
+
+      {data && (
+        <>
+          <section style={CARD}>
+            <h2 style={{ marginTop: 0 }}>Сейчас</h2>
+            <p style={{ fontSize: 17 }}>
+              Режим: <b>{data.mode_name}</b>.{' '}
+              {data.mode === 'off' ? (
+                <Mark tone="info">нейросеть не используется</Mark>
+              ) : data.ok ? (
+                <Mark tone="ok">связь есть</Mark>
+              ) : (
+                <Mark tone="alert">связи нет</Mark>
+              )}
+            </p>
+            {data.mode !== 'off' && (
+              <p>
+                Адрес службы: <b>{data.active_url || 'не указан'}</b>
+                {data.ok && data.model ? (
+                  <>
+                    . Модель: <b>{data.model}</b>
+                    {data.device ? `, работает на: ${data.device}` : ''}
+                  </>
+                ) : null}
+              </p>
+            )}
+            {data.mode !== 'off' && !data.ok && data.error && <p role="alert">{data.error}. Система продолжает работать без нейросети.</p>}
+          </section>
+
+          <section style={CARD}>
+            <h2 style={{ marginTop: 0 }}>Где работает нейросеть</h2>
+            <div role="radiogroup" aria-label="Где работает нейросеть" style={{ display: 'grid', gap: 10 }}>
+              {OPTIONS.map((o) => (
+                <label
+                  key={o.value}
+                  style={{
+                    display: 'flex',
+                    gap: 12,
+                    alignItems: 'flex-start',
+                    padding: 14,
+                    borderRadius: 10,
+                    border: mode === o.value ? '2px solid var(--accent, #1f5fa8)' : '1px solid var(--border, #c9c9c9)',
+                    cursor: 'pointer',
+                    fontSize: 16,
+                  }}
+                >
+                  <input type="radio" name="ai-mode" checked={mode === o.value} onChange={() => setMode(o.value)} style={{ width: 22, height: 22, marginTop: 2 }} />
+                  <span>
+                    <b>{o.title}</b>
+                    <br />
+                    {o.text}
+                    {o.value === 'local' && m && (
+                      <>
+                        <br />
+                        <Mark tone={m.enough ? 'ok' : 'warn'}>{m.enough ? 'этот компьютер подходит' : 'этот компьютер слабоват'}</Mark>{' '}
+                        {m.ram_gb !== null ? `Память: ${m.ram_gb} ГБ, ядер: ${m.cores}` : `Ядер: ${m.cores}`}
+                        {m.gpu ? ', есть видеокарта для вычислений' : ''} — {m.why}.
+                        <br />
+                        Адрес службы на этом компьютере: {data.local_url}
+                      </>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            {mode === 'remote' && (
+              <p style={{ marginTop: 14 }}>
+                <label htmlFor="ai-url" style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+                  Адрес компьютера с нейросетью
+                </label>
+                <input
+                  id="ai-url"
+                  type="url"
+                  inputMode="url"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="http://192.168.1.20:8100"
+                  style={{ width: '100%', fontSize: 17, padding: '10px 12px', minHeight: 44 }}
+                />
+                <span style={{ display: 'block', marginTop: 6 }}>
+                  Начинается с http:// или https://, затем имя или IP компьютера и порт. На этот адрес система будет отправлять тексты обращений — указывайте только свой компьютер.
+                </span>
+              </p>
+            )}
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
+              <BigButton variant="primary" onClick={save} disabled={busy || !changed || (mode === 'remote' && !url.trim())}>
+                Сохранить настройку
+              </BigButton>
+              {!changed && <span style={{ alignSelf: 'center' }}>Изменений нет.</span>}
+            </div>
+          </section>
+
+          <section style={CARD}>
+            <h2 style={{ marginTop: 0 }}>Проверить связь</h2>
+            <p>Проверяется сохранённая настройка. Можно дать нейросети пробный текст обращения.</p>
+            <label htmlFor="ai-sample" style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+              Пробный текст
+            </label>
+            <textarea id="ai-sample" value={sample} onChange={(e) => setSample(e.target.value)} rows={3} style={{ width: '100%', fontSize: 16, padding: 10 }} />
+            <div style={{ marginTop: 12 }}>
+              <BigButton onClick={check} disabled={busy || data.mode === 'off'}>
+                {busy ? 'Проверяем…' : 'Проверить'}
+              </BigButton>
+              {data.mode === 'off' && <span style={{ marginLeft: 12 }}>Подключение выключено — проверять нечего.</span>}
+            </div>
+            {data.sample && (
+              <p style={{ marginTop: 12, fontSize: 17 }}>
+                Нейросеть ответила: тема «<b>{data.sample.label}</b>»
+                {data.sample.score !== null ? `, уверенность ${Math.round(data.sample.score * 100)}%` : ''}.
+              </p>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
