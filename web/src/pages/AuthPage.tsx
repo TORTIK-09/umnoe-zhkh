@@ -153,6 +153,8 @@ export function AuthPage({
   // Капча
   const [captcha, setCaptcha] = useState<CaptchaChallenge | null>(null);
   const [captchaAnswer, setCaptchaAnswer] = useState('');
+  // при входе капча появляется только после трёх неверных паролей; при регистрации — всегда
+  const [loginCaptcha, setLoginCaptcha] = useState(false);
 
   // Восстановление пароля
   const [resetStep, setResetStep] = useState<'email' | 'code'>('email');
@@ -201,14 +203,23 @@ export function AuthPage({
       .catch(() => {});
   };
 
+  const checkLoginCaptcha = (mail: string) => {
+    api
+      .loginState(mail)
+      .then((st) => {
+        setLoginCaptcha(st.captcha);
+        if (st.captcha) loadCaptcha();
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (blockedLink) setView('auth');
   }, [blockedLink]);
 
   useEffect(() => {
-    if (view === 'auth' && (tab === 'login' || tab === 'register')) {
-      loadCaptcha();
-    }
+    if (view === 'auth' && tab === 'register') loadCaptcha();
+    if (view === 'auth' && tab === 'login') checkLoginCaptcha('');
   }, [view, tab]);
 
   useEffect(() => {
@@ -243,14 +254,14 @@ export function AuthPage({
       const res = await api.authLogin({
         email,
         password,
-        captcha_id: captcha?.captcha_id ?? '',
-        captcha_answer: captchaAnswer,
+        captcha_id: loginCaptcha ? (captcha?.captcha_id ?? '') : '',
+        captcha_answer: loginCaptcha ? captchaAnswer : '',
       });
       setAuthSession(res.token, res.user.view_key);
       onAuth(res.user, null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка входа');
-      loadCaptcha();
+      checkLoginCaptcha(email);
     } finally {
       setLoading(false);
     }
@@ -787,7 +798,7 @@ export function AuthPage({
                   />
                 </div>
 
-                {renderCaptchaBox()}
+                {loginCaptcha && renderCaptchaBox()}
 
                 <div className="consent-box">
                   <label className="checkbox-line consent-line">

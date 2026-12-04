@@ -879,6 +879,7 @@ export const api = {
 
   // --- Авторизация, капча, восстановление пароля, профиль, портал жителя, кабинет работника и админ-панель ---
   getCaptcha: () => request<CaptchaChallenge>('GET', '/auth/captcha'),
+  loginState: (email: string) => request<{ captcha: boolean }>('POST', '/auth/login-state', undefined, { email }),
   authLogin: (body: { email: string; password: string; captcha_id: string; captcha_answer: string }) =>
     request<{ token: string; user: PortalUser }>('POST', '/auth/login', undefined, body),
   authRegister: (body: {
