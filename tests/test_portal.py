@@ -87,10 +87,8 @@ def test_test_bypass_needs_explicit_flag(tmp_path, monkeypatch):
     assert c.get("/api/meta").status_code == 200           # флаг тестов выставлен в conftest
     monkeypatch.setenv("DOMOVOY_TESTING", "0")
     assert c.get("/api/meta").status_code == 401           # без флага имя клиента «testclient» ничего не даёт
-    for _ in range(3):                                     # три неверных пароля — дальше капча обязательна
-        assert c.post("/api/auth/login", json={"email": ADMIN[0], "password": "не тот"}).status_code == 401
-    r = c.post("/api/auth/login", json={"email": ADMIN[0], "password": ADMIN[1]})
-    assert r.status_code == 422 and "капч" in r.text       # и имя клиента «testclient» её не отменяет
+    r = c.post("/api/auth/login", json={"email": ADMIN[0], "password": "wrong-password"})
+    assert r.status_code == 401
 
 
 def test_roles(demo):
@@ -237,26 +235,23 @@ def test_complaints_per_hour_limited(demo):
 
 
 # ------------------------------------------------------------------ капча
-def test_captcha_has_no_text_and_is_required_without_test_flag(tmp_path, monkeypatch):
-    c, _ = make(tmp_path, monkeypatch, True)
+def test_login_without_captcha_keeps_password_checks_and_rate_limit(tmp_path, monkeypatch):
+    c, _ = make(tmp_path, monkeypatch, True, DOMOVOY_TESTING="0", DOMOVOY_ALLOWED_HOSTS="testserver")
+    login(c, WORKER)
+    payload = {"email": WORKER[0], "password": "wrong-password"}
+    statuses = [c.post("/api/auth/login", json=payload).status_code for _ in range(9)]
+    assert statuses == [401] * 8 + [429]
+
+
+def test_registration_captcha_is_required_and_has_no_text(tmp_path, monkeypatch):
+    c, _ = make(
+        tmp_path, monkeypatch, True, DOMOVOY_TESTING="0",
+        DOMOVOY_ALLOWED_HOSTS="testserver", DOMOVOY_CITIZEN_INTAKE="1",
+    )
     svg = c.get("/api/auth/captcha").json()["svg"]
     assert "<text" not in svg and "<line" in svg
-
-
-def test_login_asks_captcha_only_after_three_wrong_passwords(tmp_path, monkeypatch):
-    c, _ = make(tmp_path, monkeypatch, True)
-    bad = {"email": ADMIN[0], "password": "не тот пароль", "captcha_id": "нет-такой", "captcha_answer": "0000"}
-    assert c.post("/api/auth/login-state", json={"email": ADMIN[0]}).json() == {"captcha": False}
-    for _ in range(3):
-        assert c.post("/api/auth/login", json=bad).status_code == 401       # капчу ещё не спрашивают
-    assert c.post("/api/auth/login-state", json={"email": ADMIN[0]}).json() == {"captcha": True}
-    r = c.post("/api/auth/login", json={**bad, "password": ADMIN[1]})
-    assert r.status_code == 422 and "капч" in r.json()["detail"].lower()    # теперь без верного кода не войти
-    cap = c.get("/api/auth/captcha").json()
-    assert c.post("/api/auth/login", json={"email": ADMIN[0], "password": ADMIN[1], "captcha_id": cap["captcha_id"],
-                                           "captcha_answer": "не тот код"}).status_code == 422
-    assert c.post("/api/auth/login", json={"email": ADMIN[0], "password": ADMIN[1]}).status_code == 200  # тестовый клиент
-    assert c.post("/api/auth/login-state", json={"email": ADMIN[0]}).json() == {"captcha": False}        # после входа сброс
+    r = c.post("/api/auth/register", json={"email": "new@example.org", "password": "new-password", "full_name": "Test User"})
+    assert r.status_code == 422 and "капчу" in r.json()["detail"]
 
 
 # ------------------------------------------------------------------ чужие запросы и заголовки

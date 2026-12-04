@@ -2,11 +2,12 @@
 // отдельно), ниже — новые заявки, в конце — выезды, назначенные на другие дни.
 // У каждой заявки одно главное действие: взять в работу → я на месте → решена / не решена.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronRight, MapPin, Search } from 'lucide-react';
 import { errorText, tasksApi } from './api';
 import type { MyTasksResponse, Task } from './api';
-import { BigButton, DaysLeft, EmptyState, Hint, LoadingLine, Mark, Notice, SeverityBadge, countDays, countTasks, dayFull, dayNear, weekdayWords } from './kit';
+import { BigButton, EmptyState, LoadingLine, Notice, SeverityBadge, countDays, countTasks, dayFull, dayNear, dayWords, weekdayWords } from './kit';
 import type { TaskTabProps } from './kit';
-import { NormLine, TaskCardDialog, TaskMarks } from './TaskCard';
+import { TaskCardDialog, taskTitle } from './TaskCard';
 import { ArriveDialog, CantDialog, NotSolvedDialog, RescheduleDialog, SolvedDialog, TakeDialog, useWorkdays } from './VisitDialogs';
 
 const MINE = '__mine';
@@ -17,97 +18,93 @@ type Msg = { kind: 'ok' | 'error'; text: string };
 type ActKind = 'take' | 'arrive' | 'solved' | 'not_solved' | 'reschedule' | 'cant' | 'card';
 type Act = { kind: ActKind; task: Task };
 
-/** Когда выезд — пометкой со словом и цветом. */
-function VisitMark({ t, today }: { t: Task; today: string }) {
-  if (t.status !== 'in_work') return null;
-  if (t.arrived) return <Mark tone="ok">Вы на месте</Mark>;
-  if (t.visit_overdue_days > 0) return <Mark tone="alert">Дата выезда прошла {countDays(t.visit_overdue_days)} назад</Mark>;
-  if (!t.visit_planned) return <Mark tone="warn">Дата выезда не указана</Mark>;
+function visitLabel(task: Task, today: string) {
+  if (task.status !== 'in_work') return null;
+  if (task.arrived) return 'Вы на месте';
+  if (task.visit_overdue_days > 0) return `Дата выезда прошла ${countDays(task.visit_overdue_days)} назад`;
+  if (!task.visit_planned) return 'Дата выезда не указана';
+  const type = task.repeat ? 'Повторный выезд' : 'Выезд';
+  const when = dayNear(task.visit_planned, today);
+  return `${type}: ${when}${task.visit_planned === today ? '' : `, ${weekdayWords(task.visit_planned)}`}`;
+}
+
+function rowKey(task: Task) {
+  return JSON.stringify([taskTitle(task), task.address, task.severity, task.due_at]);
+}
+
+function TaskList({ items, today, onOpen }: { items: Task[]; today: string; onOpen: (task: Task) => void }) {
+  const duplicates = new Map<string, number>();
+  for (const task of items) {
+    const key = rowKey(task);
+    duplicates.set(key, (duplicates.get(key) ?? 0) + 1);
+  }
   return (
-    <Mark tone={t.visit_planned === today ? 'warn' : 'info'}>
-      {t.repeat ? 'Повторный выезд' : 'Выезд'}: {dayNear(t.visit_planned, today)}
-      {t.visit_planned === today ? '' : `, ${weekdayWords(t.visit_planned)}`}
-    </Mark>
+    <div className="request-journal-list">
+      <div className="request-list-columns" aria-hidden="true">
+        <span>Заявка и адрес</span>
+        <span>Срок ответа</span>
+        <span>Состояние</span>
+      </div>
+      <ul role="list">
+        {items.map((task) => {
+          const overdue = task.days_left !== null && task.days_left < 0;
+          const visit = visitLabel(task, today);
+          return (
+            <li key={task.task_id}>
+              <button type="button" className="request-journal-row" onClick={() => onOpen(task)} aria-haspopup="dialog">
+                <span className="request-row-subject">
+                  <span className="request-row-title">
+                    {taskTitle(task)}{(duplicates.get(rowKey(task)) ?? 0) > 1 && <small>№ {task.task_id}</small>}
+                  </span>
+                  <span className="request-row-location">
+                    <span className="request-row-address">
+                      <MapPin size={16} aria-hidden="true" />
+                      {task.address || task.municipality || 'Адрес не указан'}
+                    </span>
+                    <SeverityBadge level={task.severity} name={task.severity_name} />
+                  </span>
+                  {(task.district || task.municipality) && (
+                    <small className="request-row-area">{[task.district, task.municipality].filter(Boolean).join(' · ')}</small>
+                  )}
+                </span>
+                <span className="request-row-deadline">
+                  {task.due_at ? <time dateTime={task.due_at}>До {dayWords(task.due_at)}</time> : 'Срок не назначен'}
+                  {overdue && <small>Просрочено</small>}
+                </span>
+                <span className="request-row-state">
+                  <span className="request-row-status" data-in-work={task.status === 'in_work'}>{task.status_name}</span>
+                  {visit && <small className="request-visit-label" data-overdue={task.visit_overdue_days > 0}>{visit}</small>}
+                  {task.next_step === 'take' && task.bucket === 'today' && <small className="request-visit-label">Лучше взять сегодня</small>}
+                  {task.next_step === 'take' && task.bucket === 'tomorrow' && <small className="request-visit-label">Можно взять завтра</small>}
+                </span>
+                <ChevronRight className="request-row-arrow" size={20} aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
-function TaskRow({ t, today, onAct }: { t: Task; today: string; onAct: (a: Act) => void }) {
-  const act = (kind: ActKind) => () => onAct({ kind, task: t });
+function TaskActions({ task, onAct }: { task: Task; onAct: (a: Act) => void }) {
+  const act = (kind: ActKind) => () => onAct({ kind, task });
+  if (!task.next_step) return null;
   return (
-    <li className={`tk-task tk-vcard tk-sevline-${t.severity}${t.status === 'in_work' ? ' tk-vcard-work' : ''}`}>
-      <div className="tk-task-main">
-        <div className="tk-task-address">{t.address}</div>
-        <div className="tk-task-sub">
-          {t.group_name}
-          {t.district ? ` · Район: ${t.district}` : ''}
-          {t.municipality ? ` · Округ: ${t.municipality}` : ''}
-        </div>
-        <div className="tk-badges">
-          <VisitMark t={t} today={today} />
-          <SeverityBadge level={t.severity} name={t.severity_name} />
-          <DaysLeft days={t.days_left} />
-          {t.next_step === 'take' && t.bucket === 'today' && <Mark tone="warn">Рекомендуем взять сегодня</Mark>}
-          {t.next_step === 'take' && t.bucket === 'tomorrow' && <Mark>Можно завтра</Mark>}
-          <TaskMarks t={t} />
-        </div>
-        {t.repeat && t.last_note && (
-          <p className="tk-lastnote">
-            <b>В прошлый раз:</b> {t.last_note}
-          </p>
-        )}
-        {t.why && (
-          <p className="tk-why">
-            <b>Почему здесь:</b> {t.why}
-          </p>
-        )}
-        {t.cant_comment && (
-          <p className="tk-line">
-            <b>Вы сообщили «не успеваю»:</b> {t.cant_comment}
-          </p>
-        )}
-        {/* подробности на телефоне убраны под кнопку «Подробнее» — там полный текст */}
-        <div className="tk-wide-only">
-          <NormLine t={t} />
-          {t.excerpt && <p className="tk-excerpt">«{t.excerpt}»</p>}
-          {t.uk_name && <p className="tk-line">Управляющая компания: {t.uk_name}</p>}
-        </div>
-      </div>
-      <div className="tk-task-actions">
-        {t.next_step === 'take' && (
-          <BigButton variant="primary" className="tk-btn-main" onClick={act('take')}>
-            Взять в работу
-          </BigButton>
-        )}
-        {t.next_step === 'arrive' && (
-          <BigButton variant="primary" className="tk-btn-main" onClick={act('arrive')}>
-            Я на месте
-          </BigButton>
-        )}
-        {t.next_step === 'resolve' && (
-          <div className="tk-resolve">
-            <BigButton variant="primary" className="tk-btn-main" onClick={act('solved')}>
-              Проблема решена
-            </BigButton>
-            <BigButton className="tk-btn-main tk-btn-strong" onClick={act('not_solved')}>
-              Не решена
-            </BigButton>
-          </div>
-        )}
-        <div className="tk-task-more">
-          {t.status === 'in_work' && !t.arrived && (
-            <BigButton variant="quiet" onClick={act('reschedule')}>
-              Перенести
-            </BigButton>
-          )}
-          <BigButton variant="quiet" onClick={act('cant')}>
-            Не успеваю
-          </BigButton>
-          <BigButton variant="quiet" onClick={act('card')}>
-            Подробнее
-          </BigButton>
-        </div>
-      </div>
-    </li>
+    <>
+      {task.next_step === 'take' && <BigButton variant="primary" onClick={act('take')}>Взять в работу</BigButton>}
+      {task.next_step === 'arrive' && <BigButton variant="primary" onClick={act('arrive')}>Я на месте</BigButton>}
+      {task.next_step === 'resolve' && (
+        <>
+          <BigButton variant="primary" onClick={act('solved')}>Проблема решена</BigButton>
+          <BigButton onClick={act('not_solved')}>Не решена</BigButton>
+        </>
+      )}
+      {task.status === 'in_work' && !task.arrived && (
+        <BigButton variant="quiet" onClick={act('reschedule')}>Перенести дату</BigButton>
+      )}
+      <BigButton variant="quiet" onClick={act('cant')}>Не успеваю</BigButton>
+    </>
   );
 }
 
@@ -124,6 +121,7 @@ function byDate(items: Task[]): { date: string; items: Task[] }[] {
 }
 
 export default function MyTasks({ onChanged }: TaskTabProps) {
+  const [search, setSearch] = useState('');
   const [mun, setMun] = useState('');
   const [dis, setDis] = useState('');
   const [sev, setSev] = useState(0);
@@ -140,8 +138,8 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
   const seq = useRef(0);
   const workdays = useWorkdays();
 
-  const filters = [mun, dis, sev ? 'sev' : '', due].filter(Boolean).length;
-  const filtered = filters > 0;
+  const query = search.trim().toLocaleLowerCase('ru');
+  const filtered = Boolean(query || mun || dis || sev || due);
 
   const load = useCallback(async () => {
     const my = ++seq.current;
@@ -181,9 +179,10 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
     void load();
     onChanged();
   };
-  const cancel = () => setAct(null);
+  const cancel = () => setAct((current) => current && { kind: 'card', task: current.task });
 
   const reset = () => {
+    setSearch('');
     setMun('');
     setDis('');
     setSev(0);
@@ -203,120 +202,76 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
 
   const me = data.me;
   const today = data.today;
-  const s = data.sections;
-  const visitsShown = s.visits_first.length + s.visits_repeat.length;
+  const matches = (task: Task) => !query ||
+    [taskTitle(task), task.address, task.district, task.municipality].some((value) => value?.toLocaleLowerCase('ru').includes(query));
+  const order = (items: Task[]) => items.filter(matches).sort((a, b) => b.severity - a.severity);
+  const firstVisits = order(data.sections.visits_first);
+  const repeatVisits = order(data.sections.visits_repeat);
+  const newTasks = order(data.sections.new);
+  const scheduled = data.sections.scheduled.filter(matches);
+  const visitsShown = firstVisits.length + repeatVisits.length;
+  const shown = visitsShown + newTasks.length + scheduled.length;
   const hasTerritories = data.my_territories.length > 0;
   const hasDistricts = data.districts.length > 0;
   const hasMyDistricts = hasDistricts && data.my_districts.length > 0;
-  const newItems = showAllNew ? s.new : s.new.slice(0, NEW_FIRST);
-  // якорь не трогает адрес страницы (в нём маршрут), а просто подводит к списку
-  const jump = (id: string) => (e: { preventDefault: () => void }) => {
-    e.preventDefault();
-    if (id === 'tk-my-later') setShowScheduled(true);
-    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
-  };
-  const row = (t: Task) => <TaskRow key={t.task_id} t={t} today={today} onAct={setAct} />;
+  const newItems = showAllNew ? newTasks : newTasks.slice(0, NEW_FIRST);
+  const open = (task: Task) => setAct({ kind: 'card', task });
 
   return (
-    <div className="tk-tab">
-      {/* четыре числа — сразу видно, сколько чего; нажатие ведёт к нужному списку */}
-      <div className="tk-stats">
-        <a className="tk-stat tk-stat-main" href="#tk-my-today" onClick={jump('tk-my-today')}>
-          <b>{me.visits_today}</b>
-          <span>выездов сегодня</span>
-        </a>
-        <a className="tk-stat" href="#tk-my-new" onClick={jump('tk-my-new')}>
-          <b>{me.new}</b>
-          <span>новых заявок</span>
-        </a>
-        <a className="tk-stat" href="#tk-my-later" onClick={jump('tk-my-later')}>
-          <b>{me.scheduled}</b>
-          <span>на другие дни</span>
-        </a>
-        <div className="tk-stat tk-stat-quiet">
-          <b>{me.done_week}</b>
-          <span>решено за неделю</span>
-        </div>
-      </div>
-
-      <Hint
-        id="my-v2"
-        title="Как работать с заявками"
-        startClosed
-        lines={[
-          'Сверху — выезды на сегодня. Приехали — нажмите «Я на месте», после осмотра — «Проблема решена» или «Не решена».',
-          'Если проблема не решена, напишите, что сделано, и назначьте дату повторного выезда. Заявка остаётся у вас, пока проблема не решена.',
-          'Новую заявку берите кнопкой «Взять в работу» и сразу укажите, когда поедете. Дату можно перенести.',
-          'Если не успеваете — нажмите «Не успеваю» и напишите почему: администратор решит, что делать.',
-        ]}
-      />
-
-      <div className={`tk-filterbox tk-filterbox-fold${filtersOpen ? ' open' : ''}`}>
+    <div className="tk-tab request-journal">
+      <div className={`tk-filterbox${filtersOpen ? ' open' : ''}`}>
         <BigButton className="tk-filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-          {filtersOpen ? 'Свернуть отбор' : filtered ? `Отбор: включён (показано ${data.shown} из ${data.total})` : 'Отбор'}
+          {filtersOpen ? 'Свернуть фильтры' : filtered ? `Фильтры · ${shown} из ${data.total}` : 'Фильтры'}
         </BigButton>
-        <div className="tk-filters" role="group" aria-label="Отбор заявок">
+        <div className="tk-filters request-filters" role="group" aria-label="Фильтры заявок">
+          <label className="tk-select request-search">
+            <span>Поиск</span>
+            <span className="request-search-field">
+              <Search size={18} aria-hidden="true" />
+              <input type="search" placeholder="Адрес или название" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </span>
+          </label>
           <label className="tk-select">
             <span>Округ</span>
             <select value={mun} onChange={(e) => setMun(e.target.value)}>
-              <option value="">все округа</option>
-              {hasTerritories && <option value={MINE}>только мой округ</option>}
-              {data.municipalities.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
+              <option value="">Все округа</option>
+              {hasTerritories && <option value={MINE}>Мои округа</option>}
+              {data.municipalities.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
           </label>
-          {hasTerritories && (
-            <BigButton className={mun === MINE ? 'on' : ''} aria-pressed={mun === MINE} onClick={() => setMun(mun === MINE ? '' : MINE)}>
-              {mun === MINE ? 'Только мой округ: включено' : 'Только мой округ'}
-            </BigButton>
-          )}
           {hasDistricts && (
             <label className="tk-select">
               <span>Район</span>
               <select value={dis} onChange={(e) => setDis(e.target.value)}>
-                <option value="">все районы</option>
-                {hasMyDistricts && <option value={MINE}>только мой район</option>}
-                {data.districts.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
+                <option value="">Все районы</option>
+                {hasMyDistricts && <option value={MINE}>Мои районы</option>}
+                {data.districts.map((d) => <option key={d} value={d}>{d}</option>)}
               </select>
             </label>
-          )}
-          {hasMyDistricts && (
-            <BigButton className={dis === MINE ? 'on' : ''} aria-pressed={dis === MINE} onClick={() => setDis(dis === MINE ? '' : MINE)}>
-              {dis === MINE ? 'Только мой район: включено' : 'Только мой район'}
-            </BigButton>
           )}
           <label className="tk-select">
             <span>Серьёзность</span>
             <select value={sev} onChange={(e) => setSev(Number(e.target.value))}>
-              <option value={0}>все</option>
+              <option value={0}>Любая</option>
+              <option value={5}>5 · авария</option>
               <option value={4}>4 и выше</option>
               <option value={3}>3 и выше</option>
             </select>
           </label>
           <label className="tk-select">
-            <span>Срок</span>
+            <span>Срок ответа</span>
             <select value={due} onChange={(e) => setDue(e.target.value === 'week' ? 'week' : '')}>
-              <option value="">все</option>
-              <option value="week">меньше недели</option>
+              <option value="">Любой срок</option>
+              <option value="week">До 7 дней</option>
             </select>
           </label>
-          {filtered && (
-            <>
-              <span className="tk-filters-count">
-                Показано {data.shown} из {data.total}
-              </span>
-              <BigButton onClick={reset}>Сбросить отбор</BigButton>
-            </>
-          )}
-          {loading && <span className="tk-filters-count">Обновляем список…</span>}
+          {filtered && <BigButton variant="quiet" onClick={reset}>Сбросить</BigButton>}
         </div>
+      </div>
+
+      <div className="request-list-summary">
+        <span role="status">{loading ? 'Обновляем список…' : filtered ? `Показано ${shown} из ${data.total}` : countTasks(data.total)}</span>
+        <span>Сегодня: {me.visits_today} · Новых: {me.new} · На другие дни: {me.scheduled} · Решено за неделю: {me.done_week}</span>
       </div>
 
       {error && (
@@ -326,81 +281,58 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
       )}
 
       {data.total === 0 ? (
-        <EmptyState title="У вас нет заявок">
-          Новые заявки появятся здесь сами, когда их передаст администратор или система. Делать сейчас ничего не нужно.
-        </EmptyState>
-      ) : data.shown === 0 ? (
-        <EmptyState title="По такому отбору заявок нет" action={<BigButton onClick={reset}>Сбросить отбор</BigButton>}>
-          У вас {countTasks(data.total)}, но ни одна не подходит под выбранный отбор.
-        </EmptyState>
+        <EmptyState title="У вас нет заявок">Новые заявки появятся здесь после назначения.</EmptyState>
+      ) : shown === 0 ? (
+        <EmptyState title="По этим фильтрам заявок нет" action={<BigButton onClick={reset}>Сбросить фильтры</BigButton>} />
       ) : (
         <>
-          <section className="tk-todaybox" aria-labelledby="tk-my-today">
-            <h2 id="tk-my-today" className="tk-todaybox-title">
-              Выезды на сегодня <span className="tk-group-count">— {visitsShown === 0 ? 'нет' : visitsShown}</span>
-            </h2>
-            {visitsShown === 0 ? (
-              <p className="tk-group-empty">
-                {filtered
-                  ? 'По такому отбору выездов на сегодня нет.'
-                  : 'На сегодня выездов нет. Возьмите в работу новую заявку ниже и укажите дату выезда.'}
-              </p>
-            ) : (
+          <section className="request-section" aria-labelledby="tk-my-today">
+            <h2 id="tk-my-today">Выезды на сегодня <span>{visitsShown}</span></h2>
+            {visitsShown === 0 && <p className="tk-group-empty">На сегодня выездов нет.</p>}
+            {firstVisits.length > 0 && (
               <>
-                <h3 className="tk-sub-title">
-                  Первый выезд <span className="tk-group-count">— {s.visits_first.length === 0 ? 'нет' : s.visits_first.length}</span>
-                </h3>
-                {s.visits_first.length > 0 && <ul className="tk-list">{s.visits_first.map(row)}</ul>}
-                <h3 className="tk-sub-title tk-sub-repeat">
-                  Повторный выезд — проверить, устранено ли{' '}
-                  <span className="tk-group-count">— {s.visits_repeat.length === 0 ? 'нет' : s.visits_repeat.length}</span>
-                </h3>
-                {s.visits_repeat.length > 0 && <ul className="tk-list">{s.visits_repeat.map(row)}</ul>}
+                <h3>Первые выезды <span>{firstVisits.length}</span></h3>
+                <TaskList items={firstVisits} today={today} onOpen={open} />
+              </>
+            )}
+            {repeatVisits.length > 0 && (
+              <>
+                <h3>Повторные выезды <span>{repeatVisits.length}</span></h3>
+                <TaskList items={repeatVisits} today={today} onOpen={open} />
               </>
             )}
           </section>
 
-          <section className="tk-group" aria-labelledby="tk-my-new">
-            <h2 id="tk-my-new" className="tk-group-title">
-              Новые заявки <span className="tk-group-count">— {s.new.length === 0 ? 'нет' : s.new.length}</span>
-            </h2>
-            {s.new.length === 0 ? (
-              <p className="tk-group-empty">{filtered ? 'По такому отбору новых заявок нет.' : 'Новых заявок нет. Они появятся здесь сами.'}</p>
+          <section className="request-section" aria-labelledby="tk-my-new">
+            <h2 id="tk-my-new">Новые заявки <span>{newTasks.length}</span></h2>
+            {newTasks.length === 0 ? (
+              <p className="tk-group-empty">Новых заявок нет.</p>
             ) : (
               <>
-                <p className="tk-group-note">Сначала самые срочные. Возьмите заявку в работу и укажите дату выезда.</p>
-                <ul className="tk-list">{newItems.map(row)}</ul>
-                {s.new.length > NEW_FIRST && (
-                  <BigButton className="tk-btn-block" onClick={() => setShowAllNew(!showAllNew)}>
-                    {showAllNew ? 'Свернуть: оставить первые заявки' : `Показать ещё ${countTasks(s.new.length - NEW_FIRST)}`}
+                <TaskList items={newItems} today={today} onOpen={open} />
+                {newTasks.length > NEW_FIRST && (
+                  <BigButton variant="quiet" aria-expanded={showAllNew} onClick={() => setShowAllNew(!showAllNew)}>
+                    {showAllNew ? 'Свернуть список' : `Показать ещё ${countTasks(newTasks.length - NEW_FIRST)}`}
                   </BigButton>
                 )}
               </>
             )}
           </section>
 
-          <section className="tk-group" aria-labelledby="tk-my-later">
-            <h2 id="tk-my-later" className="tk-group-title">
-              Назначены на другие дни <span className="tk-group-count">— {s.scheduled.length === 0 ? 'нет' : s.scheduled.length}</span>
-            </h2>
-            {s.scheduled.length === 0 ? (
+          <section className="request-section" aria-labelledby="tk-my-later">
+            <h2 id="tk-my-later">Выезды на другие дни <span>{scheduled.length}</span></h2>
+            {scheduled.length === 0 ? (
               <p className="tk-group-empty">Выездов на другие дни нет.</p>
-            ) : !showScheduled ? (
-              <BigButton className="tk-btn-block" aria-expanded={false} onClick={() => setShowScheduled(true)}>
-                Показать {countTasks(s.scheduled.length)}
-              </BigButton>
             ) : (
               <>
-                {byDate(s.scheduled).map((g) => (
-                  <div key={g.date || 'none'} className="tk-dategroup">
-                    <h3 className="tk-sub-title">
-                      {g.date ? capital(dayFull(g.date, today)) : 'Дата не указана'} <span className="tk-group-count">— {g.items.length}</span>
-                    </h3>
-                    <ul className="tk-list">{g.items.map(row)}</ul>
+                {showScheduled && byDate(scheduled).map((g) => (
+                  <div key={g.date || 'none'}>
+                    <h3>{g.date ? capital(dayFull(g.date, today)) : 'Дата не указана'} <span>{g.items.length}</span></h3>
+                    <TaskList items={order(g.items)} today={today} onOpen={open} />
                   </div>
                 ))}
-                <BigButton className="tk-btn-block" aria-expanded onClick={() => setShowScheduled(false)}>
-                  Свернуть список
+                <BigButton variant="quiet" aria-expanded={showScheduled} onClick={() => setShowScheduled(!showScheduled)}>
+                  {showScheduled ? 'Свернуть список' : `Показать ${countTasks(scheduled.length)}`}
                 </BigButton>
               </>
             )}
@@ -414,7 +346,10 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
         </Notice>
       )}
 
-      {act?.kind === 'card' && <TaskCardDialog taskId={act.task.task_id} title={act.task.address} onClose={cancel} />}
+      {act?.kind === 'card' && (
+        <TaskCardDialog taskId={act.task.task_id} title={taskTitle(act.task)} onClose={() => setAct(null)}
+          actions={(task) => task.next_step ? <TaskActions task={task} onAct={setAct} /> : null} />
+      )}
       {act?.kind === 'take' && <TakeDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
       {act?.kind === 'reschedule' && <RescheduleDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
       {act?.kind === 'arrive' && <ArriveDialog task={act.task} today={today} onCancel={cancel} onDone={after} />}

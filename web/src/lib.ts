@@ -123,6 +123,10 @@ export function arr<T>(v: T[] | null | undefined): T[] {
 // --- шкала риска: спокойный → янтарный → красный -------------------------
 
 export type Theme = 'light' | 'dark';
+
+export function searchTerms(value: string): string[] {
+  return value.toLocaleLowerCase('ru').replace(/ё/g, 'е').match(/[\p{L}\p{N}]+/gu) ?? [];
+}
 export const STATUSES: Status[] = ['норма', 'наблюдение', 'риск', 'системная'];
 const STATUS_ALIASES: Record<string, Status> = {
   норма: 'норма',

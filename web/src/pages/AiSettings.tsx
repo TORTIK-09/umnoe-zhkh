@@ -2,7 +2,8 @@
 // Нейросеть — отдельная служба: на этом компьютере (если он достаточно мощный) или на другом.
 import { useEffect, useRef, useState } from 'react';
 import { call, errorText } from './tasks/api';
-import { BigButton, Hint, LoadingLine, Mark, Notice } from './tasks/kit';
+import { BigButton, LoadingLine, Mark, Notice } from './tasks/kit';
+import './ai-settings.css';
 
 type Mode = 'off' | 'local' | 'remote';
 
@@ -27,7 +28,6 @@ interface Step {
   title: string;
   state: 'wait' | 'run' | 'ok' | 'fail' | 'skip';
   text?: string;
-  advice?: string;
 }
 
 const STEPS: { key: string; title: string }[] = [
@@ -41,16 +41,13 @@ const STEPS: { key: string; title: string }[] = [
 const STEP_MARK: Record<Step['state'], string> = { wait: '○', run: '…', ok: '✓', fail: '✕', skip: '–' };
 const STEP_WORD: Record<Step['state'], string> = { wait: 'ждёт очереди', run: 'проверяем…', ok: 'готово', fail: 'ошибка', skip: 'не проверялось' };
 
-const CARD = { padding: 18, marginTop: 14, borderRadius: 12, border: '1px solid var(--border, #c9c9c9)', fontSize: 16 } as const;
-
-const OPTIONS: { value: Mode; title: string; text: string }[] = [
-  { value: 'off', title: 'Выключено', text: 'Система работает без нейросети — на словарях и правилах.' },
-  { value: 'local', title: 'На этом компьютере', text: 'Служба нейросети запущена здесь же. Нужен мощный компьютер.' },
-  { value: 'remote', title: 'На другом компьютере', text: 'Нейросеть стоит на мощном компьютере, этот только обращается к ней по сети.' },
+const OPTIONS: { value: Mode; title: string; text?: string }[] = [
+  { value: 'off', title: 'Выключено', text: 'Использовать словари и правила.' },
+  { value: 'local', title: 'На этом компьютере' },
+  { value: 'remote', title: 'На другом компьютере' },
 ];
 
-export default function AiSettings({ embedded = false }: { embedded?: boolean }) {
-  const wrap = embedded ? 'tk-page-narrow tk-embedded' : 'page tk tk-page tk-page-narrow';
+export default function AiSettings({ embedded = false }: { embedded?: boolean } = {}) {
   const [data, setData] = useState<AiState | null>(null);
   const [mode, setMode] = useState<Mode>('off');
   const [url, setUrl] = useState('');
@@ -102,7 +99,7 @@ export default function AiSettings({ embedded = false }: { embedded?: boolean })
       () => call<AiState>('POST', '/admin/ai', undefined, { mode, url: url.trim(), local_url: localUrl.trim() }),
       (d) => {
         nextMode = d.mode;
-        return `Настройка сохранена и записана в файл ${d.env_file}: она останется после перезапуска.`;
+        return 'Настройка сохранена.';
       },
     );
     if (nextMode !== 'off') await check(); // сразу показываем, удалось ли подключиться
@@ -129,11 +126,11 @@ export default function AiSettings({ embedded = false }: { embedded?: boolean })
       }
       put(i, { state: 'run' });
       try {
-        const r = await call<{ ok: boolean; text: string; advice: string }>('POST', '/admin/ai/probe', undefined, { step: list[i].key, text: sample });
-        put(i, { state: r.ok ? 'ok' : 'fail', text: r.text, advice: r.advice });
+        const r = await call<{ ok: boolean; text: string }>('POST', '/admin/ai/probe', undefined, { step: list[i].key, text: sample });
+        put(i, { state: r.ok ? 'ok' : 'fail', text: r.text });
         failed = !r.ok;
       } catch (e) {
-        put(i, { state: 'fail', text: errorText(e), advice: 'Проверьте, что сама система «Домовой» работает, и повторите.' });
+        put(i, { state: 'fail', text: errorText(e) });
         failed = true;
       }
     }
@@ -149,7 +146,7 @@ export default function AiSettings({ embedded = false }: { embedded?: boolean })
 
   if (!data && !error) {
     return (
-      <div className={wrap}>
+      <div className="page tk ai-settings">
         {!embedded && <h1>Нейросеть</h1>}
         <LoadingLine>Загружаем настройки…</LoadingLine>
       </div>
@@ -162,174 +159,157 @@ export default function AiSettings({ embedded = false }: { embedded?: boolean })
   const changed = !!data && (mode !== data.mode || url.trim() !== (data.url || '') || localUrl.trim() !== (data.local_url || ''));
 
   return (
-    <div className={wrap}>
-      {!embedded && <h1>Нейросеть</h1>}
-      <Hint
-        id="ai-settings"
-        lines={[
-          'Нейросеть — отдельная служба. Она нужна не обязательно: без неё система работает на словарях и правилах.',
-          'Если этот компьютер мощный, службу можно запустить прямо на нём. Если нет — укажите адрес компьютера, где она стоит.',
-          'Настройку может менять только главный админ. Она записывается в файл настроек и переживает перезапуск.',
-        ]}
-      />
+    <div className="page tk ai-settings">
+      {!embedded && <header className="ai-header">
+        <h1>Нейросеть</h1>
+      </header>}
 
-      {error && (
-        <Notice kind="error" onClose={() => setError(null)}>
-          {error}
-        </Notice>
-      )}
-      {saved && (
-        <Notice kind="ok" onClose={() => setSaved(null)}>
-          {saved}
-        </Notice>
-      )}
+      {error && <Notice kind="error" onClose={() => setError(null)}>{error}</Notice>}
+      {saved && <Notice kind="ok" onClose={() => setSaved(null)}>{saved}</Notice>}
 
       {data && (
-        <>
-          <section style={CARD}>
-            <h2 style={{ marginTop: 0 }}>Сейчас</h2>
-            <p style={{ fontSize: 17 }}>
-              Режим: <b>{data.mode_name}</b>.{' '}
-              {data.mode === 'off' ? (
-                <Mark tone="info">нейросеть не используется</Mark>
-              ) : link === 'ok' ? (
-                <Mark tone="ok">связь есть</Mark>
-              ) : link === 'fail' ? (
-                <Mark tone="alert">связи нет</Mark>
-              ) : link === 'run' ? (
-                <Mark tone="info">проверяем связь…</Mark>
-              ) : (
-                <Mark tone="info">связь не проверялась</Mark>
-              )}
-            </p>
-            {data.mode !== 'off' && (
-              <p>
-                Адрес службы: <b>{data.active_url || 'не указан'}</b>
-              </p>
-            )}
-            {data.mode !== 'off' && failedStep && (
-              <p role="alert">
-                {failedStep.text} Система продолжает работать без нейросети. Подробности — ниже, в разделе «Проверить подключение».
-              </p>
-            )}
-          </section>
-
-          <section style={CARD}>
-            <h2 style={{ marginTop: 0 }}>Где работает нейросеть</h2>
-            <div role="radiogroup" aria-label="Где работает нейросеть" style={{ display: 'grid', gap: 10 }}>
-              {OPTIONS.map((o) => (
-                <label key={o.value} className={mode === o.value ? 'tk-radio-card on' : 'tk-radio-card'}>
-                  <input type="radio" name="ai-mode" checked={mode === o.value} onChange={() => setMode(o.value)} />
+        <div className="ai-grid">
+          <section className="ai-sheet ai-config" aria-labelledby="ai-config-heading">
+            <h2 id="ai-config-heading">Режим работы</h2>
+            <div className="ai-options" role="radiogroup" aria-labelledby="ai-config-heading">
+              {OPTIONS.map((option) => (
+                <label key={option.value} className="ai-option">
+                  <input type="radio" name="ai-mode" checked={mode === option.value} onChange={() => setMode(option.value)} />
                   <span>
-                    <b>{o.title}</b>
-                    <br />
-                    {o.text}
-                    {o.value === 'local' && m && (
-                      <>
-                        <br />
-                        <Mark tone={m.enough ? 'ok' : 'warn'}>{m.enough ? 'этот компьютер подходит' : 'этот компьютер слабоват'}</Mark>{' '}
-                        {m.ram_gb !== null ? `Память: ${m.ram_gb} ГБ, ядер: ${m.cores}` : `Ядер: ${m.cores}`}
-                        {m.gpu ? ', есть видеокарта для вычислений' : ''} — {m.why}.
-                      </>
-                    )}
+                    <b>{option.title}</b>
+                    {option.text && <span>{option.text}</span>}
                   </span>
                 </label>
               ))}
             </div>
 
             {mode === 'local' && (
-              <p style={{ marginTop: 14 }}>
-                <label htmlFor="ai-local-url" style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-                  Адрес службы нейросети на этом компьютере
-                </label>
+              <div className="ai-field">
+                <label htmlFor="ai-local-url">Адрес службы на этом компьютере</label>
                 <input
                   id="ai-local-url"
                   type="url"
                   inputMode="url"
                   value={localUrl}
                   onChange={(e) => setLocalUrl(e.target.value)}
-                  placeholder={data.local_example}
-                  style={{ width: '100%', fontSize: 17, padding: '10px 12px', minHeight: 44 }}
                 />
-                <span style={{ display: 'block', marginTop: 6 }}>
-                  Адрес и порт, на которых вы запустили службу, например {data.local_example}. Сам он не подставляется: сохранённый адрес записывается в файл настроек и действует, пока вы его не поменяете.
-                </span>
-              </p>
+              </div>
             )}
 
             {mode === 'remote' && (
-              <p style={{ marginTop: 14 }}>
-                <label htmlFor="ai-url" style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-                  Адрес компьютера с нейросетью
-                </label>
+              <div className="ai-field">
+                <label htmlFor="ai-url">Адрес компьютера с нейросетью</label>
                 <input
                   id="ai-url"
                   type="url"
                   inputMode="url"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
-                  placeholder="http://192.168.1.20:8100"
-                  style={{ width: '100%', fontSize: 17, padding: '10px 12px', minHeight: 44 }}
+                  aria-describedby="ai-remote-hint"
                 />
-                <span style={{ display: 'block', marginTop: 6 }}>
-                  Начинается с http:// или https://, затем имя или IP компьютера и порт. На этот адрес система будет отправлять тексты обращений — указывайте только свой компьютер.
-                </span>
-              </p>
+                <p id="ai-remote-hint">На этот адрес будут отправляться тексты обращений.</p>
+              </div>
             )}
 
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
-              <BigButton variant="primary" onClick={save} disabled={busy || !changed || (mode === 'remote' && !url.trim()) || (mode === 'local' && !localUrl.trim())}>
-                Сохранить настройку
+            {mode === 'local' && m && (
+              <details className="ai-detail">
+                <summary>Возможности этого компьютера</summary>
+                <p>
+                  <Mark tone={m.enough ? 'ok' : 'warn'}>{m.enough ? 'Подходит для запуска' : 'Мощности может не хватить'}</Mark>
+                </p>
+                <p>
+                  {m.ram_gb !== null && <>Память — {m.ram_gb} ГБ. </>}
+                  Ядер — {m.cores}.{m.gpu && ' Есть видеокарта для вычислений.'} {m.why}
+                </p>
+              </details>
+            )}
+
+            <div className="ai-actions">
+              <BigButton
+                variant="primary"
+                onClick={save}
+                disabled={busy || !changed || (mode === 'remote' && !url.trim()) || (mode === 'local' && !localUrl.trim())}
+              >
+                Сохранить настройки
               </BigButton>
-              {!changed && <span style={{ alignSelf: 'center' }}>Изменений нет.</span>}
             </div>
+            <details className="ai-detail">
+              <summary>Где хранится настройка</summary>
+              <p>Главный администратор может изменить режим. Настройка хранится в файле <code>{data.env_file}</code> и действует после перезапуска.</p>
+            </details>
           </section>
 
-          <section style={{ ...CARD, scrollMarginTop: 80 }} ref={stepsBox}>
-            <h2 style={{ marginTop: 0 }}>Проверить подключение</h2>
-            <p>Проверяется сохранённая настройка, по шагам: видно, на каком шаге остановилось и что сделать. Можно дать нейросети пробный текст обращения.</p>
-            <label htmlFor="ai-sample" style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-              Пробный текст
-            </label>
-            <textarea id="ai-sample" value={sample} onChange={(e) => setSample(e.target.value)} rows={3} style={{ width: '100%', fontSize: 16, padding: 10 }} />
-            <div style={{ marginTop: 12 }}>
-              <BigButton onClick={() => check()} disabled={busy || data.mode === 'off'}>
-                {busy ? 'Проверяем…' : 'Проверить'}
-              </BigButton>
-              {data.mode === 'off' && <span style={{ marginLeft: 12 }}>Подключение выключено — проверять нечего.</span>}
+          <section className="ai-sheet ai-connection" ref={stepsBox} aria-labelledby="ai-connection-heading">
+            <h2 id="ai-connection-heading">Подключение</h2>
+            <div className="ai-current">
+              <span>Сохранённый режим</span>
+              <strong>{data.mode_name}</strong>
+              {data.mode !== 'off' && (
+                <>
+                  <span>Адрес службы</span>
+                  <strong>{data.active_url || 'Не указан'}</strong>
+                </>
+              )}
+              <span>Связь</span>
+              <div>
+                {data.mode === 'off' ? (
+                  <Mark tone="info">Нейросеть выключена</Mark>
+                ) : link === 'ok' ? (
+                  <Mark tone="ok">Связь есть</Mark>
+                ) : link === 'fail' ? (
+                  <Mark tone="alert">Связи нет</Mark>
+                ) : link === 'run' ? (
+                  <Mark tone="info">Проверяем связь…</Mark>
+                ) : (
+                  <Mark tone="info">Связь не проверялась</Mark>
+                )}
+              </div>
             </div>
+
+            {data.mode !== 'off' && failedStep && (
+              <p className="ai-error-note" role="alert">{failedStep.text}</p>
+            )}
+
+            <details className="ai-detail">
+              <summary>Пробный текст обращения</summary>
+              <div className="ai-field">
+                <textarea
+                  aria-label="Пробный текст обращения"
+                  value={sample}
+                  onChange={(e) => setSample(e.target.value)}
+                  rows={3}
+                />
+              </div>
+            </details>
+            <div className="ai-actions">
+              <BigButton onClick={() => check()} disabled={busy || data.mode === 'off'}>
+                {busy ? 'Проверяем…' : 'Проверить подключение'}
+              </BigButton>
+            </div>
+
             {steps && (
-              <ol className="tk-steps" aria-live="polite">
-                {steps.map((x, i) => (
-                  <li key={x.key} className={`tk-step tk-step-${x.state}`}>
-                    <span className="tk-step-mark" aria-hidden="true">
-                      {STEP_MARK[x.state]}
-                    </span>
+              <ol className="ai-steps" aria-live="polite">
+                {steps.map((step) => (
+                  <li key={step.key} className={`ai-step ai-step-${step.state}`}>
+                    <span className="ai-step-mark" aria-hidden="true">{STEP_MARK[step.state]}</span>
                     <div>
-                      <b>
-                        Шаг {i + 1}. {x.title}
-                      </b>{' '}
-                      <span className="tk-step-word">— {STEP_WORD[x.state]}</span>
-                      {x.text && <div>{x.text}</div>}
-                      {x.advice && (
-                        <div className="tk-step-advice">
-                          <b>Что сделать:</b> {x.advice}
-                        </div>
-                      )}
+                      <b>{step.title}</b>
+                      <span className="ai-step-word">{STEP_WORD[step.state]}</span>
+                      {step.text && <p>{step.text}</p>}
                     </div>
                   </li>
                 ))}
               </ol>
             )}
             {steps && !busy && (
-              <p style={{ fontSize: 17, marginBottom: 0 }} role="status">
-                {steps.every((x) => x.state === 'ok')
+              <p className="ai-check-result" role="status">
+                {steps.every((step) => step.state === 'ok')
                   ? 'Подключение работает.'
-                  : 'Подключиться не удалось. Система продолжает работать без нейросети — заявки и расчёты не пострадали.'}
+                  : 'Подключиться не удалось. Система продолжает работу по словарям и правилам.'}
               </p>
             )}
           </section>
-        </>
+        </div>
       )}
     </div>
   );

@@ -1,0 +1,16 @@
+:root[data-theme='dark'] {
+  --night-background: #15191e;
+  --night-paper: #1d2228;
+  --night-hover: #262b31;
+  --night-raised: #2d3238;
+  --night-border: #3c4147;
+  --night-field: #777778;
+  --night-text: #e0e0e0;
+  --night-muted: #c0b0a0;
+  --night-subtle: #a7a29b;
+  --night-accent: #e0d0c0;
+  --night-accent-hover: #f0dfce;
+  --night-accent-soft: #38322e;
+  --night-accent-border: #766456;
+  --night-on-accent: #251f1b;
+}

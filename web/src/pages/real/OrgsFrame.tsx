@@ -1,9 +1,11 @@
-// Рейтинг управляющих компаний (спека 3) внутри приложения. Сам отчёт — готовая страница с вшитыми
-// данными; сервер отдаёт её только после входа, поэтому она показывается во вложенном окне.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { request } from '../../api';
+import { useTheme } from '../../theme';
+import './answers.css';
 
 export default function OrgsFrame() {
+  const { theme } = useTheme();
+  const frame = useRef<HTMLIFrameElement>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,28 +22,19 @@ export default function OrgsFrame() {
     };
   }, []);
 
-  if (error) {
-    return (
-      <div className="page">
-        <h1>Управляющие компании</h1>
-        <p role="alert" style={{ fontSize: 16 }}>{error}</p>
-      </div>
-    );
-  }
+  useEffect(() => {
+    frame.current?.contentWindow?.postMessage({ domovoyTheme: theme }, '*');
+  }, [theme]);
+
   if (html === null) {
     return (
-      <div className="page">
-        <h1>Управляющие компании</h1>
-        <p style={{ fontSize: 16 }}>Загружаем рейтинг компаний…</p>
+      <div className="page an">
+        <h1>Рейтинг управляющих компаний</h1>
+        {error ? <p role="alert">{error}</p> : <p role="status">Загружаем рейтинг компаний…</p>}
       </div>
     );
   }
-  return (
-    <iframe
-      title="Рейтинг управляющих компаний"
-      srcDoc={html}
-      sandbox="allow-scripts"
-      style={{ width: '100%', height: 'calc(100vh - 150px)', minHeight: 560, border: 0, background: '#fff', borderRadius: 8 }}
-    />
-  );
+
+  return <iframe ref={frame} className="orgs-frame" title="Рейтинг управляющих компаний" srcDoc={html} sandbox="allow-scripts"
+    onLoad={() => frame.current?.contentWindow?.postMessage({ domovoyTheme: theme }, '*')} />;
 }

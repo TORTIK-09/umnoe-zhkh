@@ -1,0 +1,15 @@
+.domovoy-brand {
+  display: inline-block;
+  inline-size: min(var(--brand-width, 192px), 100%);
+  vertical-align: middle;
+}
+
+.domovoy-brand img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.domovoy-brand .brand-mark {
+  display: none;
+}

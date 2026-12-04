@@ -1,0 +1,27 @@
+:root {
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m3.75 6 4.25 4.25L12.25 6' stroke='%2362594d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+:root[data-theme='dark'] {
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m3.75 6 4.25 4.25L12.25 6' stroke='%23c0b0a0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+:root :is(.staff-shell, .public-site) select:not([multiple], [size]),
+:root .rating-document select:not([multiple], [size]) {
+  appearance: none;
+  padding-inline-end: 32px;
+  background-image: var(--select-chevron);
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  background-size: 16px 16px;
+  text-overflow: ellipsis;
+}
+
+@media (forced-colors: active) {
+  :root :is(.staff-shell, .public-site) select:not([multiple], [size]),
+  :root .rating-document select:not([multiple], [size]) {
+    appearance: auto;
+    padding-inline-end: 10px;
+    background-image: none;
+  }
+}

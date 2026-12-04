@@ -7,7 +7,7 @@ import type { AgencyRow, AnswerGroupRow, AnswersSummaryData } from '../../api';
 import { arr, fmtDateLong, fmtNum, fmtPct } from '../../lib';
 import { useApi, useApp } from '../../state';
 import { Async, Empty } from '../../ui';
-import { AnswersNotReady, AnswersTabs } from './AnswersCases';
+import { AnswersHeader, AnswersNotReady } from './AnswersCases';
 import './answers.css';
 
 const QUARTER_NAME = ['I', 'II', 'III', 'IV'];
@@ -123,13 +123,10 @@ export function AnswersSummary() {
 
   return (
     <div className="page an">
-      <AnswersTabs />
-      <h1>Как отвечают ведомства</h1>
-      <p className="an-lead">
-        Система читает каждый ответ и определяет, чем он закончился: сообщили, что устранено, пообещали, переадресовали,
-        отказали или ответили формально. {sel ? `Показаны обращения за ${sel.label}` : 'Показаны все обращения'}
+      <AnswersHeader title="Как отвечают ведомства">
+        {sel ? `Показаны обращения за ${sel.label}` : 'Показаны все обращения'}
         {dateTo ? `, поданные не позже ${fmtDateLong(dateTo)}.` : '.'}
-      </p>
+      </AnswersHeader>
 
       <Async q={q} rows={8}>
         {(s: AnswersSummaryData) => {
@@ -137,7 +134,7 @@ export function AnswersSummary() {
           const quarters = arr(s.quarters);
           return (
             <>
-              <div className="an-filters">
+              <section className="an-filters an-filters-period" aria-label="Период сводки">
                 <label className="an-field">
                   <span>Период</span>
                   <select value={period} onChange={(e) => setPeriod(e.target.value)}>
@@ -153,7 +150,7 @@ export function AnswersSummary() {
                   Ведомства сравниваются между собой внутри одного квартала. Годы между собой не сравниваем: до 2025 года
                   обращений собрано намного меньше.
                 </p>
-              </div>
+              </section>
 
               <h2>Случаи, которые нужно проверить</h2>
               {s.cases_total === 0 ? (
@@ -164,7 +161,6 @@ export function AnswersSummary() {
                     <Link key={k} to={`/answers?kind=${k}`} className={`an-kpi${k === 'broken_promise' ? ' an-kpi-alert' : ''}`}>
                       <span className="an-kpi-num">{fmtNum(s.cases_by_kind?.[k] ?? 0)}</span>
                       <span className="an-kpi-label">{CASE_KIND_LABEL[k]}</span>
-                      <span className="an-kpi-hint">Открыть список</span>
                     </Link>
                   ))}
                 </div>
@@ -223,16 +219,17 @@ export function AnswersSummary() {
                 </>
               )}
 
-              <div className="an-note">
+              <details className="an-note an-disclosure">
+                <summary>Как читать сводку</summary>
                 <p>
                   Исход определяется по словам в тексте ответа, без участия человека. Точность этих правил пока не
-                  измерена — подробности на вкладке «Насколько можно верить разбору».
+                  измерена. Подробнее — в разделе «Качество разбора».
                 </p>
                 <p>
                   Даты ответа в данных нет. Если в ответе нет слов «по состоянию на …», дата ответа — оценка: 30 дней
                   после обращения.
                 </p>
-              </div>
+              </details>
             </>
           );
         }}

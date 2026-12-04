@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { InputHTMLAttributes } from 'react';
+import { X } from 'lucide-react';
 
 /**
  * Поле ввода пароля с кнопкой-«глазиком» для показа/скрытия введённых символов.
@@ -83,7 +84,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocumentData> = {
           '• Контактный номер телефона для оперативной связи аварийно-диспетчерской службы и мастеров ЖКХ;',
           '• Сведения об адресе проживания или обслуживания в г. Калининграде (идентификатор многоквартирного дома, улица, номер дома, корпус, подъезд, номер квартиры, район);',
           '• Тексты обращений (жалоб), тематические категории неисправностей, отчёты о выполненных ремонтных работах и история взаимодействия со службами ЖКХ.',
-          '2.2. Дополнительно автоматически фиксируются технические данные сессии: защитный токен авторизации, привязка к сеансу браузера, время входа, решение защитной капчи и статус доставки почтовых уведомлений.',
+          '2.2. Дополнительно автоматически фиксируются технические данные сессии: защитный токен авторизации, привязка к сеансу браузера, время входа и статус доставки почтовых уведомлений. При регистрации проверяется защитный код с картинки.',
         ],
       },
       {
@@ -100,7 +101,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocumentData> = {
         heading: '4. Защита учётных записей, сессий и внутренних ссылок',
         paragraphs: [
           '4.1. Пароли пользователей не хранятся в открытом виде: при создании учётной записи или смене пароля применяется криптографическое хеширование SHA-256 с индивидуальной случайной солью.',
-          '4.2. Для защиты от автоматизированного подбора паролей и спам-регистраций на страницах входа и регистрации применяется графическая защитная капча.',
+          '4.2. При входе ограничено число неудачных попыток. Для защиты от спам-регистраций используется графическая капча.',
           '4.3. В Системе действует механизм защиты от пересылки прямых внутренних ссылок: сессионные ключи привязаны к активной вкладке браузера и роли пользователя (Житель, Работник ЖКХ, Администратор аналитики, Главный Админ). Прямой переход по скопированной ссылке без авторизации под соответствующей ролью автоматически блокируется.',
         ],
       },
@@ -171,7 +172,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocumentData> = {
           '5.1. Для защиты ПДн от неправомерного или случайного доступа, уничтожения, изменения, блокирования, копирования и распространения реализованы следующие меры:',
           '• Строгое ролевое разграничение прав доступа (RBAC): контур «Администратор» полностью изолирован от таблицы пользователей (`portal_users`) и API управления учётными записями;',
           '• Криптографическое хеширование паролей алгоритмом PBKDF2-HMAC-SHA256 (120 000 итераций) с уникальной солью и проверка серверных сессионных токенов;',
-          '• Защита форм авторизации и регистрации одноразовыми графическими капча-вызовами со сроком жизни 10 минут;',
+          '• Ограничение числа неудачных попыток входа и проверка регистрации одноразовым кодом с картинки, действительным 10 минут;',
           '• Восстановление пароля через 6-значный одноразовый код с ограничением числа попыток, отправляемый с официального почтового сервера anisim@anisim-site.ru;',
           '• Журналирование действий по блокировке аккаунтов с обязательным указанием причины блокировки и уведомлением пользователя по электронной почте.',
         ],
@@ -272,17 +273,14 @@ export function LegalModal({
   };
 
   return (
-    <div className="legal-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={doc.title}>
+    <div className="legal-modal-backdrop" onClick={onClose} onKeyDown={(e) => {
+      if (e.key === 'Escape') onClose();
+    }} role="dialog" aria-modal="true" aria-label={doc.title}>
       <div className="legal-modal card" onClick={(e) => e.stopPropagation()}>
         <div className="legal-modal-topbar">
-          <div className="window-dots">
-            <i className="wd-1" onClick={onClose} style={{ cursor: 'pointer' }} title="Закрыть" />
-            <i className="wd-2" />
-            <i className="wd-3" />
-          </div>
-          <span className="preview-window-title num">ПРАВОВЫЕ ДОКУМЕНТЫ · ДОМОВОЙ КАЛИНИНГРАД</span>
-          <button type="button" className="btn btn-small" onClick={onClose}>
-            ✕ Закрыть
+          <strong>Документы</strong>
+          <button type="button" className="btn legal-close" onClick={onClose} aria-label="Закрыть документы" autoFocus>
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
@@ -290,23 +288,26 @@ export function LegalModal({
           <button
             type="button"
             className={activeDoc === 'privacy' ? 'auth-tab on' : 'auth-tab'}
+            aria-pressed={activeDoc === 'privacy'}
             onClick={() => onSelectDoc('privacy')}
           >
-            1. Политика конфиденциальности
+            Политика конфиденциальности
           </button>
           <button
             type="button"
             className={activeDoc === 'pd_policy' ? 'auth-tab on' : 'auth-tab'}
+            aria-pressed={activeDoc === 'pd_policy'}
             onClick={() => onSelectDoc('pd_policy')}
           >
-            2. Положение об обработке ПДн (152-ФЗ)
+            Обработка данных
           </button>
           <button
             type="button"
             className={activeDoc === 'pd_consent' ? 'auth-tab on' : 'auth-tab'}
+            aria-pressed={activeDoc === 'pd_consent'}
             onClick={() => onSelectDoc('pd_consent')}
           >
-            3. Согласие на обработку ПДн
+            Согласие на обработку
           </button>
         </div>
 
@@ -332,7 +333,7 @@ export function LegalModal({
 
         <div className="legal-modal-footer">
           <button type="button" className="btn btn-small" onClick={handleDownloadTxt}>
-            ↓ Скачать документ (.txt)
+            Скачать документ
           </button>
           <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
             {onAcceptAll && (
@@ -344,12 +345,9 @@ export function LegalModal({
                   onClose();
                 }}
               >
-                ✓ Принять документы и отметить согласия
+                Принять документы
               </button>
             )}
-            <button type="button" className="btn" onClick={onClose}>
-              Закрыть окно
-            </button>
           </div>
         </div>
       </div>

@@ -41,16 +41,16 @@ function VisitRow({ t, onAct }: { t: Task; onAct: (a: Act) => void }) {
           {t.district ? ` · Район: ${t.district}` : ''}
         </div>
         <div className="tk-badges">
-          {t.arrived && <Mark tone="ok">Вы на месте — отметьте итог на вкладке «Заявки»</Mark>}
+          {t.arrived && <Mark tone="ok">Вы на месте</Mark>}
           {t.visit_overdue_days > 0 && <Mark tone="alert">Дата выезда прошла {countDays(t.visit_overdue_days)} назад</Mark>}
           <SeverityBadge level={t.severity} name={t.severity_name} />
           <DaysLeft days={t.days_left} />
         </div>
       </div>
       <div className="tk-cal-row-actions">
-        {!t.arrived && <BigButton onClick={() => onAct({ kind: 'move', task: t })}>Перенести</BigButton>}
+        {!t.arrived && <BigButton onClick={() => onAct({ kind: 'move', task: t })}>Перенести дату</BigButton>}
         <BigButton variant="quiet" onClick={() => onAct({ kind: 'card', task: t })}>
-          Открыть
+          Открыть заявку
         </BigButton>
       </div>
     </li>
@@ -171,7 +171,6 @@ function MonthGrid({ days, today, selected, onSelect }: { days: CalendarDay[]; t
                   ))}
                 </ul>
                 {all.length > 5 && <small>и ещё {all.length - 5}</small>}
-                <small className="tk-grid-pop-hint">Нажмите на день, чтобы перенести дату или открыть заявку</small>
               </div>
             )}
           </div>
@@ -281,7 +280,6 @@ export default function Calendar({ onChanged }: TaskTabProps) {
           <p className="tk-grid-legend">
             <span className="tk-grid-chip first">первые выезды</span>
             <span className="tk-grid-chip repeat">повторные выезды</span>
-            <span className="tk-wide-only">Наведите на день — увидите выезды. Нажмите — день откроется ниже.</span>
           </p>
           {selectedDay && (
             <ol className="tk-cal tk-cal-picked" id="tk-cal-picked">

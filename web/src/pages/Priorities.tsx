@@ -1,32 +1,18 @@
 // Экран «Приоритеты»: ранжированный список домов + план на неделю, УК и сетевые аварии.
 import { Fragment, useEffect, useState } from 'react';
+import { ArrowRight, Building, CalendarDays } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import type { Mode, NetIncident, Plan, RankItem, Ranking, UkRow } from '../api';
-import { arr, fmtDate, fmtDayMonth, fmtNum, fmtPct, isNum, NET_KIND_LABEL, normStatus, plural, reasonText, STATUSES } from '../lib';
+import type { Mode, NetIncident, Plan, Ranking, UkRow } from '../api';
+import { arr, fmtDate, fmtDayMonth, fmtNum, fmtPct, isNum, NET_KIND_LABEL, normStatus, plural, reasonText, searchTerms, STATUSES } from '../lib';
 import { useApi, useApp } from '../state';
 import { Async, Card, Delta, Pager, RiskNum, ScopeChip, Segmented, Select, Sparkline, StatusChip } from '../ui';
+import './priority-desk.css';
 
 const LIMIT = 50;
+const UK_LIMIT = 20;
 // фильтры переживают переход в карточку дома и обратно
-const saved = { district: '', uk: '', topic: '', status: '', offset: 0 };
-
-function BaselineCell({ item, k }: { item: RankItem; k: number }) {
-  const b = item.baseline_rank;
-  // «замечен» — как в определении метрик: первые K и статус «риск» или выше
-  const st = normStatus(item.status);
-  const inTop = isNum(item.rank) && item.rank <= k && (st === 'риск' || st === 'системная');
-  const bInTop = isNum(b) && b <= k;
-  let note: { text: string; cls: string } | null = null;
-  if (inTop && !bInTop) note = { text: 'подсчёт не видит', cls: 'miss' };
-  else if (!inTop && bInTop) note = { text: 'в топе подсчёта', cls: 'false' };
-  return (
-    <div className="basecell" title="Место дома, если просто считать жалобы за 30 дней">
-      <span className="num">{isNum(b) ? `№ ${fmtNum(b)}` : 'жалоб нет'}</span>
-      {note && <small className={note.cls}>{note.text}</small>}
-    </div>
-  );
-}
+const saved = { district: '', uk: '', topic: '', status: '', address: '', offset: 0 };
 
 function RankTable({ data, k, showCut }: { data: Ranking; k: number; showCut: boolean }) {
   const nav = useNavigate();
@@ -40,15 +26,11 @@ function RankTable({ data, k, showCut }: { data: Ranking; k: number; showCut: bo
             <th>Адрес</th>
             <th className="c-risk">Риск</th>
             <th className="c-delta" title="Изменение риска за 7 дней">
-              7 дн.
+              За 7 дней
             </th>
             <th>Статус</th>
-            <th title="Где искать причину">Уровень</th>
             <th className="c-reason">Главная причина</th>
             <th className="c-spark">30 дней</th>
-            <th className="c-base" title="Место дома при простом подсчёте жалоб за 30 дней">
-              По подсчёту
-            </th>
           </tr>
         </thead>
         <tbody>
@@ -85,9 +67,6 @@ function RankTable({ data, k, showCut }: { data: Ranking; k: number; showCut: bo
                   <td>
                     <StatusChip status={it.status} />
                   </td>
-                  <td>
-                    <ScopeChip scope={it.scope} />
-                  </td>
                   <td className="c-reason">
                     <div className="reason-wrap" title={reasonText(it.reason, it.top_topic_name) || undefined}>
                       {it.top_topic_name && <span className="topic-tag">{it.top_topic_name}</span>}
@@ -97,13 +76,10 @@ function RankTable({ data, k, showCut }: { data: Ranking; k: number; showCut: bo
                   <td className="c-spark">
                     <Sparkline values={it.spark} />
                   </td>
-                  <td className="c-base">
-                    <BaselineCell item={it} k={k} />
-                  </td>
                 </tr>
                 {cut && (
                   <tr className="cut-row" aria-hidden="true">
-                    <td colSpan={9}>
+                    <td colSpan={7}>
                       <span>первые {k} — недельная мощность инспекции</span>
                     </td>
                   </tr>
@@ -119,50 +95,73 @@ function RankTable({ data, k, showCut }: { data: Ranking; k: number; showCut: bo
 
 function UkBlock({ date }: { date: string }) {
   const q = useApi<UkRow[]>(() => api.uks(date), [date]);
+  const [search, setSearch] = useState('');
+  const [pageOffset, setOffset] = useState(0);
+  const terms = searchTerms(search);
+  const rows = arr(q.data);
+  const max = rows.reduce((value, row) => Math.max(value, row.ratio ?? 0), 2);
+  const list = terms.length ? rows.filter((row) => {
+    const name = searchTerms(row.name || `УК ${row.uk_id}`).join(' ');
+    return terms.every((term) => name.includes(term));
+  }) : rows;
+  const lastOffset = Math.max(0, Math.ceil(list.length / UK_LIMIT) - 1) * UK_LIMIT;
+  const offset = Math.min(pageOffset, lastOffset);
+  useEffect(() => setOffset(0), [date]);
+
   return (
     <Card title="Управляющие компании" pad={false}>
-      <Async q={q} compact rows={5} isEmpty={(d) => arr(d).length === 0} emptyTitle="Нет данных по компаниям">
-        {(rows) => {
-          const list = arr(rows);
-          const max = Math.max(2, ...list.map((r) => (isNum(r.ratio) ? r.ratio : 0)));
-          return (
-            <table className="table mini">
-              <thead>
-                <tr>
-                  <th>Компания</th>
-                  <th className="r" title="Во сколько раз частота инцидентов выше ожидаемой для таких домов">
-                    к норме
-                  </th>
-                  <th className="r" title="Доля инцидентов, вернувшихся после закрытия">
-                    возвраты
-                  </th>
-                  <th className="r" title="Медианный срок закрытия, дней">
-                    срок
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((r) => (
-                  <tr key={String(r.uk_id)} className={r.flag ? 'flagged' : ''}>
-                    <td>
-                      <div className="uk-name">
-                        {r.flag && <i className="flag-dot" title="Частоты выше нормы по многим домам — проверять компанию" />}
-                        <span>{r.name || `УК ${r.uk_id}`}</span>
-                      </div>
-                      <div className="ratio-track" title={isNum(r.prob_worse) ? `Вероятность, что хуже нормы: ${fmtPct(r.prob_worse)}` : undefined}>
-                        <i className="ratio-one" style={{ left: `${(1 / max) * 100}%` }} />
-                        <i className="ratio-bar" style={{ width: `${isNum(r.ratio) ? Math.min(100, (r.ratio / max) * 100) : 0}%` }} />
-                      </div>
-                    </td>
-                    <td className="r num strong">{isNum(r.ratio) ? `×${fmtNum(r.ratio, 2)}` : '—'}</td>
-                    <td className="r num">{fmtPct(r.reopen_share)}</td>
-                    <td className="r num">{isNum(r.median_close_days) ? `${fmtNum(r.median_close_days, r.median_close_days % 1 ? 1 : 0)} дн.` : '—'}</td>
+      <div className="priority-uk-search">
+        <label className="priority-search">
+          <span>Поиск по названию</span>
+          <input type="search" value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0); }} />
+        </label>
+      </div>
+      <Async q={q} compact rows={5} isEmpty={() => list.length === 0} emptyTitle={terms.length ? 'Компании не найдены' : 'Нет данных по компаниям'}>
+        {() => (
+          <>
+            <div className="table-wrap">
+              <table className="table mini">
+                <thead>
+                  <tr>
+                    <th>Компания</th>
+                    <th className="r" title="Во сколько раз частота инцидентов выше ожидаемой для таких домов">
+                      к норме
+                    </th>
+                    <th className="r" title="Доля инцидентов, вернувшихся после закрытия">
+                      возвраты
+                    </th>
+                    <th className="r" title="Медианный срок закрытия, дней">
+                      срок
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          );
-        }}
+                </thead>
+                <tbody>
+                  {list.slice(offset, offset + UK_LIMIT).map((r) => (
+                    <tr key={String(r.uk_id)} className={r.flag ? 'flagged' : ''}>
+                      <td>
+                        <div className="uk-name">
+                          {r.flag && <i className="flag-dot" title="Частоты выше нормы по многим домам — проверять компанию" />}
+                          <span>{r.name || `УК ${r.uk_id}`}</span>
+                        </div>
+                        <div className="ratio-track" title={isNum(r.prob_worse) ? `Вероятность, что хуже нормы: ${fmtPct(r.prob_worse)}` : undefined}>
+                          <i className="ratio-one" style={{ left: `${(1 / max) * 100}%` }} />
+                          <i className="ratio-bar" style={{ width: `${isNum(r.ratio) ? Math.min(100, (r.ratio / max) * 100) : 0}%` }} />
+                        </div>
+                      </td>
+                      <td className="r num strong">{isNum(r.ratio) ? `×${fmtNum(r.ratio, 2)}` : '—'}</td>
+                      <td className="r num">{fmtPct(r.reopen_share)}</td>
+                      <td className="r num">{isNum(r.median_close_days) ? `${fmtNum(r.median_close_days, r.median_close_days % 1 ? 1 : 0)} дн.` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <footer className="table-foot priority-uk-foot">
+              <span className="hint">Всего компаний: <b className="num">{fmtNum(list.length)}</b></span>
+              <Pager offset={offset} limit={UK_LIMIT} total={list.length} onChange={setOffset} />
+            </footer>
+          </>
+        )}
       </Async>
     </Card>
   );
@@ -301,40 +300,84 @@ export function Priorities() {
   const [uk, setUk] = useState(saved.uk);
   const [topic, setTopic] = useState(saved.topic);
   const [status, setStatus] = useState(saved.status);
+  const [address, setAddress] = useState(saved.address);
+  const [search, setSearch] = useState(saved.address);
   const [offset, setOffset] = useState(saved.offset);
   const [planOpen, setPlanOpen] = useState(false);
-  Object.assign(saved, { district, uk, topic, status, offset });
+  Object.assign(saved, { district, uk, topic, status, address, offset });
+
+  useEffect(() => {
+    if (search.trim() === address) return;
+    const timer = window.setTimeout(() => {
+      setAddress(search.trim());
+      setOffset(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, address]);
 
   const set = (fn: (v: string) => void) => (v: string) => {
     fn(v);
     setOffset(0);
   };
   const q = useApi<Ranking>(
-    () => api.ranking({ date, district: district || undefined, uk_id: uk || undefined, topic: topic || undefined, status: status || undefined, mode, limit: LIMIT, offset }),
+    () => api.ranking({ date, q: address || undefined, district: district || undefined, uk_id: uk || undefined, topic: topic || undefined, status: status || undefined, mode, limit: LIMIT, offset }),
     [date, district, uk, topic, status, mode, offset],
+    address,
   );
-  const filtered = !!(district || uk || topic || status);
+  const filtered = !!(district || uk || topic || status || search);
   const k = isNum(meta.k) ? meta.k : 20;
   const total = q.data && isNum(q.data.total) ? q.data.total : 0;
+  useEffect(() => {
+    if (q.data && !q.loading && !q.error && offset > 0 && offset >= total) {
+      setOffset(Math.max(0, Math.ceil(total / LIMIT) - 1) * LIMIT);
+    }
+  }, [q.data, q.loading, q.error, offset, total]);
+  const listed = !q.loading && !q.error && q.data ? arr(q.data.items) : [];
+  const firstCheck = listed.find((item) => {
+    const level = normStatus(item.status);
+    return !item.inspected && isNum(item.risk) && (level === 'риск' || level === 'системная');
+  });
+  const featured = offset === 0 ? firstCheck ?? listed.find((item) => isNum(item.risk)) : undefined;
 
   return (
     <div className="page page-priorities">
-      <div className="pri-main">
-        <div className="toolbar">
+      <header className="priority-header">
+        <div>
           <h1>Приоритеты проверок</h1>
-          <div className="filters">
-            <Select label="Район" all="все районы" value={district} onChange={set(setDistrict)} options={arr(meta.districts).map((d) => ({ value: d, label: d }))} />
-            <Select label="УК" all="все компании" value={uk} onChange={set(setUk)} options={arr(meta.uks).map((u) => ({ value: String(u.uk_id), label: u.name }))} />
-            <Select
-              label="Тема"
-              all="все темы"
-              value={topic}
-              onChange={set(setTopic)}
-              options={arr(meta.topics)
-                .filter((t) => t.inspectable !== false)
-                .map((t) => ({ value: t.code, label: t.name }))}
-            />
-            <Select label="Статус" all="все статусы" value={status} onChange={set(setStatus)} options={STATUSES.map((s) => ({ value: s, label: s }))} />
+        </div>
+        <button type="button" className="btn priority-plan" onClick={() => setPlanOpen(true)}>
+          <CalendarDays size={18} strokeWidth={1.7} aria-hidden="true" />
+          План на неделю
+        </button>
+      </header>
+
+      {featured && (
+        <section className="priority-next" aria-label="Адрес и причина риска">
+          <div className="priority-address-mark" aria-hidden="true">
+            <Building size={24} strokeWidth={1.6} />
+          </div>
+          <div className="priority-next-copy">
+            <div className="priority-next-context">
+              <span className="priority-next-label">{firstCheck ? 'Дом для проверки' : 'Первый адрес в списке'}</span>
+              {featured.inspected && <span className="priority-checked">Проверка уже отмечена</span>}
+            </div>
+            <h2>{featured.address || `Дом №${featured.house_id}`}</h2>
+            <p>{reasonText(featured.reason, featured.top_topic_name) || featured.top_topic_name || 'Причину можно посмотреть в карточке дома'}</p>
+          </div>
+          <div className="priority-next-actions">
+            <span className="priority-score"><b>{fmtNum(featured.risk)}</b> из 100 <span>Риск</span></span>
+            <Link className="btn btn-primary" to={`/house/${featured.house_id}`}>
+              Открыть карточку <ArrowRight size={17} strokeWidth={1.7} aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+      )}
+
+      <div className="pri-main">
+        <div className="priority-list-head">
+          <h2>Список домов</h2>
+          <div className="priority-list-tools">
+            {total > 0 && <span>{fmtNum(total)} {plural(total, 'дом', 'дома', 'домов')}</span>}
             {filtered && (
               <button
                 className="btn btn-ghost btn-small"
@@ -343,41 +386,60 @@ export function Priorities() {
                   setUk('');
                   setTopic('');
                   setStatus('');
+                  setSearch('');
+                  setAddress('');
                   setOffset(0);
                 }}
               >
-                сбросить
+                Сбросить
               </button>
             )}
           </div>
-          <div className="toolbar-right">
+        </div>
+        <div className="toolbar priority-filters">
+          <div className="filters">
+            <Select label="Район" all="Все районы" value={district} onChange={set(setDistrict)} options={arr(meta.districts).map((d) => ({ value: d, label: d }))} />
+            <Select label="Управляющая компания" all="Все компании" value={uk} onChange={set(setUk)} options={arr(meta.uks).map((u) => ({ value: String(u.uk_id), label: u.name }))} />
+            <Select
+              label="Тема"
+              all="Все темы"
+              value={topic}
+              onChange={set(setTopic)}
+              options={arr(meta.topics)
+                .filter((t) => t.inspectable !== false)
+                .map((t) => ({ value: t.code, label: t.name }))}
+            />
+            <Select label="Статус" all="Все статусы" value={status} onChange={set(setStatus)} options={STATUSES.map((s) => ({ value: s, label: s }))} />
+            <label className="priority-search priority-address-search">
+              <span>Поиск по адресу</span>
+              <input type="search" maxLength={160} value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+          </div>
+          <div className="toolbar-right priority-mode">
+            <span>Расчёт риска</span>
             <Segmented<Mode>
-              label="Веса модели"
+              label="Расчёт риска"
               value={mode}
               onChange={(m) => {
                 setMode(m);
                 setOffset(0);
               }}
               options={[
-                { value: 'fixed', label: 'экспертные веса', title: 'Стартовые веса, заданные экспертом' },
-                { value: 'learned', label: 'после обучения', title: 'Веса, дообученные на результатах проверок' },
+                { value: 'fixed', label: 'По оценке экспертов', title: 'Стартовые веса, заданные экспертами' },
+                { value: 'learned', label: 'С учётом проверок', title: 'Веса, уточнённые по результатам проверок' },
               ]}
             />
-            <button className="btn btn-primary" onClick={() => setPlanOpen(true)}>
-              План на неделю
-            </button>
           </div>
         </div>
 
         <Card pad={false} className="card-table">
-          <Async q={q} rows={12} isEmpty={(d) => arr(d.items).length === 0} emptyTitle="Домов не найдено" emptyText={filtered ? 'Под выбранные фильтры на эту дату не подходит ни один дом. Сбросьте фильтры.' : 'На эту дату рейтинг пуст.'}>
+          <Async q={q} rows={12} isEmpty={(d) => arr(d.items).length === 0} emptyTitle="Домов не найдено">
             {(d) => <RankTable data={d} k={k} showCut={!filtered && offset === 0} />}
           </Async>
           {total > 0 && (
             <footer className="table-foot">
               <span className="hint">
                 Всего домов: <b className="num">{fmtNum(total)}</b>
-                {filtered ? ' (с учётом фильтров)' : ''} · «по подсчёту жалоб» — место дома, если просто считать обращения за 30 дней
               </span>
               <Pager offset={offset} limit={LIMIT} total={total} onChange={setOffset} />
             </footer>
@@ -385,7 +447,8 @@ export function Priorities() {
         </Card>
       </div>
 
-      <aside className="pri-side">
+      <aside className="pri-side" aria-label="Сводка по городу">
+        <h2>Сводка по городу</h2>
         <UkBlock date={date} />
         <NetBlock date={date} />
       </aside>

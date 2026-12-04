@@ -1,6 +1,7 @@
 // Спека 4, часть 1: страница «Заявки». Вкладки зависят от роли; имя вкладки стоит в адресе
 // (/tasks/review), поэтому ссылкой можно поделиться, а обновление страницы вкладку не сбрасывает.
 import { useState } from 'react';
+import { CalendarDays } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import type { ComponentType } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -29,7 +30,7 @@ interface Tab {
 }
 
 const INSPECTOR_TABS: Tab[] = [
-  { slug: 'my', label: 'Заявки', count: (s) => s.mine, view: MyTasks },
+  { slug: 'my', label: 'Мои заявки', count: (s) => s.mine, view: MyTasks },
   { slug: 'calendar', label: 'Календарь', count: (_, visits) => visits, countOf: 'выездов сегодня', view: Calendar },
 ];
 const ADMIN_TABS: Tab[] = [
@@ -45,6 +46,7 @@ export default function TasksPage({ user }: { user: PortalUser }) {
   const tabs = inspector ? INSPECTOR_TABS : ADMIN_TABS;
   const slug = loc.pathname.replace(/^\/tasks\/?/, '').split('/')[0];
   const tab = tabs.find((t) => t.slug === slug) ?? tabs[0];
+  const journal = inspector && tab.slug === 'my';
 
   const summary = useApi(() => tasksApi.summary(), []);
   // число на вкладке «Календарь»: сколько выездов сегодня (вместе с просроченными датами)
@@ -80,11 +82,13 @@ export default function TasksPage({ user }: { user: PortalUser }) {
   return (
     <div className={`page tk tk-page${inspector ? ' tk-page-inspector' : ''}`}>
       <header className="tk-head">
-        <h1>Заявки</h1>
+        <div>
+          <h1>{journal ? 'Журнал заявок' : tab.label}</h1>
+        </div>
         {s && (
-          <div className="tk-today">
-            Сегодня: {s.weekday}, {dayWords(s.today, true)}
-          </div>
+          <time className="tk-today" dateTime={s.today}>
+            <CalendarDays size={18} aria-hidden="true" /> {s.weekday}, {dayWords(s.today, true)}
+          </time>
         )}
         {s?.demo && user.role === 'admin' && (
           <BigButton className="tk-btn-small" onClick={() => setAskNextDay(true)}>

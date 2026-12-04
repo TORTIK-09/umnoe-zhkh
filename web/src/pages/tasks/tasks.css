@@ -7,16 +7,16 @@
   line-height: 1.5;
   color: var(--ink);
   /* цвета знаков: в светлой теме */
-  --tk-sev5-bg: #b3202c;
-  --tk-sev5-ink: #ffffff;
-  --tk-sev4-bg: #b9510b;
-  --tk-sev4-ink: #ffffff;
-  --tk-sev3-bg: #f1cf73;
-  --tk-sev3-ink: #3a2a00;
-  --tk-sev2-bg: #d3dfea;
-  --tk-sev2-ink: #1d3144;
-  --tk-sev1-bg: #e2dfd6;
-  --tk-sev1-ink: #2c3235;
+  --tk-sev5-bg: #fae2df;
+  --tk-sev5-ink: #8d2923;
+  --tk-sev4-bg: #fee3ca;
+  --tk-sev4-ink: #793b0d;
+  --tk-sev3-bg: #f9ebaf;
+  --tk-sev3-ink: #614802;
+  --tk-sev2-bg: #d7eddf;
+  --tk-sev2-ink: #215238;
+  --tk-sev1-bg: #e8f4bc;
+  --tk-sev1-ink: #355017;
   --tk-warn-bg: #fbeebf;
   --tk-warn-ink: #4a3600;
   --tk-warn-line: #d9b84a;
@@ -68,70 +68,75 @@
   max-width: 860px;
 }
 .tk-page-narrow > h1 {
-  font-size: 28px;
-  margin: 4px 0 14px;
+  font-size: 32px;
+  font-weight: 600;
+  margin: 4px 0 16px;
 }
 .tk-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 24px;
-  margin-bottom: 12px;
+  gap: 12px 24px;
+  margin-bottom: 16px;
 }
 .tk-head h1 {
-  font-size: 28px;
-  line-height: 1.2;
+  color: var(--ink);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
   margin: 0;
 }
 .tk-today {
-  font-size: 18px;
-  font-weight: 600;
-  flex: 1;
-  min-width: 260px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.tk-today svg {
+  flex: none;
+  color: var(--accent);
 }
 .tk-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  border-bottom: 2px solid var(--line);
+  gap: 4px 12px;
+  border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
 }
 .tk-tabs-item {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 8px 18px;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--ink);
+  min-height: 44px;
+  padding: 8px 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 500;
   text-decoration: none;
-  border: 2px solid var(--line);
-  border-bottom: none;
-  border-radius: 8px 8px 0 0;
-  background: var(--surface-2);
-  margin-bottom: -2px;
 }
 .tk-tabs-item:hover {
-  background: var(--surface);
+  background: var(--surface-2);
+  color: var(--ink);
 }
 .tk-tabs-item.on {
-  background: var(--surface);
   border-color: var(--accent);
-  box-shadow: inset 0 4px 0 var(--accent);
+  color: var(--accent);
+  font-weight: 600;
 }
 .tk-tabs-count {
-  min-width: 28px;
-  padding: 0 8px;
-  border-radius: 14px;
-  background: var(--surface-3);
-  color: var(--ink);
-  font-size: 16px;
-  text-align: center;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .tk-tabs-item.on .tk-tabs-count {
-  background: var(--accent);
-  color: var(--accent-ink);
+  color: inherit;
 }
 .tk-tab {
   display: flex;
@@ -152,7 +157,7 @@
   text-align: center;
   color: var(--ink);
   background: var(--surface);
-  border: 2px solid var(--ink-3);
+  border: 1px solid color-mix(in srgb, var(--ink) 32%, var(--surface));
   border-radius: 8px;
 }
 .tk-btn:hover:not(:disabled) {
@@ -195,7 +200,8 @@
   padding: 8px 12px;
 }
 .tk-btn-quiet:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: transparent;
+  background: var(--surface-2);
 }
 .tk-btn.on {
   background: var(--accent-soft);
@@ -215,13 +221,13 @@
 .tk-badge {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 2px 10px;
-  border-radius: 6px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.3;
+  min-height: 24px;
+  padding: 3px 8px;
   border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 .tk-badge-plain {
   background: var(--surface-2);
@@ -264,38 +270,12 @@
   border-color: var(--tk-alert-line);
 }
 
-/* --- памятка, сводка, сообщения --- */
-.tk-hint {
-  background: var(--accent-soft);
-  border: 1px solid var(--accent);
-  border-radius: 10px;
-  padding: 6px 16px 10px;
-}
-.tk-hint.closed {
-  padding-bottom: 6px;
-}
-.tk-hint-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-.tk-hint-title {
-  font-size: 18px;
-  font-weight: 700;
-}
-.tk-hint-list {
-  margin: 2px 0 0;
-  padding-left: 24px;
-  list-style: decimal;
-}
-.tk-hint-list li {
-  margin: 4px 0;
-}
+/* --- сводка, сообщения --- */
 .tk-summary {
-  font-size: 18px;
   margin: 0;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 .tk-notice {
   display: flex;
@@ -367,16 +347,18 @@
   display: flex;
   align-items: flex-end;
   flex-wrap: wrap;
-  gap: 10px 14px;
-  padding: 12px 16px;
-  background: var(--surface);
+  gap: 12px;
+  padding: 12px 16px 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
 }
 .tk-select {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 13px;
   font-weight: 600;
 }
 .tk-select select,
@@ -388,7 +370,7 @@
   font-weight: 400;
   color: var(--ink);
   background: var(--surface);
-  border: 2px solid var(--ink-3);
+  border: 1px solid color-mix(in srgb, var(--ink) 32%, var(--surface));
   border-radius: 8px;
 }
 .tk-select option {
@@ -406,10 +388,10 @@
 
 /* --- список заявок --- */
 .tk-group-title {
+  margin: 8px 0;
+  color: var(--ink);
   font-size: 22px;
-  margin: 8px 0 8px;
-  padding-bottom: 4px;
-  border-bottom: 2px solid var(--line);
+  font-weight: 600;
 }
 .tk-group-count {
   font-weight: 400;
@@ -419,38 +401,51 @@
   margin: 0;
 }
 .tk-list {
-  list-style: none;
-  margin: 0 0 10px;
-  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
 }
 .tk-task {
   display: flex;
   gap: 16px;
-  padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
+  padding: 12px 16px;
+  min-width: 0;
 }
 .tk-task.selected {
-  border-color: var(--accent);
-  box-shadow: inset 4px 0 0 var(--accent);
+  background: var(--accent-soft);
+}
+.tk-task + .tk-task {
+  border-top: 1px solid var(--line);
+}
+.tk-task:first-child {
+  border-radius: 7px 7px 0 0;
+}
+.tk-task:last-child {
+  border-radius: 0 0 7px 7px;
+}
+.tk-task:only-child {
+  border-radius: 7px;
 }
 .tk-task-main {
   flex: 1;
   min-width: 0;
 }
 .tk-task-address {
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.25;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 .tk-task-sub {
-  margin-top: 2px;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 14px;
 }
 .tk-task-actions {
   display: flex;
@@ -464,12 +459,11 @@
   width: auto;
 }
 .tk-why {
-  margin: 6px 0;
-  padding: 6px 12px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 6px;
   background: var(--surface-2);
-  border-left: 4px solid var(--accent);
-  border-radius: 4px;
-  font-size: 17px;
+  font-size: 15px;
 }
 .tk-line {
   margin: 6px 0;
@@ -486,16 +480,17 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  align-self: center;
   gap: 2px;
   flex: none;
   min-width: 64px;
   min-height: 44px;
-  padding-top: 4px;
   cursor: pointer;
 }
 .tk-check input {
   width: 26px;
   height: 26px;
+  margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
 }
@@ -520,8 +515,8 @@
   gap: 8px 12px;
   padding: 12px 16px;
   background: var(--surface);
-  border: 2px solid var(--accent);
-  border-radius: 10px 10px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 8px 8px 0 0;
   box-shadow: 0 -6px 18px -8px rgba(0, 0, 0, 0.35);
 }
 .tk-actionbar-count {
@@ -571,6 +566,23 @@
   line-height: 1.25;
   margin: 0;
   overflow-wrap: anywhere;
+}
+.tk-dialog-close {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.tk-dialog-close:hover {
+  background: var(--surface-2);
+  color: var(--ink);
 }
 .tk-dialog-body {
   padding: 12px 20px;
@@ -757,10 +769,10 @@
 
 /* --- вкладка «Нагрузка» и блоки администратора --- */
 .tk-section {
-  padding: 14px 16px;
-  background: var(--surface-2);
+  padding: 12px 16px 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
+  background: var(--surface);
 }
 .tk-section-head {
   display: flex;
@@ -771,9 +783,11 @@
   margin-bottom: 6px;
 }
 .tk-section-title {
+  margin: 0 0 8px;
+  color: var(--ink);
   font-size: 22px;
+  font-weight: 600;
   line-height: 1.25;
-  margin: 0 0 6px;
 }
 .tk-section-head .tk-section-title {
   margin: 0;
@@ -812,10 +826,8 @@
   margin: 8px 0;
 }
 .tk-insp-facts div {
-  padding: 6px 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
 }
 .tk-insp-facts dt {
   color: var(--ink-2);
@@ -929,43 +941,22 @@
   color: var(--tk-ok-ink);
   border-color: var(--tk-ok-line);
 }
-.tk-todaybox {
-  border: 3px solid var(--accent);
-  border-radius: 12px;
-  background: var(--accent-soft);
-  padding: 0 12px 12px;
-}
-.tk-todaybox-title {
-  margin: 0 -12px 10px;
-  padding: 10px 16px;
-  font-size: 22px;
-  line-height: 1.25;
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-radius: 8px 8px 0 0;
-}
-.tk-todaybox .tk-list:last-child {
-  margin-bottom: 0;
-}
+
+
+
 .tk-sub-title {
-  font-size: 18px;
-  line-height: 1.3;
   margin: 12px 0 8px;
-  padding-left: 10px;
-  border-left: 6px solid var(--accent);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 .tk-sub-repeat {
-  border-left-color: var(--tk-warn-line);
+  color: var(--ink-2);
 }
-.tk-group-note {
-  margin: 0 0 8px;
-}
-.tk-vcard .tk-task-actions {
-  width: 280px;
-}
-.tk-vcard-work {
-  box-shadow: inset 5px 0 0 var(--accent), var(--shadow);
-}
+
+
+
 .tk-lastnote {
   margin: 6px 0;
   padding: 6px 12px;
@@ -975,30 +966,12 @@
   border-radius: 6px;
   overflow-wrap: anywhere;
 }
-.tk-btn-main {
-  min-height: 48px;
-  font-size: 17px;
-}
-.tk-btn-strong {
-  border-color: var(--ink);
-}
-.tk-btn-block {
-  width: 100%;
-}
-.tk-resolve {
-  display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: 8px;
-}
-.tk-resolve .tk-btn {
-  padding: 8px 10px;
-}
-.tk-task-more {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-}
+
+
+
+
+
+
 .tk-filters-toggle {
   display: none;
 }
@@ -1124,8 +1097,7 @@
   border-radius: 10px;
 }
 .tk-cal-day.today {
-  border: 3px solid var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 .tk-cal-day.rest {
   background: var(--surface-2);
@@ -1137,9 +1109,11 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 8px 12px;
   margin: 0;
-  font-size: 20px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
   line-height: 1.3;
 }
 .tk-cal-title .tk-group-count {
@@ -1150,30 +1124,30 @@
   color: var(--ink-2);
 }
 .tk-cal-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
 }
 .tk-cal-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 8px 0;
+}
+.tk-cal-row + .tk-cal-row {
+  border-top: 1px solid var(--line);
 }
 .tk-cal-row-main {
   flex: 1;
   min-width: 0;
 }
 .tk-cal-address {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.25;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 .tk-cal-row-actions {
@@ -1189,29 +1163,20 @@
 
 /* --- телефон: инспектор работает с него. Одна колонка, большие кнопки, окна во весь экран --- */
 @media (max-width: 720px) {
-  .tk-wide-only {
-    display: none;
-  }
+
   .tk-head {
     gap: 2px 12px;
     margin-bottom: 8px;
   }
-  .tk-head h1 {
-    font-size: 22px;
+  .tk-head h1,
+  .tk-page-narrow > h1 {
+    font-size: 28px;
   }
   .tk-today {
-    font-size: 16px;
-    min-width: 0;
-    flex-basis: 100%;
+    margin-top: 4px;
   }
-  .tk-summary {
-    font-size: 17px;
-  }
-  .tk-hint {
-    padding: 4px 12px 8px;
-  }
-  .tk-group-title,
-  .tk-todaybox-title {
+
+  .tk-group-title {
     font-size: 20px;
   }
 
@@ -1232,8 +1197,7 @@
     grid-template-columns: 1fr 1fr;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--surface);
-    border-top: 2px solid var(--ink-3);
-    box-shadow: 0 -6px 18px -8px rgba(0, 0, 0, 0.35);
+    border-top: 1px solid var(--line);
   }
   .tk-bottombar-item {
     display: flex;
@@ -1242,11 +1206,11 @@
     gap: 8px;
     min-height: 64px;
     padding: 6px 8px;
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-2);
     text-decoration: none;
-    border-top: 5px solid transparent;
+    border-top: 2px solid transparent;
   }
   .tk-bottombar-item + .tk-bottombar-item {
     border-left: 1px solid var(--line);
@@ -1254,12 +1218,10 @@
   .tk-bottombar-item.on {
     background: var(--accent-soft);
     border-top-color: var(--accent);
-    text-decoration: underline;
-    text-underline-offset: 4px;
+    color: var(--accent);
   }
   .tk-bottombar-item.on .tk-tabs-count {
-    background: var(--accent);
-    color: var(--accent-ink);
+    color: inherit;
   }
   .tk-floating {
     bottom: calc(80px + env(safe-area-inset-bottom, 0px));
@@ -1305,7 +1267,7 @@
     padding: 12px;
   }
   .tk-task-actions,
-  .tk-vcard .tk-task-actions,
+
   .tk-task-review .tk-task-actions {
     width: 100%;
     flex-direction: column;
@@ -1314,39 +1276,17 @@
   .tk-task-actions .tk-btn {
     min-height: 48px;
   }
-  .tk-task-actions .tk-btn-main {
-    width: 100%;
-    min-height: 54px;
-    font-size: 18px;
-  }
-  .tk-resolve {
-    grid-template-columns: 1fr 1fr;
-  }
-  .tk-task-more {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px;
-  }
-  .tk-task-more .tk-btn {
-    flex: 1 1 auto;
-    padding: 8px 6px;
-  }
-  .tk-todaybox {
-    padding: 0 8px 8px;
-  }
-  .tk-todaybox-title {
-    margin: 0 -8px 8px;
-    padding: 10px 12px;
-  }
+
+
+
+
+
   .tk-check {
     flex-direction: row;
     gap: 10px;
-    padding-top: 0;
+    align-self: flex-start;
   }
-  .tk-btn-block {
-    min-height: 52px;
-  }
+
 
   /* календарь */
   .tk-cal-day {
@@ -1505,258 +1445,7 @@
   }
 }
 
-/* ===================== Кабинет инспектора: спокойный рабочий список ===================== */
-.tk-embedded > h1 {
-  display: none;
-}
-.tk-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin: 4px 0 14px;
-}
-.tk-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  text-decoration: none;
-}
-a.tk-stat:hover {
-  border-color: var(--accent);
-}
-.tk-stat b {
-  font-size: 30px;
-  line-height: 1.1;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.tk-stat span {
-  font-size: 15px;
-  color: var(--ink-2);
-}
-.tk-stat-main {
-  border-color: var(--accent);
-  box-shadow: inset 0 3px 0 var(--accent);
-}
-.tk-stat-quiet b {
-  color: var(--ink-2);
-}
-
-/* памятка свёрнута в одну строку */
-.tk-hint.closed {
-  padding: 4px 14px;
-  background: transparent;
-  border-style: dashed;
-}
-
-/* отбор — за одной кнопкой на любом экране */
-.tk-filterbox-fold .tk-filters-toggle {
-  display: inline-flex;
-  min-height: 44px;
-}
-.tk-filterbox-fold:not(.open) .tk-filters {
-  display: none;
-}
-.tk-filterbox-fold.open .tk-filters {
-  margin-top: 8px;
-}
-.tk-filterbox-fold {
-  margin-bottom: 14px;
-}
-
-/* «Выезды на сегодня» — обычный раздел с чертой акцента, без цветной плашки */
-.tk-todaybox {
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  padding: 0;
-  margin-bottom: 22px;
-  scroll-margin-top: 90px;
-}
-.tk-todaybox-title {
-  margin: 0 0 10px;
-  padding: 0 0 8px;
-  font-size: 22px;
-  background: none;
-  color: var(--ink);
-  border-radius: 0;
-  border-bottom: 3px solid var(--accent);
-}
-.tk-group {
-  scroll-margin-top: 90px;
-}
-.tk-sub-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink-2);
-  border-left: none;
-  padding-left: 0;
-  margin: 14px 0 8px;
-}
-.tk-sub-repeat {
-  color: var(--tk-warn-ink);
-}
-
-/* карточка заявки: слева — черта серьёзности, справа — одно главное действие */
-.tk-vcard {
-  border-radius: 8px;
-  box-shadow: none;
-  border-left-width: 5px;
-  padding: 14px 16px 12px;
-}
-.tk-vcard.tk-sevline-5 {
-  border-left-color: var(--tk-sev5-bg);
-}
-.tk-vcard.tk-sevline-4 {
-  border-left-color: var(--tk-sev4-bg);
-}
-.tk-vcard.tk-sevline-3 {
-  border-left-color: var(--tk-sev3-bg);
-}
-.tk-vcard.tk-sevline-2,
-.tk-vcard.tk-sevline-1 {
-  border-left-color: var(--ink-3);
-}
-.tk-vcard-work {
-  box-shadow: none;
-  background: var(--surface-2);
-}
-.tk-vcard .tk-task-address {
-  font-size: 19px;
-}
-.tk-vcard .tk-task-sub {
-  color: var(--ink-2);
-  font-size: 15px;
-}
-.tk-vcard .tk-badges {
-  margin-top: 8px;
-}
-.tk-vcard .tk-why {
-  margin: 8px 0 0;
-  padding: 0;
-  background: none;
-  border-left: none;
-  color: var(--ink-2);
-  font-size: 15px;
-}
-.tk-vcard .tk-excerpt {
-  margin: 6px 0 0;
-  font-size: 15px;
-  color: var(--ink-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.tk-vcard .tk-line {
-  font-size: 15px;
-  color: var(--ink-2);
-  margin: 4px 0 0;
-}
-.tk-vcard .tk-task-actions {
-  width: 250px;
-  gap: 8px;
-}
-.tk-vcard .tk-task-more {
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 14px;
-}
-.tk-vcard .tk-task-more .tk-btn {
-  min-height: 36px;
-  padding: 4px 2px;
-  font-size: 15px;
-}
-@media (max-width: 720px) {
-  .tk-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .tk-stat {
-    padding: 10px 12px;
-  }
-  .tk-stat b {
-    font-size: 26px;
-  }
-  .tk-filterbox-fold .tk-filters-toggle {
-    display: flex;
-  }
-  .tk-vcard .tk-task-actions {
-    width: auto;
-  }
-  .tk-vcard .tk-task-more .tk-btn {
-    min-height: 44px;
-  }
-}
-@media (min-width: 721px) {
-  .tk-vcard .tk-task-actions {
-    width: 300px;
-  }
-}
-@media (min-width: 721px) {
-  .tk-vcard .tk-task-actions {
-    width: 340px;
-  }
-}
-@media (min-width: 721px) {
-  .tk-vcard .tk-task-more {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    gap: 0 8px;
-    padding: 0 6px;
-  }
-  .tk-vcard .tk-task-more .tk-btn {
-    padding: 4px 0;
-    min-width: 0;
-    white-space: nowrap;
-  }
-}
-
-/* ===================== Плавность: кнопки и выделение ===================== */
-.tk .tk-btn,
-.tk .tk-stat,
-.tk .tk-tabs-item,
-.tk .tk-grid-cell,
-.tk-bottombar-item {
-  transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
-}
-/* обводка при выделении не меняет форму кнопки: раньше углы «прыгали» */
-.tk .tk-btn:focus-visible,
-.tk .tk-grid-cell:focus-visible,
-.tk .tk-stat:focus-visible,
-.tk .tk-tabs-item:focus-visible {
-  outline: none;
-  border-radius: 8px;
-  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent);
-}
-.tk .tk-btn-quiet:focus-visible {
-  border-radius: 6px;
-}
-.tk .tk-btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-.tk .tk-btn-primary,
-.tk .tk-btn-primary:hover:not(:disabled) {
-  background: var(--fill, var(--accent));
-  border-color: var(--fill, var(--accent));
-  color: var(--fill-ink, var(--accent-ink));
-}
-.tk .tk-btn-primary:hover:not(:disabled) {
-  background: var(--fill-hover, var(--accent));
-  border-color: var(--fill-hover, var(--accent));
-}
-
-/* ===================== Календарь сеткой ===================== */
+/* Calendar grid */
 .tk-cal-link {
   color: var(--accent);
   font-weight: 600;
@@ -2012,13 +1701,6 @@ button.tk-grid-cell:hover {
     padding: 8px 2px;
     font-size: 14px;
     white-space: nowrap;
-  }
-  .tk-hint.closed .tk-hint-head {
-    flex-wrap: nowrap;
-    gap: 8px;
-  }
-  .tk-hint.closed .tk-hint-title {
-    font-size: 15px;
   }
 }
 @media (max-width: 720px) {

@@ -75,7 +75,6 @@ export function InspectorDistrictsDialog({
         onDone(res.districts.length ? `Районы инспектора ${name}: ${res.districts.join(', ')}.` : `У инспектора ${name} район больше не указан.`);
       }}
     >
-      <p className="tk-line">Отметьте районы города, в которых работает инспектор. Можно не отмечать ни одного.</p>
       <DistrictChecks groups={groups} value={picked} onChange={setPicked} />
       <p className="tk-line">
         <b>Что произойдёт:</b> у инспектора в списке заявок появится кнопка «Только мой район». Заявки, которые уже у него, никуда не денутся; на

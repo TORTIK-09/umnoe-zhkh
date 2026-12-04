@@ -156,6 +156,7 @@ export function WorkerPage({ user }: { user: PortalUser }) {
 
   return (
     <div className="worker-page">
+      <header className="staff-profile-heading"><h1>Обработка жалоб</h1></header>
       <div className="worker-kpi-row">
         <div className="worker-kpi card" onClick={() => setStatusFilter('new')} style={{ cursor: 'pointer' }}>
           <div className="worker-kpi-label">1. Новые жалобы (ожидают принятия)</div>

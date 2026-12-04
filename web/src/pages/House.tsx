@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { api } from '../api';
 import type { Appeal, HouseCard, Incident, InspectionResult } from '../api';
 import { ContributionBars, TimeChart } from '../charts';
@@ -34,7 +35,7 @@ import { Async, Card, Conf, Empty, ErrorBox, FactTags, Highlight, Loading, RiskN
 
 function useSeriesColors() {
   const { theme } = useApp();
-  return theme === 'dark' ? { dom: '#45b4c8', base: '#8b9795', neg: '#5d8a88' } : { dom: '#1c6f80', base: '#8b8f8a', neg: '#7fa3a0' };
+  return theme === 'dark' ? { dom: 'var(--accent)', base: '#a7a29b', neg: '#8eb6b0' } : { dom: 'var(--accent)', base: '#8b8f8a', neg: '#7f9b88' };
 }
 
 // --- лента инцидентов ----------------------------------------------------
@@ -65,9 +66,9 @@ function Swimlanes({ incidents, date }: { incidents: Incident[]; date: string })
   const top = 6;
   const H = top + topics.length * rowH + 22;
   const x = (d: string) => labelW + (Math.max(0, Math.min(span, daysBetween(start, d))) / span) * (W - labelW - 12);
-  const ink = theme === 'dark' ? '#a9b2b3' : '#4c595e';
+  const ink = 'var(--ink-2)';
   const reColor = STATUS_COLOR[theme]['риск'];
-  const netColor = theme === 'dark' ? '#45b4c8' : '#1c6f80';
+  const netColor = 'var(--accent)';
   const ticks: string[] = [];
   for (let i = 0; i <= span; i++) {
     const d = addDays(start, i);
@@ -514,18 +515,10 @@ function HouseView({ card, id, date, reload }: { card: HouseCard; id: string; da
   return (
     <div className="page page-house">
       <div className="house-hero card">
-        <div className="hero-risk">
-          <div className="hero-cap">Риск системной проблемы</div>
-          <RiskNum risk={card.risk} size="xl" />
-          <div className="hero-chips">
-            <StatusChip status={card.status} />
-            <ScopeChip scope={card.scope} />
-          </div>
-        </div>
         <div className="hero-why">
           <div className="hero-top">
             <Link to="/" className="back">
-              ← Приоритеты
+              <ArrowLeft size={16} aria-hidden="true" /> К приоритетам
             </Link>
             <span className="hint">
               {isNum(card.rank) ? (
@@ -553,13 +546,21 @@ function HouseView({ card, id, date, reload }: { card: HouseCard; id: string; da
               ))}
             </ol>
           ) : (
-            <p className="muted reasons-empty">Причин для беспокойства не найдено.</p>
+            <p className="muted reasons-empty">Причины риска не отмечены.</p>
           )}
           {card.scope && SCOPE_HINT[card.scope] && (
             <div className="scope-hint">
               Где искать: <b>{scopeLabel(card.scope)}</b>. {SCOPE_HINT[card.scope]}.
             </div>
           )}
+        </div>
+        <div className="hero-risk">
+          <div className="hero-cap">Риск системной проблемы</div>
+          <RiskNum risk={card.risk} size="xl" />
+          <div className="hero-chips">
+            <StatusChip status={card.status} />
+            <ScopeChip scope={card.scope} />
+          </div>
         </div>
       </div>
 
@@ -601,7 +602,7 @@ function HouseView({ card, id, date, reload }: { card: HouseCard; id: string; da
                 <div className="hint contrib-note">Полоса вправо повышает риск, влево — снижает. Длина — вклад признака в оценку.</div>
               </>
             ) : (
-              <Empty compact title="Раскладывать нечего" text="У дома нет тем с заметной вероятностью системной проблемы." />
+              <Empty compact title="Нет тем для расчёта" text="У дома нет тем с заметной вероятностью системной проблемы." />
             )}
           </Card>
 

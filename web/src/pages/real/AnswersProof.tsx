@@ -5,7 +5,7 @@ import type { AnswersProofData } from '../../api';
 import { fmtDateLong, fmtNum, fmtPct } from '../../lib';
 import { useApi } from '../../state';
 import { Async } from '../../ui';
-import { AnswersNotReady, AnswersTabs } from './AnswersCases';
+import { AnswersHeader, AnswersNotReady } from './AnswersCases';
 import './answers.css';
 
 export function AnswersProof() {
@@ -13,12 +13,7 @@ export function AnswersProof() {
 
   return (
     <div className="page an">
-      <AnswersTabs />
-      <h1>Насколько можно верить разбору</h1>
-      <p className="an-lead">
-        Ответы разбирают правила: списки слов и шаблоны дат. Языковых моделей нет. Здесь честно показано, что о
-        качестве этих правил известно, а что — нет. Цифры на этой странице — по всей области.
-      </p>
+      <AnswersHeader title="Качество разбора ответов" />
 
       <Async q={q} rows={6}>
         {(s: AnswersProofData) => {
@@ -27,14 +22,10 @@ export function AnswersProof() {
           const share = (n: number) => (total ? fmtPct(n / total) : '—');
           return (
             <>
-              <div className="an-note" role="note">
-                <p>
-                  <b>Точность правил не измерена.</b> Чтобы её измерить, нужно вручную разметить 200 случайных ответов и
-                  проверить 30 найденных случаев «обещание не выполнено». Такой разметки пока нет, поэтому доли
-                  «совпало с человеком» здесь нет.
-                </p>
-                <p>Ниже — только подсчёты: сколько ответов разобрано и что в них найдено.</p>
-              </div>
+              <aside className="an-note" aria-labelledby="accuracy-heading">
+                <h2 id="accuracy-heading">Точность правил пока не измерена</h2>
+                <p>Для оценки нужно вручную разметить 200 случайных ответов и проверить 30 случаев невыполненных обещаний.</p>
+              </aside>
 
               <div className="an-kpis">
                 <div className="an-kpi">
@@ -60,59 +51,66 @@ export function AnswersProof() {
                 </div>
               </div>
 
-              <h2>Как распределились исходы</h2>
-              <div className="an-table-wrap">
-                <table className="an-table">
-                  <thead>
-                    <tr>
-                      <th>Исход ответа</th>
-                      <th className="an-num">Ответов</th>
-                      <th className="an-num">Доля</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ANSWER_OUTCOMES.map((code) => (
-                      <tr key={code}>
-                        <td>{ANSWER_OUTCOME_LABEL[code]}</td>
-                        <td className="an-num">{fmtNum(s.by_outcome?.[code] ?? 0)}</td>
-                        <td className="an-num">{share(s.by_outcome?.[code] ?? 0)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="an-proof-tables">
+                <section>
+                  <h2>Как распределились исходы</h2>
+                  <div className="an-table-wrap">
+                    <table className="an-table">
+                      <thead>
+                        <tr>
+                          <th>Исход ответа</th>
+                          <th className="an-num">Ответов</th>
+                          <th className="an-num">Доля</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ANSWER_OUTCOMES.map((code) => (
+                          <tr key={code}>
+                            <td>{ANSWER_OUTCOME_LABEL[code]}</td>
+                            <td className="an-num">{fmtNum(s.by_outcome?.[code] ?? 0)}</td>
+                            <td className="an-num">{share(s.by_outcome?.[code] ?? 0)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+                <section>
+                  <h2>Сколько найдено случаев</h2>
+                  <div className="an-table-wrap">
+                    <table className="an-table">
+                      <thead>
+                        <tr>
+                          <th>Вид случая</th>
+                          <th className="an-num">Случаев</th>
+                          <th className="an-num">Из них повторы от серийных заявителей</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {CASE_KINDS.map((k) => (
+                          <tr key={k}>
+                            <td>{CASE_KIND_LABEL[k]}</td>
+                            <td className="an-num">{fmtNum(s.cases_by_kind?.[k] ?? 0)}</td>
+                            <td className="an-num">{fmtNum(s.cases_serial_by_kind?.[k] ?? 0)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
               </div>
 
-              <h2>Сколько найдено случаев</h2>
-              <div className="an-table-wrap">
-                <table className="an-table">
-                  <thead>
-                    <tr>
-                      <th>Вид случая</th>
-                      <th className="an-num">Случаев</th>
-                      <th className="an-num">Из них повторную жалобу подал серийный заявитель</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {CASE_KINDS.map((k) => (
-                      <tr key={k}>
-                        <td>{CASE_KIND_LABEL[k]}</td>
-                        <td className="an-num">{fmtNum(s.cases_by_kind?.[k] ?? 0)}</td>
-                        <td className="an-num">{fmtNum(s.cases_serial_by_kind?.[k] ?? 0)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <h2>Что нужно помнить</h2>
-              <ul>
-                <li>Правила могут ошибаться: каждый случай стоит прочитать, прежде чем делать выводы.</li>
-                <li>
-                  Случай находится по новой жалобе на тот же дом и ту же тему. Она может быть о другой проблеме в этом
-                  доме — оба текста показаны рядом, чтобы это было видно.
-                </li>
-                <li>Выполнены ли работы на самом деле, система не знает: она видит только новые жалобы.</li>
-              </ul>
+              <details className="an-note an-disclosure">
+                <summary>Ограничения разбора</summary>
+                <ul>
+                  <li>Правила могут ошибаться: каждый случай стоит прочитать, прежде чем делать выводы.</li>
+                  <li>
+                    Случай находится по новой жалобе на тот же дом и ту же тему. Она может быть о другой проблеме в этом
+                    доме — оба текста показаны рядом, чтобы это было видно.
+                  </li>
+                  <li>Выполнены ли работы на самом деле, система не знает: она видит только новые жалобы.</li>
+                </ul>
+              </details>
               {s.created_at && <p className="an-muted">Разбор выполнен {fmtDateLong(s.created_at.slice(0, 10))}.</p>}
             </>
           );

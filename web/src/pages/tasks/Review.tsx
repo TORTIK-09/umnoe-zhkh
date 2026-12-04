@@ -5,7 +5,7 @@ import { channelLabel } from '../../lib';
 import { useApi } from '../../state';
 import { errorText, tasksApi } from './api';
 import type { PromoteResult, Reply, ReviewResponse, Task, WithdrawBy } from './api';
-import { BigButton, ConfirmDialog, EmptyState, Hint, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
+import { BigButton, ConfirmDialog, EmptyState, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
 import type { TaskTabProps } from './kit';
 import { TaskCardDialog } from './TaskCard';
 import { redirectApi } from './redirectApi';
@@ -32,7 +32,7 @@ const REPLY_FROM: { value: ReplyFrom; label: string }[] = [
 const REPLY_ANSWERS: { value: ReplyAnswer; label: string; then: string }[] = [
   { value: 'accepted', label: 'Принято', then: 'Исполнитель забрал заявку в работу. Для нас она будет закрыта и к инспектору не попадёт.' },
   { value: 'solved', label: 'Решено', then: 'Проблему устранили. Заявка будет закрыта и к инспектору не попадёт.' },
-  { value: 'not_solved', label: 'Не решено', then: 'Заявка сразу, не дожидаясь срока, уйдёт инспектору. С этого дня по ней пойдёт срок 30 дней.' },
+  { value: 'not_solved', label: 'Не решено', then: 'Заявка сразу уйдёт инспектору. Срок ответа — 30 календарных дней со дня поступления.' },
 ];
 
 type Msg = { kind: 'ok' | 'error'; text: string };
@@ -74,7 +74,7 @@ function ReviewRow({ t, checked, onToggle, onOpen, onReply }: { t: Task; checked
       <div className="tk-task-actions">
         <BigButton onClick={onReply}>Отметить ответ</BigButton>
         <BigButton variant="quiet" onClick={onOpen}>
-          Подробнее
+          Открыть заявку
         </BigButton>
       </div>
     </li>
@@ -99,13 +99,11 @@ function MailBlock() {
       <h2 id="tk-review-mail" className="tk-section-title">
         Письма
       </h2>
-      <h3 className="tk-line">Подготовленные письма</h3>
       <p className="tk-line">
-        По каждой новой заявке система готовит письмо в муниципалитет. Кнопка отправляет до 20 подготовленных писем за раз. Пока почта не настроена, письма
-        остаются во внутреннем ящике портала и наружу не уходят.
+        За раз можно отправить до 20 писем. Если почта не настроена, они останутся во внутреннем ящике портала.
       </p>
       <div className="tk-select-bar">
-        <BigButton onClick={() => setAskSend(true)}>Отправить подготовленные письма</BigButton>
+        <BigButton variant="primary" onClick={() => setAskSend(true)}>Отправить подготовленные письма</BigButton>
       </div>
       {sent && (
         <Notice kind="ok" onClose={() => setSent(null)}>
@@ -121,10 +119,6 @@ function MailBlock() {
       {items.length > 0 && (
         <>
           <h3 className="tk-line">Неразобранные ответы — {items.length}</h3>
-          <p className="tk-line">
-            Система не поняла, к какой заявке относятся эти письма или что в них ответили. Прочитайте письмо, отметьте ответ у нужной заявки кнопкой
-            «Отметить ответ» и нажмите здесь «Разобрано».
-          </p>
           <ul className="tk-list">
             {items.map((u) => (
               <li key={u.unparsed_id} className="tk-task">
@@ -154,7 +148,7 @@ function MailBlock() {
               res.sent === 0 && res.left === 0
                 ? 'Подготовленных писем нет — отправлять нечего.'
                 : `Отправлено писем: ${res.sent}, осталось подготовленных: ${res.left}.` +
-                    (res.sent === 0 ? ' Ни одно письмо не ушло — проверьте настройку почты.' : res.left > 0 ? ' Нажмите кнопку ещё раз, чтобы отправить следующие.' : ''),
+                    (res.sent === 0 ? ' Ни одно письмо не ушло.' : ''),
             );
           }}
         >
@@ -178,8 +172,7 @@ function MailBlock() {
           }}
         >
           <p className="tk-line">
-            Письмо «{cut(done.subject, 120) || 'без темы'}» пропадёт из списка неразобранных. Сам ответ при этом никуда не запишется — сначала отметьте его у
-            нужной заявки кнопкой «Отметить ответ».
+            Письмо «{cut(done.subject, 120) || 'без темы'}» пропадёт из списка неразобранных. Ответ в истории заявки отмечается отдельно.
           </p>
         </ConfirmDialog>
       )}
@@ -337,25 +330,15 @@ export default function Review({ onChanged }: TaskTabProps) {
 
   return (
     <div className="tk-tab">
-      <Hint
-        id="review"
-        lines={[
-          'Здесь новые заявки. По каждой уже ушло письмо в муниципалитет — ждём ответа 3 рабочих дня.',
-          'Если за это время никто не ответит, заявка сама перейдёт к инспектору. Делать для этого ничего не нужно.',
-          'Срочную заявку можно передать раньше: отметьте её галочкой и нажмите «Передать инспектору».',
-          'Заявку, которую отозвали или которая не подлежит рассмотрению, отметьте и нажмите «Отозвана» или «Отклонить».',
-        ]}
-      />
-
       <p className="tk-summary">
         Всего на рассмотрении — <b>{countTasks(data.counts.review)}</b>. {filtered ? 'Среди отобранных: ' : 'Из них: '}серьёзных (4 и 5) —{' '}
         <b>{filtered ? data.counts.shown_urgent : data.counts.urgent}</b>, возвратов — <b>{filtered ? data.counts.shown_returned : data.counts.returned}</b>.
       </p>
 
-      <div className="tk-filters" role="group" aria-label="Отбор заявок">
+      <div className="tk-filters" role="group" aria-label="Фильтры заявок">
         <label className="tk-select tk-select-wide">
           <span>Поиск по адресу и тексту</span>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="например: Свердлова или щиток" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <label className="tk-select">
           <span>Округ</span>
@@ -380,7 +363,7 @@ export default function Review({ onChanged }: TaskTabProps) {
         {replySelect('Ответ УК', replyUk, setReplyUk)}
         {(data.channels.length > 1 || channel !== '') && (
           <label className="tk-select">
-            <span>Откуда пришла</span>
+            <span>Канал обращения</span>
             <select value={channel} onChange={(e) => setChannel(e.target.value)}>
               <option value="">все</option>
               {data.channels.map((c) => (
@@ -396,7 +379,7 @@ export default function Review({ onChanged }: TaskTabProps) {
             <span className="tk-filters-count">
               Показано {data.total} из {data.counts.review}
             </span>
-            <BigButton onClick={reset}>Сбросить</BigButton>
+            <BigButton variant="quiet" onClick={reset}>Сбросить</BigButton>
           </>
         )}
         {loading && <span className="tk-filters-count">Обновляем список…</span>}
@@ -410,10 +393,10 @@ export default function Review({ onChanged }: TaskTabProps) {
 
       {data.counts.review === 0 ? (
         <EmptyState title="Заявок на рассмотрении нет">
-          Все новые заявки уже переданы инспекторам или закрыты. Когда придут новые, они появятся здесь сами.
+          Все новые заявки уже переданы инспекторам или закрыты.
         </EmptyState>
       ) : data.total === 0 ? (
-        <EmptyState title="По такому отбору заявок нет" action={<BigButton onClick={reset}>Сбросить отбор</BigButton>}>
+        <EmptyState title="По этим фильтрам заявок нет" action={<BigButton onClick={reset}>Сбросить фильтры</BigButton>}>
           На рассмотрении {countTasks(data.counts.review)}, но ни одна не подходит под выбранные условия.
         </EmptyState>
       ) : (
@@ -478,12 +461,12 @@ export default function Review({ onChanged }: TaskTabProps) {
             Отметить ответ
           </BigButton>
           <BigButton onClick={() => setAct({ kind: 'out-of-scope', ids: [...selected] })}>
-            Не наша тема
+            Перенести в «Не по теме»
           </BigButton>
           <BigButton variant="danger" onClick={() => setAct({ kind: 'reject', ids: [...selected] })}>
             Отклонить
           </BigButton>
-          {n !== 1 && <span className="tk-actionbar-note tk-soft">«Отметить ответ» работает, когда выбрана ровно одна заявка: ответ приходит на письмо по одной заявке.</span>}
+          {n !== 1 && <span className="tk-actionbar-note tk-soft">Для отметки ответа нужна одна выбранная заявка.</span>}
         </div>
       )}
 
@@ -576,12 +559,12 @@ export default function Review({ onChanged }: TaskTabProps) {
           }}
         >
           {act.preview.promoted === 0 ? (
-            <p className="tk-line">Ни одну из выбранных заявок передать нельзя: они уже не на рассмотрении. Закройте окно — список обновится.</p>
+            <p className="tk-line">Ни одну из выбранных заявок передать нельзя: они уже не на рассмотрении.</p>
           ) : (
             <>
               <p className="tk-line">
-                Система сама распределит <b>{countTasks(act.preview.promoted)}</b> между инспекторами — так, чтобы работа легла ровно. С этого дня
-                по ним пойдёт срок 30 дней. Вернуть заявки обратно на рассмотрение будет нельзя.
+                Система распределит <b>{countTasks(act.preview.promoted)}</b> между инспекторами с учётом их нагрузки. Срок ответа — 30 календарных
+                дней со дня поступления. Вернуть заявки на рассмотрение будет нельзя.
                 {act.preview.promoted < act.ids.length ? ` Остальные из выбранных (${act.ids.length - act.preview.promoted}) уже не на рассмотрении.` : ''}
               </p>
               <table className="tk-table">

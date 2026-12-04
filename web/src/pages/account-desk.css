@@ -1,0 +1,145 @@
+.admin-page .account-desk-header,
+.citizen-desk > .staff-profile-heading {
+  margin-bottom: 0;
+}
+
+.account-desk-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-desk-header .btn,
+.account-desk-tabs .segmented button {
+  min-height: 40px;
+}
+
+.account-desk-tabs .segmented {
+  margin: 0;
+}
+
+.account-desk-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.account-desk-panel[hidden] {
+  display: none;
+}
+
+.account-desk-panel .card-head,
+.citizen-desk .card-head {
+  min-height: 56px;
+  padding: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.account-desk-panel .card-head h2,
+.citizen-desk .card-head h2 {
+  color: var(--staff-text);
+  font-size: 17px;
+  letter-spacing: normal;
+  white-space: normal;
+}
+
+.account-desk-form,
+.account-desk-panel[aria-label='Почта'] > .card:first-child {
+  max-width: 760px;
+}
+
+:is(.account-desk-panel, .staff-profile-panel) .field :is(input, select) {
+  min-width: 0;
+  min-height: 44px;
+  width: 100%;
+  background: var(--staff-paper);
+}
+
+.staff-profile .profile-extra {
+  border-block: 1px solid var(--staff-border);
+  padding-block: 12px;
+}
+
+.profile-extra summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.profile-extra[open] summary {
+  margin-bottom: 16px;
+}
+
+.staff-profile-appearance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.staff-profile-appearance h2 {
+  margin: 0;
+}
+
+.staff-profile-appearance .segmented button {
+  min-height: 36px;
+}
+
+.staff-profile .profile-notify {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-block: 4px;
+  font-weight: 400;
+  font-size: 14px;
+}
+
+.profile-notify input {
+  flex: none;
+  margin-top: 3px;
+  accent-color: var(--staff-accent);
+}
+
+.citizen-desk .complaints-list {
+  gap: 0;
+}
+
+.citizen-desk .complaint-card {
+  padding: 16px 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.citizen-desk .complaint-card:first-child {
+  padding-top: 0;
+}
+
+.citizen-desk .complaint-card:last-child {
+  border-bottom-width: 0;
+  padding-bottom: 0;
+}
+
+.citizen-desk .complaint-ids h3 {
+  margin: 0;
+  color: var(--staff-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.citizen-desk .complaint-text {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+}
+
+.citizen-desk .email-item {
+  width: 100%;
+  text-align: left;
+}
+
+.citizen-desk .email-item :is(.email-item-subj, .email-item-from) {
+  display: block;
+}

@@ -99,10 +99,9 @@ function DateField({
           </button>
         ))}
       </div>
-      <span className="tk-field-note">или выберите день в календаре:</span>
       <input id={id} type="date" value={value} min={min} max={addDays(today, 120)} onChange={(e) => onChange(e.target.value)} />
       {value === '' ? (
-        <div className="tk-field-note">Дата не выбрана. Нажмите кнопку с днём или выберите день в поле.</div>
+        <div className="tk-field-note">Дата не выбрана</div>
       ) : early ? (
         <div className="tk-date-chosen tk-date-bad">{min === today ? 'Этот день уже прошёл — выберите сегодня или позже.' : 'Повторный выезд можно назначить на завтра или позже.'}</div>
       ) : (
@@ -142,7 +141,6 @@ export function TakeDialog({ task, today, workdays, onDone, onCancel }: DialogPr
     >
       <p className="tk-dialog-address">{task.address}</p>
       <DateField label="Когда планируете выезд?" value={date} onChange={setDate} today={today} min={today} chips={nearChips(today, workdays)} workdays={workdays} />
-      <p className="tk-line">Дату потом можно перенести — кнопкой «Перенести дату» в заявке или в календаре.</p>
     </ConfirmDialog>
   );
 }
@@ -167,7 +165,7 @@ export function RescheduleDialog({ task, today, workdays, onDone, onCancel }: Di
         Сейчас {task.repeat ? 'повторный выезд' : 'выезд'} назначен на <b>{current ? dayFull(current, today) : 'дату, которая не указана'}</b>.
       </p>
       <DateField label="Новая дата выезда" value={date} onChange={setDate} today={today} min={today} chips={nearChips(today, workdays)} workdays={workdays} />
-      {date !== '' && date === current && <p className="tk-field-note">Это та же дата. Чтобы перенести, выберите другой день.</p>}
+      {date !== '' && date === current && <p className="tk-field-note">Это текущая дата выезда</p>}
       <p className="tk-line">Заявка остаётся у вас. Перенос запишется в её историю.</p>
     </ConfirmDialog>
   );
@@ -254,7 +252,6 @@ export function NotSolvedDialog({ task, today, workdays, onDone, onCancel }: Dia
       textLabel="Что сделано и что должна исправить управляющая компания"
       textRequired
       textMinLength={5}
-      textPlaceholder="например: выдано предписание, управляющая компания должна заменить стояк"
       canConfirm={date !== '' && date >= min}
       onCancel={onCancel}
       onConfirm={async (note) => {

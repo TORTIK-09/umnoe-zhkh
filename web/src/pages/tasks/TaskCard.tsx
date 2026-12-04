@@ -1,9 +1,12 @@
 // Спека 4, часть 1: карточка заявки — полный текст, история и письма. Открывается кнопкой
 // «Подробнее» из любого списка: <TaskCardDialog taskId={…} onClose={…} />.
+import type { ReactNode } from 'react';
+import { ChevronDown, MapPin } from 'lucide-react';
 import { useApi } from '../../state';
 import { tasksApi } from './api';
 import type { Task, TaskCard, TaskVisit } from './api';
 import { BigButton, DaysLeft, Dialog, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countDays, dayWords, weekdayWords } from './kit';
+import './request-journal.css';
 
 /** Пометки заявки словами — одинаковые в списке и в карточке. */
 export function TaskMarks({ t }: { t: Task }) {
@@ -39,19 +42,20 @@ function visitWords(v: TaskVisit, overdueDays: number): string {
   return `назначен на ${dayWords(v.planned_for)} (${weekdayWords(v.planned_for)})${overdueDays > 0 ? ` — эта дата прошла ${countDays(overdueDays)} назад` : ''}`;
 }
 
-function Body({ c }: { c: TaskCard }) {
+export function taskTitle(task: Task) {
+  const title = task.norm?.what || task.group_name || 'Заявка';
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
+function RequestHistory({ c }: { c: TaskCard }) {
   const visits = c.visits ?? [];
   return (
     <div className="tk-card-full">
       <div className="tk-badges">
-        <SeverityBadge level={c.severity} name={c.severity_name} />
         <PointsBadge points={c.points} kind={c.class} />
-        <DaysLeft days={c.days_left} />
         <TaskMarks t={c} />
       </div>
       <dl className="tk-facts">
-        <dt>Состояние</dt>
-        <dd>{c.status_name}</dd>
         <dt>Округ</dt>
         <dd>{c.municipality || 'не указан'}</dd>
         {c.district && (
@@ -74,12 +78,6 @@ function Body({ c }: { c: TaskCard }) {
           <>
             <dt>Инспектор</dt>
             <dd>{c.assignee}</dd>
-          </>
-        )}
-        {c.due_at && (
-          <>
-            <dt>Срок ответа заявителю</dt>
-            <dd>до {dayWords(c.due_at, true)}</dd>
           </>
         )}
         {visits.length > 0 ? null : c.visited_at ? (
@@ -112,7 +110,7 @@ function Body({ c }: { c: TaskCard }) {
           <b>Инспектор сообщил «не успеваю»{c.cant_at ? ` ${dayWords(c.cant_at)}` : ''}:</b> {c.cant_comment}
         </p>
       )}
-      {c.result_text && (
+      {c.result_text && !(c.repeat && c.last_note === c.result_text) && (
         <p className="tk-line">
           <b>Что сделано:</b> {c.result_text}
         </p>
@@ -122,9 +120,6 @@ function Body({ c }: { c: TaskCard }) {
           <b>Причина закрытия:</b> {c.close_reason}
         </p>
       )}
-
-      <h3>Текст обращения</h3>
-      <p className="tk-fulltext">{c.excerpt || 'Текст обращения пуст.'}</p>
 
       <h3>Выезды</h3>
       {visits.length ? (
@@ -176,28 +171,74 @@ function Body({ c }: { c: TaskCard }) {
 }
 
 /** Окно с карточкой заявки. */
-export function TaskCardDialog({ taskId, title, onClose }: { taskId: number; title?: string; onClose: () => void }) {
+export function TaskCardDialog({ taskId, title, onClose, actions }: {
+  taskId: number;
+  title?: string;
+  onClose: () => void;
+  actions?: (task: TaskCard) => ReactNode;
+}) {
   const q = useApi(() => tasksApi.card(taskId), [taskId], taskId);
+  const task = q.data;
+  const taskActions = task && actions?.(task);
   return (
-    <Dialog
-      title={q.data?.address || title || 'Заявка'}
-      onClose={onClose}
-      wide
-      footer={
-        <BigButton onClick={onClose} data-autofocus>
-          Закрыть
-        </BigButton>
-      }
-    >
-      {q.data ? (
-        <Body c={q.data} />
-      ) : q.error ? (
-        <Notice kind="error" action={<BigButton onClick={q.reload}>Повторить</BigButton>}>
-          {q.error}
-        </Notice>
-      ) : (
-        <LoadingLine>Загружаем заявку…</LoadingLine>
-      )}
+    <Dialog title={task ? taskTitle(task) : title || 'Заявка'} onClose={onClose} wide>
+      <div className="request-sheet">
+        {task ? (
+          <>
+            <div className="request-address-tag">
+              <span className="request-address-icon"><MapPin size={22} aria-hidden="true" /></span>
+              <strong>{task.address || task.municipality || 'Адрес не указан'}</strong>
+              <span className="request-address-number">№ {task.task_id}</span>
+            </div>
+            <dl className="request-sheet-facts">
+              <div>
+                <dt>Серьёзность</dt>
+                <dd><SeverityBadge level={task.severity} name={task.severity_name} /></dd>
+              </div>
+              <div>
+                <dt>Состояние</dt>
+                <dd className="request-row-status" data-in-work={task.status === 'in_work'}>{task.status_name}</dd>
+              </div>
+              <div>
+                <dt>Срок ответа</dt>
+                <dd>
+                  {task.due_at ? <time dateTime={task.due_at}>До {dayWords(task.due_at, true)}</time> : 'Срок не назначен'}
+                  <DaysLeft days={task.days_left} />
+                </dd>
+              </div>
+              {task.visit_planned && (
+                <div>
+                  <dt>{task.repeat ? 'Повторный выезд' : 'Выезд'}</dt>
+                  <dd><time dateTime={task.visit_planned}>{dayWords(task.visit_planned)}, {weekdayWords(task.visit_planned)}</time></dd>
+                </div>
+              )}
+            </dl>
+            <div className="request-sheet-work" data-actions={Boolean(taskActions)}>
+              <section className="request-appeal-text">
+                <h3>Текст обращения</h3>
+                <p className="tk-fulltext">{task.excerpt || 'Текст обращения пуст.'}</p>
+                {task.repeat && task.last_note && <p className="tk-lastnote"><b>В прошлый раз:</b> {task.last_note}</p>}
+              </section>
+              {taskActions && (
+                <section className="request-sheet-actions">
+                  <h3>Действия по заявке</h3>
+                  {taskActions}
+                </section>
+              )}
+            </div>
+            <details className="request-sheet-details" open={!taskActions}>
+              <summary tabIndex={0}>
+                Подробности и история <ChevronDown size={20} aria-hidden="true" />
+              </summary>
+              <RequestHistory c={task} />
+            </details>
+          </>
+        ) : q.error ? (
+          <Notice kind="error" action={<BigButton onClick={q.reload}>Повторить</BigButton>}>{q.error}</Notice>
+        ) : (
+          <LoadingLine>Загружаем заявку…</LoadingLine>
+        )}
+      </div>
     </Dialog>
   );
 }
