@@ -124,7 +124,7 @@ export function PointsBadge({ points, kind }: { points: number; kind?: string | 
   );
 }
 
-/** Простая пометка словами: «Закреплена», «Возврат». tone: warn — жёлтая, alert — красная, ok — зелёная, info — спокойная. */
+/** Простая пометка словами: «Закреплена», «Повторное обращение». tone: warn — жёлтая, alert — красная, ok — зелёная, info — спокойная. */
 export function Mark({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'alert' | 'ok'; children: ReactNode }) {
   return <span className={`tk-badge tk-mark tk-mark-${tone}`}>{children}</span>;
 }
@@ -220,7 +220,9 @@ export function Hint({ id, title = 'Что здесь делать', lines, star
   const [open, setOpen] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem(key);
-      return saved ? saved !== 'closed' : !startClosed;
+      // на телефоне памятка по умолчанию свёрнута: иначе она занимает весь первый экран
+      const phone = window.matchMedia('(max-width: 720px)').matches;
+      return saved ? saved !== 'closed' : !(startClosed || phone);
     } catch {
       return !startClosed;
     }

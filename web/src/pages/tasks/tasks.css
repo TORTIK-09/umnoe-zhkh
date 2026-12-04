@@ -2001,3 +2001,66 @@ button.tk-grid-cell:hover {
 .tk-cal-picked {
   scroll-margin-top: 80px;
 }
+@media (max-width: 720px) {
+  /* три коротких действия в одну строку даже на 320 px */
+  .tk-vcard .tk-task-more {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 0 4px;
+  }
+  .tk-vcard .tk-task-more .tk-btn {
+    padding: 8px 2px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .tk-hint.closed .tk-hint-head {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .tk-hint.closed .tk-hint-title {
+    font-size: 15px;
+  }
+}
+@media (max-width: 720px) {
+  /* вкладки в одну строку с прокруткой вбок, а не в три этажа */
+  .tk-tabs:not(.tk-tabs-inspector) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tk-tabs:not(.tk-tabs-inspector)::-webkit-scrollbar {
+    display: none;
+  }
+  .tk-tabs:not(.tk-tabs-inspector) .tk-tabs-item {
+    flex: none;
+    white-space: nowrap;
+  }
+  .tk-head .tk-btn {
+    width: 100%;
+  }
+  /* в клетке календаря — просто число выездов цветом, без «скобки» */
+  .tk-grid-chip.first,
+  .tk-grid-chip.repeat {
+    box-shadow: none;
+    padding: 0 7px;
+    border-radius: 9px;
+    font-weight: 700;
+  }
+  .tk-grid-chip.first {
+    background: var(--surface-3);
+  }
+}
+
+/* «Нет отметки о выезде»: день выезда прошёл, итог неизвестен — блок выше всех, с тревожной полосой */
+.tk-unknownbox {
+  border-color: var(--tk-alert-line);
+  background: var(--tk-alert-bg);
+  margin-bottom: 16px;
+}
+.tk-unknownbox .tk-todaybox-title {
+  background: var(--tk-alert-line);
+  color: #fff;
+}
+.tk-nomove {
+  margin: 6px 0 0;
+}

@@ -63,7 +63,7 @@ function ReviewRow({ t, checked, onToggle, onOpen, onReply }: { t: Task; checked
         <div className="tk-badges">
           <SeverityBadge level={t.severity} name={t.severity_name} />
           <PointsBadge points={t.points} kind={t.class} />
-          {t.returned && <Mark tone="warn">Возврат</Mark>}
+          {t.repeat_appeal && <Mark tone="warn">Повторное обращение</Mark>}
           {wait && <Mark tone={(t.workdays_left ?? 1) <= 0 ? 'warn' : 'info'}>{wait}</Mark>}
         </div>
         <p className="tk-line">
@@ -349,7 +349,7 @@ export default function Review({ onChanged }: TaskTabProps) {
 
       <p className="tk-summary">
         Всего на рассмотрении — <b>{countTasks(data.counts.review)}</b>. {filtered ? 'Среди отобранных: ' : 'Из них: '}серьёзных (4 и 5) —{' '}
-        <b>{filtered ? data.counts.shown_urgent : data.counts.urgent}</b>, возвратов — <b>{filtered ? data.counts.shown_returned : data.counts.returned}</b>.
+        <b>{filtered ? data.counts.shown_urgent : data.counts.urgent}</b>, повторных обращений — <b>{filtered ? data.counts.shown_returned : data.counts.returned}</b>.
       </p>
 
       <div className="tk-filters" role="group" aria-label="Отбор заявок">

@@ -10,7 +10,7 @@ export function TaskMarks({ t }: { t: Task }) {
   return (
     <>
       {t.pinned && <Mark tone="warn">Закреплена</Mark>}
-      {t.returned && <Mark tone="warn">Возврат</Mark>}
+      {t.repeat_appeal && <Mark tone="warn">Повторное обращение</Mark>}
       {t.self_answer && <Mark>Отвечаем сами</Mark>}
       {t.stale && <Mark tone="warn">Проверьте, актуально ли</Mark>}
     </>
@@ -31,10 +31,9 @@ export function NormLine({ t }: { t: Task }) {
 function visitWords(v: TaskVisit, overdueDays: number): string {
   if (v.outcome) {
     const when = dayWords(v.arrived_at || v.planned_for);
-    const what = v.outcome === 'solved' ? 'проблема решена' : 'не решена';
+    const what = v.outcome_name || (v.outcome === 'solved' ? 'проблема решена' : 'не решена');
     return `${when} — ${what}${v.note ? `: ${v.note}` : ''}`;
   }
-  if (v.arrived_at) return `${dayWords(v.arrived_at)} — инспектор на месте, итог пока не отмечен`;
   if (!v.planned_for) return 'дата не назначена';
   return `назначен на ${dayWords(v.planned_for)} (${weekdayWords(v.planned_for)})${overdueDays > 0 ? ` — эта дата прошла ${countDays(overdueDays)} назад` : ''}`;
 }
@@ -96,6 +95,7 @@ function Body({ c }: { c: TaskCard }) {
           </>
         ) : null}
       </dl>
+      {c.unknown_text && <p className="tk-why">{c.unknown_text}</p>}
       {c.why && (
         <p className="tk-why">
           <b>Почему здесь:</b> {c.why}

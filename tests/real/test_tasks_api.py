@@ -133,18 +133,18 @@ def test_inspector_actions(c):
     r = c.post(f"/api/real/tasks/{a}/start", json={}, headers=h)
     assert r.status_code == 422 and "дату выезда" in r.json()["detail"]                    # без даты взять нельзя
     t = c.post(f"/api/real/tasks/{a}/start", json={"visit_date": today}, headers=h).json()["task"]
-    assert t["status"] == "in_work" and t["visit_planned"] == today and t["next_step"] == "arrive"
-    assert c.post(f"/api/real/tasks/{a}/resolve", json={"solved": True}, headers=h).status_code == 409    # сначала прибытие
+    assert t["status"] == "in_work" and t["visit_planned"] == today and t["next_step"] == "resolve"
+    assert not t["can_reschedule"]                                                          # в день выезда дату уже не поменять
+    assert c.post(f"/api/real/tasks/{a}/reschedule", json={"visit_date": today}, headers=h).status_code == 409
     r = c.post(f"/api/real/tasks/{a}/cant", json={"comment": ""}, headers=h)
     assert r.status_code == 422 and "почему" in r.json()["detail"]
     r = c.post(f"/api/real/tasks/{a}/cant", json={"comment": "Подрядчик выйдет только через две недели"}, headers=h)
     assert r.status_code == 200 and r.json()["task"]["cant_comment"] and r.json()["task"]["status"] == "in_work"
-    assert c.post(f"/api/real/tasks/{a}/arrive", headers=h).json()["task"]["next_step"] == "resolve"
     r = c.post(f"/api/real/tasks/{a}/resolve", json={"solved": False, "note": "Выдано предписание"}, headers=h)
     assert r.status_code == 422 and "повторного выезда" in r.json()["detail"]
     later = c.get("/api/real/tasks/my/calendar?days=4", headers=h).json()["days"][3]["date"]
     t = c.post(f"/api/real/tasks/{a}/resolve", json={"solved": False, "note": "Выдано предписание", "next_date": later}, headers=h).json()["task"]
-    assert t["status"] == "in_work" and t["repeat"] and t["visit_planned"] == later and t["next_step"] == "arrive"
+    assert t["status"] == "in_work" and t["repeat"] and t["visit_planned"] == later and t["next_step"] == "resolve" and t["repeat_visit"]
     assert a in {x["task_id"] for x in c.get("/api/real/tasks/my", headers=h).json()["sections"]["scheduled"]}
     card = c.get(f"/api/real/tasks/{a}", headers=h).json()
     assert [(v["no"], v["outcome"]) for v in card["visits"]] == [(1, "not_solved"), (2, None)]
@@ -152,7 +152,8 @@ def test_inspector_actions(c):
     c.post(f"/api/real/tasks/{b}/start", json={"visit_date": later}, headers=h)
     earlier = c.get("/api/real/tasks/my/calendar?days=2", headers=h).json()["days"][1]["date"]
     assert c.post(f"/api/real/tasks/{b}/reschedule", json={"visit_date": earlier}, headers=h).json()["task"]["visit_planned"] == earlier
-    c.post(f"/api/real/tasks/{b}/arrive", headers=h)
+    busy = c.get("/api/real/tasks/my/busy-days", headers=h).json()
+    assert busy["limit"] == 3 and busy["days"][earlier] >= 1 and max(busy["days"].values()) <= 3
     assert c.post(f"/api/real/tasks/{b}/resolve", json={"solved": True, "note": "Устранено", "effort_mark": "easier"},
                   headers=h).json()["task"]["status"] == "done"
     after = c.get("/api/real/tasks/my", headers=h).json()["me"]
@@ -244,3 +245,19 @@ def test_kaliningrad_street_directory_seed():
     assert r.get("Калининград", "А.Невского") == r.get("Калининград", "улица Александра Невского") == "Ленинградский район"
     assert r.get("Калининград", "УлКрасная") == "Центральный район" and r.get("Гурьевский округ", "Красная") is None
     assert norm_street("Пр-кт. Ленинский") == norm_street("Ленинский проспект") == "ленинский"
+
+
+def test_demo_inspectors_start_without_overdue_tasks(tmp_path, monkeypatch):
+    """Учебные данные: у инспектора нет истёкших сроков, пропущенных выездов и больше трёх выездов в день."""
+    c, _ = make(tmp_path, monkeypatch, True)
+    for n in range(1, 7):
+        r = c.get("/api/real/tasks/my", headers=_h(c, (f"inspektor{n}@anisim-site.ru", "worker123"))).json()
+        rows = [x for g in r["sections"].values() for x in g]
+        assert rows and not r["sections"]["unknown"], n
+        for x in rows:
+            assert x["days_left"] >= 0 and not x["visit_late"] and not x["visit_overdue_days"], (n, x["task_id"])
+        per_day: dict = {}
+        for x in rows:
+            if x["status"] == "in_work":
+                per_day[x["visit_planned"]] = per_day.get(x["visit_planned"], 0) + 1
+        assert max(per_day.values()) <= 3, (n, per_day)

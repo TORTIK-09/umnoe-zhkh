@@ -154,10 +154,9 @@ def _appeal(c, d: date, txt: str, group: str, house: int | None = None) -> int:
 
 
 def _close(c, t, uid, d, note="Устранено"):
-    """Весь путь инспектора: взял в работу с датой выезда, прибыл, проблема решена."""
+    """Весь путь инспектора: взял в работу с датой выезда, проблема решена."""
     if T.task_row(c, t)["status"] == "assigned":
         T.start(c, t, uid, d, d)
-    T.arrive(c, t, uid, d)
     return T.resolve(c, t, uid, d, True, note)
 
 
@@ -264,16 +263,12 @@ def test_visits_repeat_until_the_problem_is_solved(con):
     uid = T.task_row(con, t)["assignee_id"]
     T.start(con, t, uid, D, D + timedelta(days=1))
     with pytest.raises(T.TaskError):
-        T.resolve(con, t, uid, D + timedelta(days=1), True)                # сначала — прибытие
-    T.arrive(con, t, uid, D + timedelta(days=1))
-    with pytest.raises(T.TaskError):
         T.resolve(con, t, uid, D + timedelta(days=1), False, "Выдано предписание")           # нужна дата повторного выезда
     with pytest.raises(T.TaskError):
         T.resolve(con, t, uid, D + timedelta(days=1), False, "", D + timedelta(days=8))       # нужно написать, что сделано
     row = T.resolve(con, t, uid, D + timedelta(days=1), False, "Выдано предписание, срок 7 дней", D + timedelta(days=8))
-    assert row["status"] == "in_work" and row["visit_no"] == 2 and row["arrived_at"] is None
+    assert row["status"] == "in_work" and row["visit_no"] == 2
     assert row["visit_planned"] == T.iso(D + timedelta(days=8)) and row["visited_at"] == T.iso(D + timedelta(days=1))
-    T.arrive(con, t, uid, D + timedelta(days=8))
     row = T.resolve(con, t, uid, D + timedelta(days=8), True, "Предписание исполнено")
     assert row["status"] == "done" and row["result"] == "solved"
     assert [(v["no"], v["outcome"]) for v in T.visits_of(con, t)] == [(1, "not_solved"), (2, "solved")]
@@ -289,17 +284,64 @@ def test_overdue_task_stays_open_with_its_inspector(con):
     assert _close(con, t, uid, late)["status"] == "done"                    # решать всё равно нужно
 
 
-def test_visit_date_can_be_moved_until_arrival(con):
+def test_visit_date_can_be_moved_no_later_than_two_days_before(con):
+    t = _appeal(con, D, "Течёт кровля", "roof")
+    T.promote(con, [t], D)
+    uid = T.task_row(con, t)["assignee_id"]
+    T.start(con, t, uid, D, D + timedelta(days=2))
+    assert T.can_reschedule(T.task_row(con, t), D)
+    assert T.reschedule(con, t, uid, D, D + timedelta(days=3))["visit_planned"] == T.iso(D + timedelta(days=3))
+    assert con.execute(text("SELECT COUNT(*) FROM t_events WHERE kind = 'rescheduled' AND task_id = :t"), {"t": t}).scalar() == 1
+    assert T.visits_of(con, t)[0]["planned_for"] == T.iso(D + timedelta(days=3))
+    for today in (D + timedelta(days=2), D + timedelta(days=3)):               # за день до выезда и в день выезда — уже нельзя
+        assert not T.can_reschedule(T.task_row(con, t), today)
+        with pytest.raises(T.TaskError, match="не позже чем за 2 дня"):
+            T.reschedule(con, t, uid, today, D + timedelta(days=9))
+
+
+def test_no_more_than_three_visits_a_day(con):
+    con.execute(text("UPDATE portal_users SET active = 0 WHERE user_id = 2"))
+    ids = [_appeal(con, D, "Не убирают подъезд", "common", house=40 + n) for n in range(5)]
+    T.promote(con, ids, D)
+    day3 = D + timedelta(days=3)
+    for t in ids[:3]:
+        T.start(con, t, 1, D, day3)
+    with pytest.raises(T.TaskError, match="уже 3 выезда"):
+        T.start(con, ids[3], 1, D, day3)
+    assert T.busy_days(con, 1, D, D + timedelta(days=10)) == {T.iso(day3): 3}
+    T.start(con, ids[3], 1, D, D + timedelta(days=6))
+    with pytest.raises(T.TaskError, match="уже 3 выезда"):                      # перенести на полный день тоже нельзя
+        T.reschedule(con, ids[3], 1, D, day3)
+    with pytest.raises(T.TaskError, match="уже 3 выезда"):                      # и повторный выезд на него не назначить
+        T.resolve(con, ids[3], 1, D, False, "Выдано предписание", day3)
+    T.reschedule(con, ids[0], 1, D, D + timedelta(days=7))                     # место освободилось
+    T.start(con, ids[4], 1, D, day3)
+    assert sum(1 for r in T.replan(con, 1, D) if r["status"] == "assigned" and r["bucket"] == "today") <= T.VISITS_PER_DAY
+
+
+def test_missed_mark_makes_the_task_unknown(con):
     t = _appeal(con, D, "Течёт кровля", "roof")
     T.promote(con, [t], D)
     uid = T.task_row(con, t)["assignee_id"]
     T.start(con, t, uid, D, D + timedelta(days=1))
-    assert T.reschedule(con, t, uid, D, D + timedelta(days=3))["visit_planned"] == T.iso(D + timedelta(days=3))
-    assert con.execute(text("SELECT COUNT(*) FROM t_events WHERE kind = 'rescheduled' AND task_id = :t"), {"t": t}).scalar() == 1
-    assert T.visits_of(con, t)[0]["planned_for"] == T.iso(D + timedelta(days=3))
-    T.arrive(con, t, uid, D + timedelta(days=3))
+    assert T.tick(con, D + timedelta(days=1))["unknown"] == 0                  # в день выезда до конца суток ещё можно отметить
+    assert T.tick(con, D + timedelta(days=2))["unknown"] == 1
+    row = T.task_row(con, t)
+    assert row["status"] == "unknown" and T.visits_of(con, t)[0]["outcome"] == "unknown"
+    plan = T.replan(con, uid, D + timedelta(days=2))
+    assert plan[0]["task_id"] == t and plan[0]["bucket"] == "today" and "итог не отмечен" in plan[0]["why"]
     with pytest.raises(T.TaskError):
-        T.reschedule(con, t, uid, D + timedelta(days=3), D + timedelta(days=5))
+        T.reschedule(con, t, uid, D + timedelta(days=2), D + timedelta(days=9))
+    with pytest.raises(T.TaskError, match="что было на месте"):
+        T.resolve(con, t, uid, D + timedelta(days=2), True)                    # позже — только с пояснением
+    with pytest.raises(T.TaskError, match="почему выезда не было"):
+        T.no_visit(con, t, uid, D + timedelta(days=2), "", D + timedelta(days=4))
+    row = T.no_visit(con, t, uid, D + timedelta(days=2), "Машина была в ремонте", D + timedelta(days=4))
+    assert row["status"] == "in_work" and row["visit_no"] == 1 and row["visit_planned"] == T.iso(D + timedelta(days=4))
+    assert [(v["no"], v["outcome"]) for v in T.visits_of(con, t)] == [(1, "missed"), (1, None)]
+    T.tick(con, D + timedelta(days=5))
+    row = T.resolve(con, t, uid, D + timedelta(days=5), True, "Кровлю починили, течи нет")
+    assert row["status"] == "done" and "Отмечено позже" in T.visits_of(con, t)[-1]["note"]
 
 
 def test_list_puts_dated_visits_first_and_calendar_splits_first_and_repeat(con):
@@ -311,7 +353,6 @@ def test_list_puts_dated_visits_first_and_calendar_splits_first_and_repeat(con):
     T.promote(con, [new, first, again, later], D)
     T.start(con, first, 1, D, D + timedelta(days=2))
     T.start(con, again, 1, D, D)
-    T.arrive(con, again, 1, D)
     T.resolve(con, again, 1, D, False, "Выдано предписание", D + timedelta(days=2))
     T.start(con, later, 1, D, D + timedelta(days=5))
     day2 = D + timedelta(days=2)
@@ -324,8 +365,10 @@ def test_list_puts_dated_visits_first_and_calendar_splits_first_and_repeat(con):
     cal = T.calendar(con, 1, day2, 5)
     assert [r["task_id"] for r in cal[0]["first"]] == [first] and [r["task_id"] for r in cal[0]["repeat"]] == [again]
     assert [r["task_id"] for r in cal[3]["first"]] == [later] and cal[1]["first"] == [] and cal[1]["repeat"] == []
-    cal = T.calendar(con, 1, D + timedelta(days=4), 3)                      # просроченные даты — в сегодняшнем дне
-    assert {r["task_id"] for r in cal[0]["first"] + cal[0]["repeat"]} == {first, again}
+    T.tick(con, D + timedelta(days=4))                                      # день выезда прошёл без отметки
+    cal = T.calendar(con, 1, D + timedelta(days=4), 3)
+    assert cal[0]["first"] == [] and cal[0]["repeat"] == []                 # такие заявки — «Неизвестно», а не «выезд сегодня»
+    assert {T.task_row(con, x)["status"] for x in (first, again)} == {"unknown"}
 
 
 # ------------------------------------------------------------------ план дня и защита
@@ -346,7 +389,7 @@ def test_urgent_every_day_cannot_postpone_forever(con):
             assert rows[roof]["bucket"] != "today" and not rows[roof]["pinned"], n
         else:
             assert rows[roof]["bucket"] == "today" and rows[roof]["pinned"]
-            assert rows[roof]["position"] < rows[prev]["position"]              # срочное — строкой ниже
+            assert rows[prev]["position"] < rows[roof]["position"]              # выше закреплённой — только авария и угроза людям
             assert rows[prev]["bucket"] == "today"
     assert T.task_row(con, roof)["assignee_id"] == 1                             # владелец не менялся
 
@@ -360,8 +403,27 @@ def test_task_close_to_deadline_is_pinned_and_first(con):
     con.execute(text("UPDATE portal_users SET active = 0 WHERE user_id != :u"), {"u": uid})
     T.promote(con, [b], late)
     rows = {r["task_id"]: r for r in T.replan(con, uid, late)}
-    assert rows[a]["pinned"] and rows[a]["position"] < rows[b]["position"]
-    assert "закреплена" in rows[a]["why"]
+    assert rows[a]["pinned"] and rows[a]["bucket"] == "today" and "закреплена" in rows[a]["why"]
+    assert rows[b]["position"] < rows[a]["position"]                            # срок не поднимает заявку выше угрозы людям
+    c2 = _appeal(con, late, "Не убирают подъезд", "common", house=77)
+    T.promote(con, [c2], late)
+    rows = {r["task_id"]: r for r in T.replan(con, uid, late)}
+    assert rows[a]["position"] < rows[c2]["position"]                           # а среди обычных закреплённая — первая
+
+
+def test_overdue_ordinary_task_never_outranks_emergency_or_threat(con):
+    con.execute(text("UPDATE portal_users SET active = 0 WHERE user_id = 2"))
+    old = _appeal(con, D, "Не убирают подъезд", "common", house=50)
+    T.promote(con, [old], D)
+    late = D + timedelta(days=45)                                                # срок истёк 15 дней назад
+    fire = _appeal(con, late, "Прорвало трубу, заливает подвал, вода прибывает", "water", house=51)
+    gas = _appeal(con, late, "Запах газа в подъезде", "gas", house=52)
+    T.promote(con, [fire, gas], late)
+    rows = {r["task_id"]: r for r in T.replan(con, 1, late)}
+    assert rows[fire]["sev_now"] == 5 and rows[gas]["sev_now"] >= 4
+    assert rows[old]["priority"] <= T.TOP_REST < rows[gas]["priority"]
+    assert max(rows[fire]["position"], rows[gas]["position"]) < rows[old]["position"]
+    assert rows[fire]["position"] <= rows[gas]["position"] or rows[gas]["sev_now"] == 5
 
 
 def test_reserve_is_kept_for_urgent(con):
@@ -399,3 +461,12 @@ def test_seed_fills_states_without_sending_letters(con):
     # срок — 30 дней с поступления, у каждой заявки
     assert con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE due_at IS NULL OR "
                             "julianday(due_at) - julianday(created_at) != 30")).scalar() == 0
+
+
+def test_complaint_after_inspector_closed_the_task_is_a_repeat_appeal(con):
+    first = _appeal(con, D, "Течёт кровля", "roof", house=60)
+    T.promote(con, [first], D)
+    _close(con, first, T.task_row(con, first)["assignee_id"], D + timedelta(days=2))
+    again = _appeal(con, D + timedelta(days=10), "Снова течёт кровля", "roof", house=60)
+    row = T.task_row(con, again)
+    assert row["returned"]                                  # раньше так считалось только после ответа «решено» или «принято»

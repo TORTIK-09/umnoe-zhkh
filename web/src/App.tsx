@@ -164,7 +164,7 @@ function Shell({
   const [switching, setSwitching] = useState<'to-side' | 'to-top' | null>(null);
   useEffect(() => {
     if (!switching) return;
-    const t = window.setTimeout(() => setSwitching(null), 460);
+    const t = window.setTimeout(() => setSwitching(null), 600);
     return () => window.clearTimeout(t);
   }, [switching]);
 

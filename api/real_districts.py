@@ -15,7 +15,7 @@ def refresh_tasks(con) -> int:
     n = 0
     for tid, mun, street, old in con.execute(text(
             "SELECT t.task_id, t.municipality, h.street, t.district FROM t_tasks t JOIN houses h ON h.house_id = t.house_id "
-            "WHERE t.status IN ('review', 'assigned', 'in_work')")).fetchall():
+            "WHERE t.status IN ('review', 'assigned', 'in_work', 'unknown')")).fetchall():
         new = where.get(mun, street)
         if new != old:
             con.execute(text("UPDATE t_tasks SET district = :d WHERE task_id = :t"), {"d": new, "t": tid})

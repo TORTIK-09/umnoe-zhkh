@@ -1,10 +1,44 @@
-// Спека 4: окна инспектора вокруг выезда — «Взять в работу» с датой, «Перенести дату», «Я на месте»,
-// «Проблема решена», «Не решена» (с датой повторного выезда), «Не успеваю».
+// Окна инспектора вокруг выезда — «Взять в работу» с датой, «Перенести дату», «Проблема решена»,
+// «Не решена» (с датой повторного выезда), «Выезда не было», «Не успеваю».
+// На один день — не больше трёх выездов: занятые дни в окнах выбрать нельзя.
 // Ими пользуются вкладки «Заявки» и «Календарь».
 import { useEffect, useId, useState } from 'react';
 import { tasksApi } from './api';
 import type { EffortMark, Task } from './api';
 import { ConfirmDialog, addDays, dayFull, dayNear, dayWords } from './kit';
+
+// --- занятые дни ----------------------------------------------------------------
+
+/** Сколько выездов уже стоит на каждый день и сколько можно. */
+export interface Busy {
+  limit: number;
+  days: Record<string, number>;
+}
+const NO_BUSY: Busy = { limit: 3, days: {} };
+
+/** Занятость дней инспектора; заявка, которую переносим, в счёт не идёт. Нет ответа — сервер всё равно проверит. */
+function useBusy(taskId?: number): Busy {
+  const [busy, setBusy] = useState<Busy>(NO_BUSY);
+  useEffect(() => {
+    let alive = true;
+    tasksApi
+      .busyDays(taskId)
+      .then((r) => {
+        if (alive) setBusy({ limit: r.limit, days: r.days });
+      })
+      .catch(() => {
+        /* без занятости окно работает: полный день не даст выбрать сервер */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [taskId]);
+  return busy;
+}
+
+function isFull(busy: Busy, iso: string): boolean {
+  return (busy.days[iso] ?? 0) >= busy.limit;
+}
 
 // --- рабочие дни ----------------------------------------------------------------
 
@@ -77,6 +111,7 @@ function DateField({
   min,
   chips,
   workdays,
+  busy,
 }: {
   label: string;
   value: string;
@@ -86,16 +121,19 @@ function DateField({
   min: string;
   chips: Chip[];
   workdays: Workdays;
+  busy: Busy;
 }) {
   const id = useId();
   const early = value !== '' && value < min;
+  const full = value !== '' && isFull(busy, value);
   return (
     <div className="tk-field tk-datefield">
       <label htmlFor={id}>{label}</label>
       <div className="tk-chips" role="group" aria-label="Быстрый выбор даты">
         {chips.map((c) => (
-          <button key={c.value} type="button" className={`tk-chip${value === c.value ? ' on' : ''}`} aria-pressed={value === c.value} onClick={() => onChange(c.value)}>
+          <button key={c.value} type="button" className={`tk-chip${value === c.value ? ' on' : ''}`} aria-pressed={value === c.value} disabled={isFull(busy, c.value)} onClick={() => onChange(c.value)}>
             {c.label}
+            {isFull(busy, c.value) ? ' — занято' : ''}
           </button>
         ))}
       </div>
@@ -105,10 +143,15 @@ function DateField({
         <div className="tk-field-note">Дата не выбрана. Нажмите кнопку с днём или выберите день в поле.</div>
       ) : early ? (
         <div className="tk-date-chosen tk-date-bad">{min === today ? 'Этот день уже прошёл — выберите сегодня или позже.' : 'Повторный выезд можно назначить на завтра или позже.'}</div>
+      ) : full ? (
+        <div className="tk-date-chosen tk-date-bad">
+          На {dayWords(value)} у вас уже {busy.limit} выезда — больше на один день назначить нельзя. Выберите другой день.
+        </div>
       ) : (
         <div className="tk-date-chosen">
           Выбрано: <b>{dayFull(value, today)}</b>
           {isWorkday(workdays, value) ? '' : ' — это выходной день'}
+          {busy.days[value] ? ` · выездов в этот день уже ${busy.days[value]} из ${busy.limit}` : ''}
         </div>
       )}
     </div>
@@ -129,11 +172,12 @@ interface DialogProps {
 /** «Взять в работу»: без даты выезда взять нельзя. */
 export function TakeDialog({ task, today, workdays, onDone, onCancel }: DialogProps) {
   const [date, setDate] = useState(task.bucket === 'today' ? today : addDays(today, 1));
+  const busy = useBusy();
   return (
     <ConfirmDialog
       title="Взять в работу"
       confirmLabel="Взять в работу"
-      canConfirm={date !== '' && date >= today}
+      canConfirm={date !== '' && date >= today && !isFull(busy, date)}
       onCancel={onCancel}
       onConfirm={async () => {
         await tasksApi.start(task.task_id, date);
@@ -141,21 +185,22 @@ export function TakeDialog({ task, today, workdays, onDone, onCancel }: DialogPr
       }}
     >
       <p className="tk-dialog-address">{task.address}</p>
-      <DateField label="Когда планируете выезд?" value={date} onChange={setDate} today={today} min={today} chips={nearChips(today, workdays)} workdays={workdays} />
-      <p className="tk-line">Дату потом можно перенести — кнопкой «Перенести дату» в заявке или в календаре.</p>
+      <DateField label="Когда планируете выезд?" value={date} onChange={setDate} today={today} min={today} chips={nearChips(today, workdays)} workdays={workdays} busy={busy} />
+      <p className="tk-line">Перенести дату можно не позже чем за 2 дня до выезда. Итог выезда нужно отметить в тот же день.</p>
     </ConfirmDialog>
   );
 }
 
-/** «Перенести дату» — первого или повторного выезда, пока не отмечено прибытие. */
+/** «Перенести дату» — первого или повторного выезда, не позже чем за два дня до него. */
 export function RescheduleDialog({ task, today, workdays, onDone, onCancel }: DialogProps) {
   const current = task.visit_planned ?? '';
   const [date, setDate] = useState(current >= today ? current : '');
+  const busy = useBusy(task.task_id);
   return (
     <ConfirmDialog
       title="Перенести дату выезда"
       confirmLabel="Перенести"
-      canConfirm={date !== '' && date >= today && date !== current}
+      canConfirm={date !== '' && date >= today && date !== current && !isFull(busy, date)}
       onCancel={onCancel}
       onConfirm={async () => {
         await tasksApi.reschedule(task.task_id, date);
@@ -166,31 +211,34 @@ export function RescheduleDialog({ task, today, workdays, onDone, onCancel }: Di
       <p className="tk-line">
         Сейчас {task.repeat ? 'повторный выезд' : 'выезд'} назначен на <b>{current ? dayFull(current, today) : 'дату, которая не указана'}</b>.
       </p>
-      <DateField label="Новая дата выезда" value={date} onChange={setDate} today={today} min={today} chips={nearChips(today, workdays)} workdays={workdays} />
+      <DateField label="Новая дата выезда" value={date} onChange={setDate} today={today} min={today} chips={nearChips(today, workdays)} workdays={workdays} busy={busy} />
       {date !== '' && date === current && <p className="tk-field-note">Это та же дата. Чтобы перенести, выберите другой день.</p>}
       <p className="tk-line">Заявка остаётся у вас. Перенос запишется в её историю.</p>
     </ConfirmDialog>
   );
 }
 
-/** «Я на месте» — короткое подтверждение. */
-export function ArriveDialog({ task, today, onDone, onCancel }: Omit<DialogProps, 'workdays'>) {
-  const early = !!task.visit_planned && task.visit_planned > today;
+/** Из «Неизвестно»: выезда не было — причина и новая дата. */
+export function NoVisitDialog({ task, today, workdays, onDone, onCancel }: DialogProps) {
+  const [date, setDate] = useState('');
+  const busy = useBusy(task.task_id);
   return (
     <ConfirmDialog
-      title="Я на месте"
-      confirmLabel="Да, я на месте"
+      title="Выезда не было"
+      confirmLabel="Сохранить и назначить новую дату"
+      textLabel="Почему выезда не было"
+      textRequired
+      textMinLength={5}
+      canConfirm={date !== '' && date >= today && !isFull(busy, date)}
       onCancel={onCancel}
-      onConfirm={async () => {
-        await tasksApi.arrive(task.task_id);
-        onDone(`Отмечено: вы на месте по адресу ${task.address}. После осмотра отметьте, решена ли проблема.`);
+      onConfirm={async (reason) => {
+        await tasksApi.noVisit(task.task_id, reason, date);
+        onDone(`Записано: выезда не было. Новая дата по адресу ${task.address} — ${dayNear(date, today)}.`);
       }}
+      after={<DateField label="Новая дата выезда (обязательно)" value={date} onChange={setDate} today={today} min={today} chips={nearChips(today, workdays)} workdays={workdays} busy={busy} />}
     >
       <p className="tk-dialog-address">{task.address}</p>
-      <p className="tk-line">
-        В заявке запишется, что вы прибыли на место сегодня.
-        {early ? ` Выезд был назначен на ${dayWords(task.visit_planned)} — вы отмечаете прибытие раньше.` : ''} Убрать эту отметку потом нельзя.
-      </p>
+      <p className="tk-line">Причина и новая дата запишутся в историю заявки. Администратор увидит, что выезд не состоялся.</p>
     </ConfirmDialog>
   );
 }
@@ -209,7 +257,9 @@ export function SolvedDialog({ task, onDone, onCancel }: Omit<DialogProps, 'work
     <ConfirmDialog
       title="Проблема решена"
       confirmLabel="Да, проблема решена"
-      textLabel="Комментарий: что сделано"
+      textLabel={task.unknown ? 'Что было на месте (обязательно: итог отмечается позже дня выезда)' : 'Комментарий: что сделано'}
+      textRequired={task.unknown}
+      textMinLength={5}
       onCancel={onCancel}
       onConfirm={async (note) => {
         await tasksApi.resolve(task.task_id, { solved: true, note, effort_mark: effort || undefined });
@@ -241,6 +291,7 @@ export function SolvedDialog({ task, onDone, onCancel }: Omit<DialogProps, 'work
 /** «Не решена»: что сделано и дата повторного выезда — обязательно. */
 export function NotSolvedDialog({ task, today, workdays, onDone, onCancel }: DialogProps) {
   const [date, setDate] = useState('');
+  const busy = useBusy(task.task_id);
   const min = addDays(today, 1);
   const chips: Chip[] = [
     { label: 'Через 3 дня', value: addDays(today, 3) },
@@ -255,14 +306,14 @@ export function NotSolvedDialog({ task, today, workdays, onDone, onCancel }: Dia
       textRequired
       textMinLength={5}
       textPlaceholder="например: выдано предписание, управляющая компания должна заменить стояк"
-      canConfirm={date !== '' && date >= min}
+      canConfirm={date !== '' && date >= min && !isFull(busy, date)}
       onCancel={onCancel}
       onConfirm={async (note) => {
         await tasksApi.resolve(task.task_id, { solved: false, note, next_date: date });
         onDone(`Записано. Повторный выезд по адресу ${task.address} — ${dayNear(date, today)}. Заявка остаётся у вас.`);
       }}
       after={
-        <DateField label="Дата повторного выезда (обязательно)" value={date} onChange={setDate} today={today} min={min} chips={chips} workdays={workdays} />
+        <DateField label="Дата повторного выезда (обязательно)" value={date} onChange={setDate} today={today} min={min} chips={chips} workdays={workdays} busy={busy} />
       }
     >
       <p className="tk-dialog-address">{task.address}</p>
