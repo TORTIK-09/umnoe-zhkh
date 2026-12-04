@@ -1,0 +1,900 @@
+"""Заявки инспектора: состояния, сроки, серьёзность, объём работы, распределение, план дня.
+
+Спека: docs/specs/04-raspredelenie-zayavok.md. Здесь — общая основа для всех четырёх частей:
+таблицы t_*, единственный способ сменить состояние заявки (set_status) и чистые функции расчёта.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
+
+from sqlalchemy import text
+
+from .workdays import add_workdays, is_workday
+
+HERE = Path(__file__).parent
+
+# ------------------------------------------------------------------ настройки (стартовые значения)
+ANSWER_DAYS = 3          # рабочих дней на ответ муниципалитета и УК
+REDIRECT_DAYS = 7        # дней на перенаправление заявки не по теме
+DUE_DAYS = 30            # срок инспектора от передачи
+VISIT_DAYS = 4           # желаемый срок выезда
+RETURN_DAYS = 30         # окно «возврата» после «решено» и «принято»
+EMERGENCY_FRESH_DAYS = 3  # сколько дней авария остаётся аварией
+CAPACITY = 8             # условная норма баллов в день
+RESERVE = 0.25           # доля дня под срочное
+W_MIX = 0.5              # вес ровного состава по видам работы
+W_PIN = 1.0              # вес занятости закреплёнными (для срочных заявок)
+PIN_AFTER_DAYS = 4       # закрепление на 5-й день после первого сдвига
+PIN_DEADLINE_DAYS = 7    # закрепление за 7 дней до срока
+SEV_BASE = {5: 100, 4: 60, 3: 30, 2: 15, 1: 10}
+AGE, DEADLINE, VISIT = 3, 15, 5
+CANT_PER_DAY = 2
+WINDOW_DAYS = 40         # за сколько дней до «сегодня» обращения становятся заявками при первом запуске
+
+OPEN = ("assigned", "in_work")
+CLOSED = ("resolved_reply", "accepted", "withdrawn", "rejected", "redirected", "done")
+STATUS_NAMES = {
+    "review": "На рассмотрении", "resolved_reply": "Решено по ответу", "accepted": "Принята исполнителем",
+    "withdrawn": "Отозвана", "rejected": "Отклонена", "redirected": "Перенаправлена",
+    "assigned": "У инспектора", "in_work": "В работе", "done": "Закрыта",
+}
+SEVERITY_NAMES = {5: "авария", 4: "угроза людям", 3: "серьёзно", 2: "обычная", 1: "мелочь"}
+REPLY_NAMES = {"none": "нет ответа", "accepted": "принято", "solved": "решено", "not_solved": "не решено"}
+
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS t_tasks (
+        task_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        appeal_id INTEGER NOT NULL UNIQUE,
+        house_id INTEGER, municipality TEXT, address TEXT,
+        group_code TEXT, channel TEXT,
+        status TEXT NOT NULL,
+        severity INTEGER NOT NULL, severity_evidence TEXT, norm_key TEXT,
+        points INTEGER NOT NULL, points_manual INTEGER, class TEXT NOT NULL,
+        out_of_scope INTEGER NOT NULL DEFAULT 0, returned INTEGER NOT NULL DEFAULT 0,
+        self_answer INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL, answer_until TEXT, redirect_until TEXT,
+        promoted_at TEXT, due_at TEXT, visit_due TEXT, visited_at TEXT,
+        assignee_id INTEGER, assigned_at TEXT, started_at TEXT, done_at TEXT, closed_at TEXT,
+        planned_on TEXT, first_postponed_at TEXT, moves INTEGER NOT NULL DEFAULT 0,
+        result TEXT, result_text TEXT, effort_mark TEXT,
+        close_reason TEXT, withdrawn_by TEXT, applicant_email TEXT,
+        cant_comment TEXT, cant_at TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS t_events (
+        event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL, at TEXT NOT NULL, day TEXT,
+        actor_id INTEGER, source TEXT NOT NULL, kind TEXT NOT NULL,
+        from_user INTEGER, to_user INTEGER, reason TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS t_letters (
+        letter_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL, to_kind TEXT NOT NULL, to_email TEXT,
+        subject TEXT, body TEXT, created_at TEXT, sent_at TEXT, answer_until TEXT,
+        reply TEXT NOT NULL DEFAULT 'none', reply_at TEXT, reply_source TEXT, reply_actor INTEGER
+    )""",
+    """CREATE TABLE IF NOT EXISTS t_inspectors (
+        user_id INTEGER PRIMARY KEY, capacity INTEGER NOT NULL DEFAULT 8, absent INTEGER NOT NULL DEFAULT 0
+    )""",
+    """CREATE TABLE IF NOT EXISTS t_load_daily (
+        date TEXT NOT NULL, user_id INTEGER NOT NULL,
+        points_open INTEGER, tasks_open INTEGER,
+        n_paper INTEGER, n_simple INTEGER, n_survey INTEGER, n_heavy INTEGER,
+        points_done INTEGER, tasks_done INTEGER,
+        PRIMARY KEY (date, user_id)
+    )""",
+    "CREATE TABLE IF NOT EXISTS t_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS ix_tt_status ON t_tasks(status)",
+    "CREATE INDEX IF NOT EXISTS ix_tt_assignee ON t_tasks(assignee_id, status)",
+    "CREATE INDEX IF NOT EXISTS ix_tt_house ON t_tasks(house_id, group_code)",
+    "CREATE INDEX IF NOT EXISTS ix_te_task ON t_events(task_id)",
+    "CREATE INDEX IF NOT EXISTS ix_tl_task ON t_letters(task_id)",
+)
+
+
+def ensure_schema(con) -> None:
+    for stmt in SCHEMA:
+        con.execute(text(stmt))
+
+
+def iso(d: date | None) -> str | None:
+    return d.isoformat() if d else None
+
+
+def day(s: str | None) -> date | None:
+    return date.fromisoformat(s[:10]) if s else None
+
+
+# ------------------------------------------------------------------ словари
+@lru_cache(maxsize=1)
+def rules() -> dict:
+    cfg = json.loads((HERE / "complexity.json").read_text(encoding="utf-8"))
+    norms = json.loads((HERE / "norms.json").read_text(encoding="utf-8"))
+    sev = cfg["severity"]
+
+    def rx(words):
+        return re.compile("|".join(f"(?:{w})" for w in words).replace("ё", "е"))
+
+    return {
+        "cfg": cfg,
+        "group_names": cfg["group_names"],
+        "out_of_scope": set(cfg["out_of_scope_groups"]),
+        "demo_groups": cfg["demo_topic_to_group"],
+        "classes": cfg["points"]["classes"],
+        "by_group": cfg["points"]["by_group"],
+        "paper": rx(cfg["points"]["paper_words"]),
+        "heavy": rx(cfg["points"]["heavy_words"]),
+        "serious": set(sev["serious_groups"]),
+        "minor_groups": set(sev["minor_groups"]),
+        "emergency": rx(sev["emergency"]), "threat": rx(sev["threat"]), "wear": rx(sev["wear"]),
+        "minor": rx(sev["minor"]), "status": rx(sev["status"]),
+        "negation": rx(sev["negation"]), "past": rx(sev["past"]), "vulnerable": rx(sev["vulnerable"]),
+        "norms": [dict(n, rx=rx(n["words"])) for n in norms["items"]],
+        "norm_source": norms["source"],
+    }
+
+
+def group_name(code: str | None) -> str:
+    return rules()["group_names"].get(code or "other", code or "Прочее")
+
+
+def norm_info(key: str | None) -> dict | None:
+    if not key:
+        return None
+    for n in rules()["norms"]:
+        if n["key"] == key:
+            return {"key": key, "label": n["label"], "what": n["what"], "source": rules()["norm_source"]}
+    return None
+
+
+# ------------------------------------------------------------------ серьёзность и объём работы
+def _live_match(rx: re.Pattern, low: str, r: dict) -> re.Match | None:
+    """Первое совпадение, которое не отрицается и не относится к прошлому."""
+    for m in rx.finditer(low):
+        before = low[max(0, m.start() - 28):m.start()]
+        start = max(low.rfind(".", 0, m.start()), low.rfind("!", 0, m.start()), low.rfind("?", 0, m.start())) + 1
+        end = min([i for i in (low.find(".", m.end()), low.find("!", m.end()), low.find("?", m.end())) if i >= 0] or [len(low)])
+        sentence = low[start:end]
+        if r["negation"].search(before[-14:]) or r["past"].search(sentence):
+            continue
+        return m
+    return None
+
+
+def _quote(text_: str, m: re.Match, width: int = 70) -> str:
+    a, b = max(0, m.start() - width), min(len(text_), m.end() + width)
+    q = " ".join(text_[a:b].split())
+    return ("…" if a > 0 else "") + q + ("…" if b < len(text_) else "")
+
+
+@dataclass
+class Grade:
+    severity: int
+    evidence: str | None
+    norm_key: str | None
+    points: int
+    cls: str
+
+
+def grade(text_: str, group_code: str | None, repeated: bool = False, many_voices: bool = False) -> Grade:
+    """Серьёзность 1–5 и объём работы в баллах по тексту и группе тем.
+
+    «Аварийное состояние» — статус, а не авария: само по себе даёт 3. Пятёрку даёт только то, что
+    происходит сейчас; отрицание и прошедшее время не считаются.
+    """
+    r = rules()
+    g = group_code or "other"
+    src = text_ or ""
+    low = src.lower().replace("ё", "е")          # длина строки не меняется — цитаты режем из исходного текста
+    sev, ev = 2, None
+    m = _live_match(r["emergency"], low, r)
+    if m:
+        sev, ev = 5, _quote(src, m)
+    else:
+        m = _live_match(r["threat"], low, r)
+        if m:
+            sev, ev = 4, _quote(src, m)
+        else:
+            m = _live_match(r["wear"], low, r) or r["status"].search(low)
+            if m:
+                sev, ev = 3, _quote(src, m)
+            elif g in r["serious"]:
+                sev = 3
+            elif g in r["minor_groups"] or r["minor"].search(low):
+                sev = 1
+    norm_key = None
+    for n in r["norms"]:
+        nm = _live_match(n["rx"], low, r)
+        if nm:
+            norm_key = n["key"]
+            if n["min_severity"] > sev:
+                sev, ev = n["min_severity"], _quote(src, nm)
+            elif ev is None:
+                ev = _quote(src, nm)
+            break
+    if sev == 3:                             # усилитель: 3 → 4; выше четвёрки поднимает только «сейчас»
+        vm = r["vulnerable"].search(low)
+        if vm or many_voices:
+            sev = 4
+            if vm:
+                ev = _quote(src, vm)
+    cls = r["by_group"].get(g, "simple")
+    if r["heavy"].search(low):
+        cls = "heavy"
+    elif r["paper"].search(low):
+        cls = "paper"
+    points = r["classes"][cls]["points"] + (1 if repeated else 0)
+    return Grade(sev, ev, norm_key, min(points, 6), cls)
+
+
+def effective_severity(severity: int, created: date, now: date) -> tuple[int, bool]:
+    """Авария старше трёх дней — уже не пятёрка: уровень 3 и пометка «проверить, актуально ли»."""
+    if severity == 5 and (now - created).days > EMERGENCY_FRESH_DAYS:
+        return 3, True
+    return severity, False
+
+
+# ------------------------------------------------------------------ распределение (чистая функция)
+@dataclass
+class Inspector:
+    user_id: int
+    capacity: int = CAPACITY
+    absent: bool = False
+    load: int = 0
+    by_class: dict = field(default_factory=dict)
+    pinned_today: int = 0
+    houses: set = field(default_factory=set)
+    name: str = ""
+
+
+def distribute(tasks: list[dict], inspectors: list[Inspector]) -> list[tuple[int, int, str]]:
+    """Кому отдать заявки. Возвращает [(task_id, user_id, причина)] и обновляет загрузку в inspectors.
+
+    Сначала ровный состав по видам работы, затем ровная сумма баллов. Округ не учитывается.
+    Без случайности: одинаковый вход даёт одинаковый результат.
+    """
+    pool = [i for i in inspectors if not i.absent]
+    if not pool:
+        return []
+    out = []
+    order = sorted(tasks, key=lambda t: (-int(t.get("severity") or 2), -int(t["points"]), int(t["task_id"])))
+    for t in order:
+        pts, cls, hid = int(t["points"]), t.get("class") or "simple", t.get("house_id")
+        same = [i for i in pool if hid is not None and hid in i.houses]
+        if same:
+            best, why = min(same, key=lambda i: (i.load / max(i.capacity, 1), i.user_id)), "тот же дом уже у этого инспектора"
+        else:
+            # число заявок этого вида в пересчёте на норму: у кого норма вдвое меньше, тому и заявок вдвое меньше
+            def share(i: Inspector) -> float:
+                return i.by_class.get(cls, 0) * CAPACITY / max(i.capacity, 1)
+
+            min_cls = min(share(i) for i in pool)
+            urgent = int(t.get("severity") or 2) >= 4
+
+            def cost(i: Inspector):
+                c = (i.load + pts) / max(i.capacity, 1) + W_MIX * (share(i) - min_cls)
+                if urgent:
+                    c += W_PIN * i.pinned_today / max(i.capacity, 1)
+                return (round(c, 6), i.user_id)
+
+            best = min(pool, key=cost)
+            why = "меньше всех таких заявок" if share(best) == min_cls and len({share(i) for i in pool}) > 1 \
+                else "наименьшая загрузка"
+        best.load += pts
+        best.by_class[cls] = best.by_class.get(cls, 0) + 1
+        if hid is not None:
+            best.houses.add(hid)
+        out.append((int(t["task_id"]), best.user_id, why))
+    return out
+
+
+# ------------------------------------------------------------------ план на день (чистая функция)
+def is_pinned(t: dict, today: date) -> bool:
+    fp, due = day(t.get("first_postponed_at")), day(t.get("due_at"))
+    if fp and (today - fp).days >= PIN_AFTER_DAYS:
+        return True
+    return bool(due and (due - today).days <= PIN_DEADLINE_DAYS)
+
+
+def priority(t: dict, today: date) -> float:
+    sev, _ = effective_severity(int(t["severity"]), day(t["created_at"]), today)
+    p = SEV_BASE.get(sev, 15)
+    assigned, due, vd = day(t.get("assigned_at")), day(t.get("due_at")), day(t.get("visit_due"))
+    if assigned:
+        p += AGE * max(0, (today - assigned).days)
+    if due:
+        p += DEADLINE * max(0, PIN_DEADLINE_DAYS - (due - today).days)
+    if vd and not t.get("visited_at") and today > vd:
+        p += VISIT * (today - vd).days
+    if t.get("returned"):
+        p += 10
+    return float(p)
+
+
+def days_word(n: int) -> str:
+    """«1 день», «3 дня», «5 дней»."""
+    n = abs(int(n))
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} день"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} дня"
+    return f"{n} дней"
+
+
+def why(t: dict, today: date) -> str:
+    """Одна фраза: почему заявка стоит на этом месте."""
+    sev, stale = effective_severity(int(t["severity"]), day(t["created_at"]), today)
+    due, fp, vd = day(t.get("due_at")), day(t.get("first_postponed_at")), day(t.get("visit_due"))
+    left = (due - today).days if due else None
+    if t.get("status") == "in_work":
+        return "Вы взяли её в работу"
+    if left is not None and left < 0:
+        return f"Срок истёк {days_word(-left)} назад"
+    if left is not None and left <= PIN_DEADLINE_DAYS:
+        return ("Сегодня последний день срока" if left == 0 else f"До срока {days_word(left)}") + " — закреплена, откладывать нельзя"
+    if fp and (today - fp).days >= PIN_AFTER_DAYS:
+        return "Её сдвигали срочными 4 дня — закреплена, сегодня нужно сделать"
+    if sev == 5:
+        return "Авария: происходит сейчас"
+    if sev == 4:
+        return "Угроза людям"
+    if stale:
+        return "Была авария, прошло больше 3 дней — проверьте, актуально ли"
+    if t.get("returned"):
+        return "Возврат: по этому дому уже отвечали «решено», а жалоба пришла снова"
+    if vd and not t.get("visited_at") and today > vd:
+        return f"Выезд желателен был {days_word((today - vd).days)} назад"
+    if fp:
+        return "Её уже сдвигали срочными — поднята выше"
+    return "По очереди: серьёзность и срок"
+
+
+def plan(tasks: list[dict], capacity: int, today: date) -> list[dict]:
+    """Раскладка заявок инспектора на «сегодня», «завтра», «позже».
+
+    Возвращает строки с полями bucket, pinned, priority, why, position. Закреплённые и взятые в работу
+    идут первыми; новое срочное встаёт строкой ниже них. Четверть дня утром не занимается — под срочное.
+    """
+    rows = []
+    for t in tasks:
+        sev, stale = effective_severity(int(t["severity"]), day(t["created_at"]), today)
+        rows.append(dict(t, pinned=is_pinned(t, today), priority=priority(t, today), sev_now=sev, stale=stale,
+                         pts=int(t.get("points_manual") or t["points"])))
+    rows.sort(key=lambda r: (0 if r["status"] == "in_work" else 1 if r["pinned"] else 2, -r["priority"], r["task_id"]))
+    cap = max(int(capacity), 1)
+    soft = cap * (1 - RESERVE)
+    used_today = used_tomorrow = 0
+    for pos, r in enumerate(rows):
+        pts = r["pts"]
+        if r["status"] == "in_work" or r["pinned"]:
+            bucket = "today"
+        elif r["sev_now"] >= 4 and used_today + pts <= cap:
+            bucket = "today"
+        elif used_today + pts <= soft or used_today == 0:
+            bucket = "today"
+        elif used_tomorrow + pts <= cap or used_tomorrow == 0:
+            bucket = "tomorrow"
+        else:
+            bucket = "later"
+        if bucket == "today":
+            used_today += pts
+        elif bucket == "tomorrow":
+            used_tomorrow += pts
+        r["bucket"], r["position"], r["why"] = bucket, pos, why(r, today)
+    return rows
+
+
+# ------------------------------------------------------------------ история и письма
+def log_event(con, task_id: int, kind: str, actor_id: int | None = None, source: str = "system",
+              reason: str | None = None, from_user: int | None = None, to_user: int | None = None,
+              today: date | None = None) -> None:
+    """Запись в историю заявки: кто, когда, что. Почту заявителя сюда не пишем."""
+    con.execute(text(
+        "INSERT INTO t_events (task_id, at, day, actor_id, source, kind, from_user, to_user, reason) "
+        "VALUES (:t, :at, :day, :a, :s, :k, :f, :to, :r)"),
+        {"t": task_id, "at": datetime.now().isoformat(timespec="seconds"), "day": iso(today), "a": actor_id,
+         "s": source, "k": kind, "f": from_user, "to": to_user, "r": reason})
+
+
+def queue_letter(con, task_id: int, to_kind: str, to_email: str | None, subject: str, body: str,
+                 today: date | None = None, answer_until: date | None = None) -> int:
+    """Кладёт письмо в t_letters неотправленным (sent_at пуст). Отправляет часть «Письма»."""
+    res = con.execute(text(
+        "INSERT INTO t_letters (task_id, to_kind, to_email, subject, body, created_at, answer_until) "
+        "VALUES (:t, :k, :e, :s, :b, :c, :u)"),
+        {"t": task_id, "k": to_kind, "e": to_email, "s": subject, "b": body, "c": iso(today), "u": iso(answer_until)})
+    log_event(con, task_id, "letter_queued", reason=to_kind, today=today)
+    return int(res.lastrowid)
+
+
+def task_row(con, task_id: int) -> dict | None:
+    r = con.execute(text("SELECT * FROM t_tasks WHERE task_id = :t"), {"t": task_id}).mappings().first()
+    return dict(r) if r else None
+
+
+class TaskError(Exception):
+    """Действие невозможно; текст — для человека."""
+
+    def __init__(self, message: str, status: int = 409):
+        super().__init__(message)
+        self.status = status
+
+
+def set_status(con, task_id: int, status: str, today: date, actor_id: int | None = None, source: str = "system",
+               kind: str | None = None, reason: str | None = None, **cols) -> dict:
+    """Единственный способ сменить состояние заявки: пишет колонки и историю вместе."""
+    if status not in STATUS_NAMES:
+        raise TaskError("Неизвестное состояние заявки", 422)
+    sets = {"status": status, **cols}
+    if status in CLOSED and "closed_at" not in sets:
+        sets["closed_at"] = iso(today)
+    sql = ", ".join(f"{k} = :{k}" for k in sets)
+    con.execute(text(f"UPDATE t_tasks SET {sql} WHERE task_id = :task_id"), {**sets, "task_id": task_id})
+    log_event(con, task_id, kind or status, actor_id, source, reason, today=today)
+    return task_row(con, task_id)
+
+
+# ------------------------------------------------------------------ инспекторы и загрузка
+def inspectors(con, today: date, with_load: bool = True) -> list[Inspector]:
+    rows = con.execute(text(
+        "SELECT u.user_id, u.full_name, COALESCE(i.capacity, :cap) AS capacity, COALESCE(i.absent, 0) AS absent "
+        "FROM portal_users u LEFT JOIN t_inspectors i ON i.user_id = u.user_id "
+        "WHERE u.role = 'worker' AND u.active = 1 ORDER BY u.user_id"), {"cap": CAPACITY}).mappings().all()
+    out = {int(r["user_id"]): Inspector(int(r["user_id"]), int(r["capacity"]), bool(r["absent"]), name=str(r["full_name"]))
+           for r in rows}
+    if with_load and out:
+        for t in con.execute(text(
+                "SELECT assignee_id, house_id, class, COALESCE(points_manual, points) AS pts, status, due_at, "
+                "first_postponed_at FROM t_tasks WHERE status IN ('assigned', 'in_work')")).mappings():
+            i = out.get(int(t["assignee_id"] or 0))
+            if not i:
+                continue
+            i.load += int(t["pts"])
+            i.by_class[t["class"]] = i.by_class.get(t["class"], 0) + 1
+            if t["house_id"] is not None:
+                i.houses.add(int(t["house_id"]))
+            if is_pinned(dict(t), today):
+                i.pinned_today += int(t["pts"])
+    return list(out.values())
+
+
+def load_of(con, today: date) -> list[dict]:
+    """Загрузка каждого инспектора на лету: сумма баллов открытых заявок. Нигде не хранится."""
+    return [{"user_id": i.user_id, "name": i.name, "capacity": i.capacity, "absent": i.absent, "points": i.load,
+             "days": round(i.load / max(i.capacity, 1), 1), "by_class": dict(i.by_class), "pinned_points": i.pinned_today}
+            for i in inspectors(con, today)]
+
+
+# ------------------------------------------------------------------ действия над заявками
+def promote(con, ids: list[int], today: date, actor_id: int | None = None, source: str = "manual",
+            dry_run: bool = False, reason: str | None = None) -> dict:
+    """Передаёт заявки инспекторам через распределение. С этого дня идёт срок 30 дней."""
+    if not ids:
+        return {"promoted": 0, "by_inspector": []}
+    marks = ", ".join(str(int(i)) for i in ids)
+    rows = [dict(r) for r in con.execute(text(
+        f"SELECT task_id, house_id, class, severity, COALESCE(points_manual, points) AS points, created_at "
+        f"FROM t_tasks WHERE task_id IN ({marks}) AND status = 'review'")).mappings()]
+    for r in rows:
+        r["severity"] = effective_severity(int(r["severity"]), day(r["created_at"]), today)[0]
+    insp = inspectors(con, today)
+    if not [i for i in insp if not i.absent]:
+        raise TaskError("Нет ни одного инспектора на месте — передавать некому")
+    before = {i.user_id: i.load for i in insp}
+    picks = distribute(rows, insp)
+    names = {i.user_id: i.name for i in insp}
+    caps = {i.user_id: max(i.capacity, 1) for i in insp}
+    got: dict[int, dict] = {}
+    pts = {int(r["task_id"]): int(r["points"]) for r in rows}
+    for tid, uid, _ in picks:
+        g = got.setdefault(uid, {"user_id": uid, "name": names[uid], "tasks": 0, "points": 0, "load_before": before[uid],
+                                 "capacity": caps[uid]})
+        g["tasks"] += 1
+        g["points"] += pts[tid]
+    summary = {"promoted": len(picks), "by_inspector": sorted(got.values(), key=lambda g: g["user_id"])}
+    for g in summary["by_inspector"]:
+        g["load_after"] = g["load_before"] + g["points"]
+        g["days_before"] = round(g["load_before"] / g["capacity"], 1)
+        g["days_after"] = round(g["load_after"] / g["capacity"], 1)
+    if dry_run:
+        return summary
+    due, visit = iso(today + timedelta(days=DUE_DAYS)), iso(today + timedelta(days=VISIT_DAYS))
+    cls = {int(r["task_id"]): r["class"] for r in rows}
+    for tid, uid, why_ in picks:
+        con.execute(text(
+            "UPDATE t_tasks SET status = 'assigned', promoted_at = :d, due_at = :due, visit_due = :v, "
+            "assignee_id = :u, assigned_at = :d WHERE task_id = :t"),
+            {"d": iso(today), "due": due, "v": visit if cls[tid] in ("survey", "heavy") else None, "u": uid, "t": tid})
+        log_event(con, tid, "promoted", actor_id, source, reason, today=today)
+        log_event(con, tid, "assigned", None, "system", why_, to_user=uid, today=today)
+    return summary
+
+
+def apply_reply(con, task_id: int, to_kind: str, reply: str, today: date, source: str = "manual",
+                actor_id: int | None = None) -> dict:
+    """Учитывает ответ муниципалитета или УК и меняет состояние заявки.
+
+    «решено» — заявка закрыта; «принято» — исполнитель забрал её себе, для нас закрыта;
+    «не решено» — передаётся инспектору, не дожидаясь срока.
+    """
+    if to_kind not in ("municipality", "uk") or reply not in ("accepted", "solved", "not_solved"):
+        raise TaskError("Неверный вид ответа", 422)
+    t = task_row(con, task_id)
+    if not t:
+        raise TaskError("Заявка не найдена", 404)
+    row = con.execute(text("SELECT letter_id FROM t_letters WHERE task_id = :t AND to_kind = :k ORDER BY letter_id LIMIT 1"),
+                      {"t": task_id, "k": to_kind}).first()
+    p = {"r": reply, "at": iso(today), "s": source, "a": actor_id}
+    if row:
+        con.execute(text("UPDATE t_letters SET reply = :r, reply_at = :at, reply_source = :s, reply_actor = :a "
+                         "WHERE letter_id = :id"), {**p, "id": row[0]})
+    else:
+        con.execute(text("INSERT INTO t_letters (task_id, to_kind, created_at, reply, reply_at, reply_source, reply_actor) "
+                         "VALUES (:t, :k, :at, :r, :at, :s, :a)"), {**p, "t": task_id, "k": to_kind})
+    who = "муниципалитет" if to_kind == "municipality" else "управляющая компания"
+    log_event(con, task_id, "reply", actor_id, source, f"{who}: {REPLY_NAMES[reply]}", today=today)
+    if t["status"] != "review":
+        return t
+    if reply == "solved":
+        return set_status(con, task_id, "resolved_reply", today, actor_id, source, reason=who)
+    if reply == "accepted":
+        return set_status(con, task_id, "accepted", today, actor_id, source, reason=who)
+    promote(con, [task_id], today, actor_id, source, reason=f"{who} ответил «не решено»")
+    return task_row(con, task_id)
+
+
+def withdraw(con, task_id: int, today: date, by: str = "applicant", actor_id: int | None = None, source: str = "manual") -> dict:
+    t = task_row(con, task_id)
+    if not t or t["status"] != "review":
+        raise TaskError("Отозвать можно только заявку на рассмотрении")
+    if by not in ("applicant", "uk", "municipality"):
+        raise TaskError("Укажите, кто отозвал заявку", 422)
+    return set_status(con, task_id, "withdrawn", today, actor_id, source, withdrawn_by=by,
+                      reason={"applicant": "заявитель", "uk": "управляющая компания", "municipality": "муниципалитет"}[by])
+
+
+def reject(con, task_id: int, today: date, reason: str, actor_id: int | None = None, source: str = "manual") -> dict:
+    reason = (reason or "").strip()
+    if len(reason) < 3:
+        raise TaskError("Напишите причину отклонения", 422)
+    t = task_row(con, task_id)
+    if not t or t["status"] != "review":
+        raise TaskError("Отклонить можно только заявку на рассмотрении")
+    return set_status(con, task_id, "rejected", today, actor_id, source, close_reason=reason[:500], reason=reason[:500])
+
+
+def _own(con, task_id: int, user_id: int, statuses: tuple[str, ...]) -> dict:
+    t = task_row(con, task_id)
+    if not t or int(t["assignee_id"] or 0) != int(user_id):
+        raise TaskError("Заявка не найдена", 404)      # чужую заявку не показываем даже отказом
+    if t["status"] not in statuses:
+        raise TaskError("Это действие для заявки сейчас недоступно")
+    return t
+
+
+def start(con, task_id: int, user_id: int, today: date) -> dict:
+    _own(con, task_id, user_id, ("assigned",))
+    return set_status(con, task_id, "in_work", today, user_id, "manual", kind="started", started_at=iso(today))
+
+
+def mark_visited(con, task_id: int, user_id: int, today: date) -> dict:
+    t = _own(con, task_id, user_id, OPEN)
+    if t["visited_at"]:
+        return t
+    con.execute(text("UPDATE t_tasks SET visited_at = :d WHERE task_id = :t"), {"d": iso(today), "t": task_id})
+    log_event(con, task_id, "visited", user_id, "manual", today=today)
+    return task_row(con, task_id)
+
+
+def finish(con, task_id: int, user_id: int, today: date, result: str, result_text: str, effort_mark: str | None = None) -> dict:
+    _own(con, task_id, user_id, OPEN)
+    if result not in ("solved", "not_solved"):
+        raise TaskError("Выберите итог: решено или не решено", 422)
+    result_text = (result_text or "").strip()
+    if result == "not_solved" and len(result_text) < 5:
+        raise TaskError("Напишите, какие меры назначены", 422)
+    if effort_mark not in (None, "", "easier", "as_rated", "harder"):
+        raise TaskError("Неверная оценка объёма работы", 422)
+    return set_status(con, task_id, "done", today, user_id, "manual", done_at=iso(today), result=result,
+                      result_text=result_text[:2000], effort_mark=effort_mark or None,
+                      reason="решено" if result == "solved" else "не решено, назначены меры")
+
+
+def cant(con, task_id: int, user_id: int, today: date, comment: str) -> dict:
+    """«Не успеваю»: комментарий обязателен, заявка остаётся у инспектора, решает администратор."""
+    comment = (comment or "").strip()
+    if len(comment) < 5:
+        raise TaskError("Напишите, почему не успеваете", 422)
+    _own(con, task_id, user_id, OPEN)
+    n = con.execute(text("SELECT COUNT(*) FROM t_events WHERE kind = 'cant' AND actor_id = :u AND day = :d"),
+                    {"u": user_id, "d": iso(today)}).scalar() or 0
+    if n >= CANT_PER_DAY:
+        raise TaskError(f"Сегодня вы уже сообщили «не успеваю» по {CANT_PER_DAY} заявкам. Обратитесь к администратору")
+    con.execute(text("UPDATE t_tasks SET cant_comment = :c, cant_at = :d WHERE task_id = :t"),
+                {"c": comment[:1000], "d": iso(today), "t": task_id})
+    log_event(con, task_id, "cant", user_id, "manual", comment[:1000], today=today)
+    return task_row(con, task_id)
+
+
+def set_points(con, task_id: int, points: int, today: date, actor_id: int) -> dict:
+    if not 1 <= int(points) <= 6:
+        raise TaskError("Баллы — от 1 до 6", 422)
+    t = task_row(con, task_id)
+    if not t:
+        raise TaskError("Заявка не найдена", 404)
+    con.execute(text("UPDATE t_tasks SET points_manual = :p WHERE task_id = :t"), {"p": int(points), "t": task_id})
+    log_event(con, task_id, "points_changed", actor_id, "manual", f"{t['points_manual'] or t['points']} → {int(points)}", today=today)
+    return task_row(con, task_id)
+
+
+def replan(con, user_id: int, today: date, capacity: int | None = None) -> list[dict]:
+    """План инспектора на сегодня с учётом сдвигов: запоминает, что стояло в «сегодня», и отмечает первый сдвиг."""
+    if capacity is None:
+        capacity = con.execute(text("SELECT capacity FROM t_inspectors WHERE user_id = :u"), {"u": user_id}).scalar() or CAPACITY
+    rows = [dict(r) for r in con.execute(text(
+        "SELECT * FROM t_tasks WHERE assignee_id = :u AND status IN ('assigned', 'in_work')"), {"u": user_id}).mappings()]
+    out = plan(rows, int(capacity), today)
+    for r in out:
+        po = day(r.get("planned_on"))
+        if r["bucket"] == "today":
+            if po != today:
+                con.execute(text("UPDATE t_tasks SET planned_on = :d WHERE task_id = :t"), {"d": iso(today), "t": r["task_id"]})
+        elif po and not r.get("first_postponed_at") and r["status"] == "assigned":
+            # стояла в «сегодня» раньше, а теперь нет — её сдвинули
+            con.execute(text("UPDATE t_tasks SET first_postponed_at = :d WHERE task_id = :t"), {"d": iso(today), "t": r["task_id"]})
+            log_event(con, r["task_id"], "postponed", None, "system", today=today)
+            r["first_postponed_at"] = iso(today)
+    return out
+
+
+def tick(con, today: date) -> dict:
+    """Что происходит само с наступлением дня: истёк срок ответа — заявка идёт инспектору;
+    заявку не по теме не перенаправили за 7 дней — отвечаем сами."""
+    late = [int(r[0]) for r in con.execute(text(
+        "SELECT task_id FROM t_tasks WHERE status = 'review' AND out_of_scope = 0 AND answer_until < :d"), {"d": iso(today)})]
+    own = [int(r[0]) for r in con.execute(text(
+        "SELECT task_id FROM t_tasks WHERE status = 'review' AND out_of_scope = 1 AND redirect_until < :d"), {"d": iso(today)})]
+    if own:
+        con.execute(text(f"UPDATE t_tasks SET self_answer = 1 WHERE task_id IN ({', '.join(map(str, own))})"))
+    n = 0
+    try:
+        if late:
+            n += promote(con, late, today, None, "system", reason="за 3 рабочих дня никто не ответил")["promoted"]
+        if own:
+            n += promote(con, own, today, None, "system", reason="не перенаправлена за 7 дней — отвечаем сами")["promoted"]
+    except TaskError:
+        pass                                   # инспекторов нет — заявки ждут на рассмотрении
+    return {"promoted": n}
+
+
+# ------------------------------------------------------------------ создание заявок из обращений
+def _columns(con, table: str) -> set[str]:
+    return {r[1] for r in con.execute(text(f"PRAGMA table_info({table})"))}
+
+
+def source_appeals(con, since: date, until: date) -> list[dict]:
+    """Обращения, из которых делаются заявки. Работает и в настоящем, и в вымышленном городе."""
+    ac, hc = _columns(con, "appeals"), _columns(con, "houses")
+    grp = "a.group_code" if "group_code" in ac else "NULL"
+    mun = "COALESCE(a.municipality, h.district)" if "municipality" in ac else "h.district"
+    addr = "COALESCE(h.address, a.raw_address)" if "address" in hc else "a.raw_address"
+    rows = con.execute(text(
+        f"SELECT a.appeal_id, a.day, a.house_id, {mun} AS municipality, {grp} AS group_code, a.topic, a.channel, "
+        f"a.text, {addr} AS address FROM appeals a LEFT JOIN houses h ON h.house_id = a.house_id "
+        f"WHERE a.day >= :a AND a.day <= :b AND a.appeal_id NOT IN (SELECT appeal_id FROM t_tasks) "
+        f"ORDER BY a.day, a.appeal_id"), {"a": iso(since), "b": iso(until)}).mappings().all()
+    demo = rules()["demo_groups"]
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["day"] = str(d["day"])[:10]
+        if not d["group_code"]:
+            d["group_code"] = demo.get(d.get("topic") or "other", "other")
+        out.append(d)
+    return out
+
+
+def new_task(a: dict, repeated: bool = False, returned: bool = False) -> dict:
+    """Заявка из обращения: оценки и сроки. Состояние — «на рассмотрении»."""
+    created = day(a["day"])
+    g = grade(a.get("text") or "", a["group_code"], repeated=repeated)
+    sev = min(5, g.severity + 1) if returned and g.severity < 4 else g.severity
+    oos = a["group_code"] in rules()["out_of_scope"]
+    return {
+        "appeal_id": int(a["appeal_id"]), "house_id": a.get("house_id"), "municipality": a.get("municipality"),
+        "address": a.get("address"), "group_code": a["group_code"], "channel": a.get("channel"), "status": "review",
+        "severity": sev, "severity_evidence": g.evidence, "norm_key": g.norm_key, "points": g.points, "class": g.cls,
+        "out_of_scope": int(oos), "returned": int(returned), "created_at": iso(created),
+        "answer_until": iso(add_workdays(created, ANSWER_DAYS)),
+        "redirect_until": iso(created + timedelta(days=REDIRECT_DAYS)) if oos else None,
+    }
+
+
+INSERT_TASK = (
+    "INSERT INTO t_tasks (appeal_id, house_id, municipality, address, group_code, channel, status, severity, "
+    "severity_evidence, norm_key, points, class, out_of_scope, returned, self_answer, created_at, answer_until, "
+    "redirect_until, promoted_at, due_at, visit_due, visited_at, assignee_id, assigned_at, started_at, done_at, "
+    "closed_at, result, result_text, withdrawn_by, close_reason, applicant_email) VALUES (:appeal_id, :house_id, "
+    ":municipality, :address, :group_code, :channel, :status, :severity, :severity_evidence, :norm_key, :points, "
+    ":class, :out_of_scope, :returned, :self_answer, :created_at, :answer_until, :redirect_until, :promoted_at, "
+    ":due_at, :visit_due, :visited_at, :assignee_id, :assigned_at, :started_at, :done_at, :closed_at, :result, "
+    ":result_text, :withdrawn_by, :close_reason, :applicant_email)"
+)
+TASK_DEFAULTS = dict(self_answer=0, promoted_at=None, due_at=None, visit_due=None, visited_at=None, assignee_id=None,
+                     assigned_at=None, started_at=None, done_at=None, closed_at=None, result=None, result_text=None,
+                     withdrawn_by=None, close_reason=None, applicant_email=None)
+
+
+def _recent_closed(con) -> dict:
+    """(дом, группа) → последняя дата закрытия ответом «решено» или «принято»."""
+    return {(r[0], r[1]): r[2] for r in con.execute(text(
+        "SELECT house_id, group_code, MAX(closed_at) FROM t_tasks WHERE status IN ('resolved_reply', 'accepted') "
+        "AND house_id IS NOT NULL GROUP BY house_id, group_code"))}
+
+
+def _repeat_counts(con, since: date) -> dict:
+    return {(r[0], r[1]): int(r[2]) for r in con.execute(text(
+        "SELECT house_id, group_code, COUNT(*) FROM t_tasks WHERE house_id IS NOT NULL AND created_at >= :d "
+        "GROUP BY house_id, group_code"), {"d": iso(since)})}
+
+
+def sync(con, today: date, on_created=None) -> int:
+    """Новые обращения → заявки «на рассмотрении». Возвращает число созданных."""
+    last = con.execute(text("SELECT MAX(created_at) FROM t_tasks")).scalar()
+    since = day(last) if last else today - timedelta(days=WINDOW_DAYS)
+    fresh = source_appeals(con, since, today)
+    if not fresh:
+        return 0
+    closed, counts = _recent_closed(con), _repeat_counts(con, today - timedelta(days=90))
+    n = 0
+    for a in fresh:
+        key = (a.get("house_id"), a["group_code"])
+        prev = closed.get(key) if a.get("house_id") is not None else None
+        returned = bool(prev and 0 <= (day(a["day"]) - day(prev)).days <= RETURN_DAYS)
+        t = {**TASK_DEFAULTS, **new_task(a, repeated=counts.get(key, 0) >= 2, returned=returned)}
+        res = con.execute(text(INSERT_TASK), t)
+        t["task_id"] = int(res.lastrowid)
+        log_event(con, t["task_id"], "created", today=today)
+        counts[key] = counts.get(key, 0) + 1
+        if on_created:
+            on_created(con, t)
+        n += 1
+    return n
+
+
+# ------------------------------------------------------------------ данные для показа
+DEMO_INSPECTORS = (
+    ("inspektor1@anisim-site.ru", "Инспектор Орлова Н. В.", "Калининград"),
+    ("inspektor2@anisim-site.ru", "Инспектор Гусев П. А.", "Калининград"),
+    ("inspektor3@anisim-site.ru", "Инспектор Лебедева О. С.", "Зеленоградский округ;Светлогорский округ"),
+    ("inspektor4@anisim-site.ru", "Инспектор Соколов Д. И.", "Гурьевский округ;Гвардейский округ"),
+    ("inspektor5@anisim-site.ru", "Инспектор Воронина Е. М.", "Советский округ;Неманский округ"),
+    ("inspektor6@anisim-site.ru", "Инспектор Журавлёв А. К.", "Балтийский округ;Светловский округ"),
+)
+
+
+def seed_demo(con, today: date, letters_to: str | None = None) -> dict:
+    """Наполняет пустые t_* состоянием «как будто система работала последние 40 дней».
+
+    В наборе заказчика нет статусов, писем и ответов, поэтому ответы расставляются по фиксированному
+    правилу от номера обращения, а закрытие заявок инспекторами проигрывается по дням. Писем не отправляет.
+    """
+    apps = source_appeals(con, today - timedelta(days=WINDOW_DAYS), today)
+    insp = inspectors(con, today, with_load=False)
+    if not apps:
+        return {"tasks": 0}
+    tasks, letters, events = [], [], []
+    closed: dict = {}
+    counts: dict = {}
+    stamp = datetime.now().isoformat(timespec="seconds")
+
+    def ev(i, kind, d, reason=None, to_user=None, actor=None, source="system"):
+        events.append({"i": i, "at": stamp, "day": iso(d), "a": actor, "s": source, "k": kind, "to": to_user, "r": reason})
+
+    for a in apps:
+        key = (a.get("house_id"), a["group_code"])
+        created = day(a["day"])
+        prev = closed.get(key) if a.get("house_id") is not None else None
+        returned = bool(prev and 0 <= (created - prev).days <= RETURN_DAYS)
+        t = {**TASK_DEFAULTS, **new_task(a, repeated=counts.get(key, 0) >= 2, returned=returned)}
+        t["applicant_email"] = letters_to
+        counts[key] = counts.get(key, 0) + 1
+        i = len(tasks)
+        tasks.append(t)
+        h = (int(a["appeal_id"]) * 2654435761) % 100
+        if t["out_of_scope"]:
+            when = created + timedelta(days=1 + h % 6)
+            if h < 80 and when <= today:
+                t.update(status="redirected", closed_at=iso(when))
+                ev(i, "redirected", when, source="manual")
+            elif day(t["redirect_until"]) < today:
+                t.update(self_answer=1, _promote=day(t["redirect_until"]) + timedelta(days=1),
+                         _why="не перенаправлена за 7 дней — отвечаем сами")
+            continue
+        until = day(t["answer_until"])
+        letter = {"i": i, "k": "municipality", "e": letters_to, "c": iso(created), "s": iso(created), "u": iso(until),
+                  "r": "none", "ra": None, "rs": None}
+        letters.append(letter)
+        when = add_workdays(created, 1 + h % 2)
+        if h < 30 and when <= today:
+            reply = "solved" if h < 12 else "accepted" if h < 22 else "not_solved"
+            letter.update(r=reply, ra=iso(when), rs="agent")
+            ev(i, "reply", when, f"муниципалитет: {REPLY_NAMES[reply]}", source="agent")
+            if reply == "not_solved":
+                t.update(_promote=when, _why="муниципалитет ответил «не решено»")
+            else:
+                t.update(status="resolved_reply" if reply == "solved" else "accepted", closed_at=iso(when))
+                if a.get("house_id") is not None:
+                    closed[key] = when
+        elif until < today:
+            t.update(_promote=until + timedelta(days=1), _why="за 3 рабочих дня никто не ответил")
+
+    # проигрываем работу инспекторов по дням: передача → распределение → закрытие по плану
+    by_day: dict[date, list[int]] = {}
+    for i, t in enumerate(tasks):
+        if t.get("_promote"):
+            by_day.setdefault(min(t["_promote"], today), []).append(i)
+    pool = {x.user_id: x for x in insp}
+    held: dict[int, list[int]] = {u: [] for u in pool}
+    d = min(by_day) if by_day else today
+    # в городе, где обращений намного больше, чем успевают инспекторы, закрываем быстрее — иначе очередь для показа бессмысленна
+    inflow = sum(tasks[i]["points"] for idx in by_day.values() for i in idx) / max((today - d).days, 1)
+    boost = max(0, round(0.85 * inflow * 7 / 5 / max(len(pool), 1)) - CAPACITY)
+    while d <= today and pool:
+        idx = by_day.get(d, [])
+        if idx:
+            batch = [{"task_id": i, "house_id": tasks[i]["house_id"], "class": tasks[i]["class"],
+                      "severity": tasks[i]["severity"], "points": tasks[i]["points"]} for i in idx]
+            for i, uid, why_ in distribute(batch, list(pool.values())):
+                t = tasks[i]
+                t.update(status="assigned", promoted_at=iso(d), assigned_at=iso(d), assignee_id=uid,
+                         due_at=iso(d + timedelta(days=DUE_DAYS)),
+                         visit_due=iso(d + timedelta(days=VISIT_DAYS)) if t["class"] in ("survey", "heavy") else None)
+                ev(i, "promoted", d, t.pop("_why", None))
+                ev(i, "assigned", d, why_, to_user=uid)
+                held[uid].append(i)
+        if d < today and is_workday(d):
+            for uid, mine in held.items():
+                if not mine:
+                    continue
+                rows = plan([dict(tasks[i], task_id=i) for i in mine], pool[uid].capacity, d)
+                budget = pool[uid].capacity - 2 + (uid + d.toordinal()) % 3 + boost      # в день закрывает 6–8 баллов
+                for r in rows:
+                    if budget < r["pts"] or (r["bucket"] != "today" and not boost):
+                        continue
+                    i = r["task_id"]
+                    t = tasks[i]
+                    budget -= r["pts"]
+                    solved = (t["appeal_id"] % 5) != 0
+                    t.update(status="done", done_at=iso(d), closed_at=iso(d), started_at=iso(d),
+                             visited_at=iso(d) if t["visit_due"] else None,
+                             result="solved" if solved else "not_solved",
+                             result_text="Нарушение устранено, заявителю дан ответ." if solved
+                             else "Выдано предписание управляющей компании, срок исполнения — 10 дней.")
+                    ev(i, "done", d, "решено" if solved else "не решено, назначены меры", actor=uid, source="manual")
+                    mine.remove(i)
+                    pool[uid].load -= r["pts"]
+                    pool[uid].by_class[t["class"]] -= 1
+                    if t["house_id"] is not None and not any(tasks[j]["house_id"] == t["house_id"] for j in mine):
+                        pool[uid].houses.discard(t["house_id"])
+        d += timedelta(days=1)
+
+    ids = []
+    for t in tasks:
+        t.pop("_promote", None)
+        t.pop("_why", None)
+        ids.append(int(con.execute(text(INSERT_TASK), t).lastrowid))
+    if letters:
+        con.execute(text(
+            "INSERT INTO t_letters (task_id, to_kind, to_email, subject, created_at, sent_at, answer_until, reply, reply_at, "
+            "reply_source) VALUES (:t, :k, :e, :subj, :c, :s, :u, :r, :ra, :rs)"),
+            [{**x, "t": ids[x["i"]], "subj": f"[Домовой #{ids[x['i']]} mun] Обращение жителя"} for x in letters])
+    if events:
+        con.execute(text(
+            "INSERT INTO t_events (task_id, at, day, actor_id, source, kind, to_user, reason) "
+            "VALUES (:t, :at, :day, :a, :s, :k, :to, :r)"), [{**e, "t": ids[e["i"]]} for e in events])
+    return {"tasks": len(tasks), "inspectors": len(pool)}

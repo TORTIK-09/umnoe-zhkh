@@ -1,0 +1,54 @@
+{
+  "rows": 46802,
+  "columns": [
+    "subject",
+    "subsubject",
+    "municipality",
+    "description",
+    "answer",
+    "appeal_date",
+    "applicant_name",
+    "gender_estimate",
+    "address",
+    "agency"
+  ],
+  "empty_text": 1532,
+  "with_marker": 26375,
+  "distinct_names": 17035,
+  "distinct_addresses": 13905,
+  "municipalities": 22,
+  "subjects": [
+    [
+      "Дворы и территории общего пользования",
+      12427
+    ],
+    [
+      "Благоустройство",
+      11884
+    ],
+    [
+      "Многоквартирные дома",
+      9198
+    ],
+    [
+      "Мусор",
+      8070
+    ],
+    [
+      "Водоснабжение",
+      2205
+    ]
+  ],
+  "date_range": [
+    "2023-01-02",
+    "2026-11-17"
+  ],
+  "gender": {
+    "male": 18910,
+    "female": 27892
+  },
+  "files": {
+    "appeals.parquet": 26258194,
+    "stats.parquet": 2491
+  }
+}
