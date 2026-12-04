@@ -202,6 +202,8 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
         if setting(con, "last_tick") != T.iso(today):
             T.sync(con, today, on_created)
             T.tick(con, today)
+            from domovoy.real import load as LD                       # noqa: PLC0415
+            LD.rebalance(con, today)                                  # после новой пачки — выровнять свежие заявки
             put_setting(con, "last_tick", T.iso(today))
 
     # ------------------------------------------------------------- инспектор
