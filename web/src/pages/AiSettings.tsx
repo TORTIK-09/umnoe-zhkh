@@ -1,6 +1,6 @@
 // Настройка подключения к нейросети. Только для главного админа.
 // Нейросеть — отдельная служба: на этом компьютере (если он достаточно мощный) или на другом.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { call, errorText } from './tasks/api';
 import { BigButton, Hint, LoadingLine, Mark, Notice } from './tasks/kit';
 
@@ -22,6 +22,25 @@ interface AiState {
   sample?: { label: string; score: number | null } | null;
 }
 
+interface Step {
+  key: string;
+  title: string;
+  state: 'wait' | 'run' | 'ok' | 'fail' | 'skip';
+  text?: string;
+  advice?: string;
+}
+
+const STEPS: { key: string; title: string }[] = [
+  { key: 'config', title: 'Настройка задана' },
+  { key: 'host', title: 'Компьютер с нейросетью найден' },
+  { key: 'port', title: 'Служба принимает подключения' },
+  { key: 'health', title: 'Служба отвечает и модель загружена' },
+  { key: 'classify', title: 'Пробный разбор обращения' },
+];
+
+const STEP_MARK: Record<Step['state'], string> = { wait: '○', run: '…', ok: '✓', fail: '✕', skip: '–' };
+const STEP_WORD: Record<Step['state'], string> = { wait: 'ждёт очереди', run: 'проверяем…', ok: 'готово', fail: 'ошибка', skip: 'не проверялось' };
+
 const CARD = { padding: 18, marginTop: 14, borderRadius: 12, border: '1px solid var(--border, #c9c9c9)', fontSize: 16 } as const;
 
 const OPTIONS: { value: Mode; title: string; text: string }[] = [
@@ -39,6 +58,8 @@ export default function AiSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [steps, setSteps] = useState<Step[] | null>(null);
+  const stepsBox = useRef<HTMLElement>(null);
 
   const apply = (d: AiState) => {
     setData(d);
@@ -68,12 +89,54 @@ export default function AiSettings() {
     }
   };
 
-  const save = () =>
-    run(
+  const save = async () => {
+    setSteps(null);
+    let nextMode: Mode = 'off';
+    await run(
       () => call<AiState>('POST', '/admin/ai', undefined, { mode, url: url.trim(), local_url: localUrl.trim() }),
-      (d) => `Настройка сохранена и записана в файл ${d.env_file}: она останется после перезапуска.`,
+      (d) => {
+        nextMode = d.mode;
+        return `Настройка сохранена и записана в файл ${d.env_file}: она останется после перезапуска.`;
+      },
     );
-  const check = () => run(() => call<AiState>('POST', '/admin/ai/check', undefined, { text: sample }));
+    if (nextMode !== 'off') await check(); // сразу показываем, удалось ли подключиться
+  };
+
+  // Проверка идёт по шагам, каждый шаг — отдельный запрос: человек видит, на чём именно остановилось.
+  const check = async () => {
+    setBusy(true);
+    setError(null);
+    let list: Step[] = STEPS.map((x) => ({ ...x, state: 'wait' }));
+    const put = (i: number, patch: Partial<Step>) => {
+      list = list.map((x, j) => (j === i ? { ...x, ...patch } : x));
+      setSteps(list);
+    };
+    setSteps(list);
+    // после «Сохранить» шаги оказываются ниже экрана — подводим к ним
+    setTimeout(() => stepsBox.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    let failed = false;
+    for (let i = 0; i < list.length; i++) {
+      if (failed) {
+        put(i, { state: 'skip' });
+        continue;
+      }
+      put(i, { state: 'run' });
+      try {
+        const r = await call<{ ok: boolean; text: string; advice: string }>('POST', '/admin/ai/probe', undefined, { step: list[i].key, text: sample });
+        put(i, { state: r.ok ? 'ok' : 'fail', text: r.text, advice: r.advice });
+        failed = !r.ok;
+      } catch (e) {
+        put(i, { state: 'fail', text: errorText(e), advice: 'Проверьте, что сама система «Домовой» работает, и повторите.' });
+        failed = true;
+      }
+    }
+    try {
+      setData(await call<AiState>('GET', '/admin/ai'));
+    } catch {
+      /* состояние вверху страницы обновится при следующем открытии */
+    }
+    setBusy(false);
+  };
 
   if (!data && !error) {
     return (
@@ -209,9 +272,9 @@ export default function AiSettings() {
             </div>
           </section>
 
-          <section style={CARD}>
-            <h2 style={{ marginTop: 0 }}>Проверить связь</h2>
-            <p>Проверяется сохранённая настройка. Можно дать нейросети пробный текст обращения.</p>
+          <section style={{ ...CARD, scrollMarginTop: 80 }} ref={stepsBox}>
+            <h2 style={{ marginTop: 0 }}>Проверить подключение</h2>
+            <p>Проверяется сохранённая настройка, по шагам: видно, на каком шаге остановилось и что сделать. Можно дать нейросети пробный текст обращения.</p>
             <label htmlFor="ai-sample" style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
               Пробный текст
             </label>
@@ -222,10 +285,34 @@ export default function AiSettings() {
               </BigButton>
               {data.mode === 'off' && <span style={{ marginLeft: 12 }}>Подключение выключено — проверять нечего.</span>}
             </div>
-            {data.sample && (
-              <p style={{ marginTop: 12, fontSize: 17 }}>
-                Нейросеть ответила: тема «<b>{data.sample.label}</b>»
-                {data.sample.score !== null ? `, уверенность ${Math.round(data.sample.score * 100)}%` : ''}.
+            {steps && (
+              <ol className="tk-steps" aria-live="polite">
+                {steps.map((x, i) => (
+                  <li key={x.key} className={`tk-step tk-step-${x.state}`}>
+                    <span className="tk-step-mark" aria-hidden="true">
+                      {STEP_MARK[x.state]}
+                    </span>
+                    <div>
+                      <b>
+                        Шаг {i + 1}. {x.title}
+                      </b>{' '}
+                      <span className="tk-step-word">— {STEP_WORD[x.state]}</span>
+                      {x.text && <div>{x.text}</div>}
+                      {x.advice && (
+                        <div className="tk-step-advice">
+                          <b>Что сделать:</b> {x.advice}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {steps && !busy && (
+              <p style={{ fontSize: 17, marginBottom: 0 }} role="status">
+                {steps.every((x) => x.state === 'ok')
+                  ? 'Подключение работает.'
+                  : 'Подключиться не удалось. Система продолжает работать без нейросети — заявки и расчёты не пострадали.'}
               </p>
             )}
           </section>

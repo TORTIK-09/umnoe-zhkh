@@ -1428,3 +1428,79 @@
     flex: 1;
   }
 }
+
+/* --- шаги проверки подключения (страница «Нейросеть») --- */
+.tk-steps {
+  list-style: none;
+  margin: 16px 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tk-step {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tk-step-mark {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  border: 2px solid var(--ink-3);
+  color: var(--ink-2);
+}
+.tk-step-word {
+  color: var(--ink-2);
+}
+.tk-step-ok {
+  border-color: var(--tk-ok-line);
+}
+.tk-step-ok .tk-step-mark {
+  background: var(--tk-ok-bg);
+  border-color: var(--tk-ok-line);
+  color: var(--tk-ok-ink);
+}
+.tk-step-fail {
+  border-color: var(--tk-alert-line);
+  background: var(--tk-alert-bg);
+  color: var(--tk-alert-ink);
+}
+.tk-step-fail .tk-step-mark {
+  border-color: var(--tk-alert-line);
+  color: var(--tk-alert-ink);
+}
+.tk-step-fail .tk-step-word {
+  color: inherit;
+  font-weight: 600;
+}
+.tk-step-run .tk-step-mark {
+  border-color: var(--accent);
+  color: var(--accent);
+  animation: tk-step-pulse 1s ease-in-out infinite;
+}
+.tk-step-wait,
+.tk-step-skip {
+  opacity: 0.65;
+}
+.tk-step-advice {
+  margin-top: 4px;
+}
+@keyframes tk-step-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-step-run .tk-step-mark {
+    animation: none;
+  }
+}

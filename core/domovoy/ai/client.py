@@ -15,6 +15,7 @@ import ipaddress
 import os
 import re
 import shutil
+import socket
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -213,3 +214,133 @@ def classify(texts: list[str]) -> list[dict]:
             score = None
         out.append({"label": str(it.get("label") or "")[:60], "score": score})
     return out
+
+
+# --- пошаговая проверка подключения: каждый шаг — отдельный запрос, чтобы человек видел ход проверки ---
+
+STEPS = (
+    ("config", "Настройка задана"),
+    ("host", "Компьютер с нейросетью найден"),
+    ("port", "Служба принимает подключения"),
+    ("health", "Служба отвечает и модель загружена"),
+    ("classify", "Пробный разбор обращения"),
+)
+
+
+def _step(ok: bool, text: str, advice: str = "") -> dict:
+    return {"ok": ok, "text": text, "advice": advice}
+
+
+def _where(cfg: dict) -> str:
+    return "на этом компьютере" if cfg["mode"] == "local" else "на другом компьютере"
+
+
+def _http_problem(code: int) -> tuple[str, str]:
+    if code == 404:
+        return ("По этому адресу отвечает другая программа, а не служба нейросети (ошибка 404).",
+                "Проверьте порт в адресе: возможно, на нём запущено что-то другое.")
+    if code in (401, 403):
+        return (f"Служба не пускает систему (ошибка {code}).",
+                "Служба требует пароль или разрешение. Попросите того, кто её запускал, открыть доступ для этого компьютера.")
+    if code in (502, 503, 504):
+        return (f"Служба запущена, но сейчас не готова (ошибка {code}).",
+                "Возможно, модель ещё загружается. Подождите минуту и проверьте снова.")
+    if code >= 500:
+        return (f"Внутри службы нейросети произошла ошибка ({code}).",
+                "Посмотрите окно, в котором запущена служба: там будет написана причина. Перезапустите службу.")
+    return (f"Служба ответила неожиданно (код {code}).", "Проверьте, что по адресу запущена именно служба нейросети.")
+
+
+def probe(step: str, text: str = "") -> dict:
+    """Один шаг проверки. Никогда не падает: возвращает, что получилось, и совет обычными словами."""
+    cfg = settings()
+    url = cfg["active_url"]
+    if step == "config":
+        if cfg["mode"] == "off":
+            return _step(False, "Подключение выключено.", "Выберите, где работает нейросеть, и нажмите «Сохранить настройку».")
+        if not url:
+            return _step(False, f"Не указан адрес службы {_where(cfg)}.", "Впишите адрес и нажмите «Сохранить настройку».")
+        try:
+            check_url(url)
+        except AIError as e:
+            return _step(False, f"Сохранённый адрес неверен: {e}.", "Исправьте адрес и сохраните настройку заново.")
+        return _step(True, f"Режим: {_where(cfg)}. Адрес: {url}")
+    if cfg["mode"] == "off" or not url:
+        return _step(False, "Подключение выключено.", "Сначала сохраните настройку.")
+    p = urlsplit(url)
+    host, port = p.hostname or "", p.port or (443 if p.scheme == "https" else 80)
+    if step == "host":
+        try:
+            ip = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4][0]
+        except socket.gaierror:
+            return _step(False, f"Компьютер с именем «{host}» в сети не найден.",
+                         "Проверьте, нет ли опечатки в адресе. Если имя верное — впишите вместо него IP-адрес компьютера.")
+        except OSError:
+            return _step(False, "Не удалось обратиться к сети.", "Проверьте, что этот компьютер подключён к сети.")
+        return _step(True, f"Адрес компьютера: {ip}" if ip != host else f"Адрес компьютера: {host}")
+    if step == "port":
+        try:
+            socket.create_connection((host, port), timeout=TIMEOUT).close()
+        except ConnectionRefusedError:
+            tip = ("Запустите службу нейросети на этом компьютере и проверьте порт в адресе." if cfg["mode"] == "local" else
+                   "Компьютер в сети есть, но служба на нём не запущена или порт другой. Запустите службу и сверьте порт.")
+            return _step(False, f"На порту {port} никто не отвечает.", tip)
+        except (socket.timeout, TimeoutError):
+            return _step(False, f"Компьютер не ответил за {int(TIMEOUT)} секунды.",
+                         "Он выключен, находится в другой сети, или подключение закрывает сетевой экран (брандмауэр). "
+                         f"Включите компьютер и разрешите на нём входящие подключения на порт {port}.")
+        except OSError:
+            return _step(False, "До компьютера нет дороги по сети.",
+                         "Проверьте, что оба компьютера в одной сети и кабель или Wi-Fi подключены.")
+        return _step(True, f"Порт {port} открыт.")
+    if step == "health":
+        try:
+            r = httpx.get(url + "/health", timeout=TIMEOUT, follow_redirects=False)
+        except httpx.TimeoutException:
+            return _step(False, "Служба приняла подключение, но не ответила вовремя.",
+                         "Она занята или зависла. Подождите минуту; если не поможет — перезапустите службу.")
+        except httpx.HTTPError as e:
+            if "ssl" in type(e).__name__.lower() or "ssl" in str(e).lower() or "certificate" in str(e).lower():
+                return _step(False, "Не удалось установить защищённое соединение.",
+                             "Скорее всего, служба работает по http, а в адресе указано https. Замените https:// на http://.")
+            return _step(False, "Соединение оборвалось до ответа.", "Проверьте, что по адресу запущена служба нейросети, и повторите.")
+        if 300 <= r.status_code < 400:
+            return _step(False, "Служба пересылает на другой адрес.", "Впишите конечный адрес службы, без пересылок.")
+        if r.status_code != 200:
+            return _step(False, *_http_problem(r.status_code))
+        try:
+            data = r.json()
+            assert isinstance(data, dict)
+        except (ValueError, AssertionError):
+            return _step(False, "По этому адресу отвечает другая программа: ответ не похож на ответ службы нейросети.",
+                         "Проверьте адрес и порт. Какой ответ ждёт система, описано в docs/ai-service.md.")
+        if data.get("ok") is False:
+            return _step(False, "Служба запущена, но модель ещё не готова.", "Дождитесь окончания загрузки модели и проверьте снова.")
+        model = str(data.get("model") or "")[:100]
+        device = str(data.get("device") or "")[:40]
+        return _step(True, "Служба на связи." + (f" Модель: {model}." if model else "") + (f" Работает на: {device}." if device else ""))
+    if step == "classify":
+        text = (text or "").strip()
+        if not text:
+            return _step(True, "Пробный текст не задан — шаг пропущен.")
+        try:
+            r = httpx.post(url + "/classify", json={"texts": [text[:4000]]}, timeout=30.0, follow_redirects=False)
+        except httpx.TimeoutException:
+            return _step(False, "Нейросеть не успела разобрать текст за 30 секунд.",
+                         "Компьютеру с нейросетью не хватает мощности, либо он занят. Попробуйте позже или перенесите службу на более мощный компьютер.")
+        except httpx.HTTPError:
+            return _step(False, "Соединение оборвалось во время разбора.", "Проверьте, не остановилась ли служба, и повторите.")
+        if r.status_code != 200:
+            return _step(False, *_http_problem(r.status_code))
+        try:
+            it = r.json()["items"][0]
+            label = str(it["label"])[:60]
+        except Exception:                                           # noqa: BLE001
+            return _step(False, "Служба ответила не в том виде, который ждёт система.",
+                         "Версия службы не подходит к этой системе. Формат ответа описан в docs/ai-service.md.")
+        try:
+            pct = f", уверенность {round(float(it.get('score')) * 100)}%"
+        except (TypeError, ValueError):
+            pct = ""
+        return _step(True, f"Нейросеть определила тему: «{label}»{pct}.")
+    return _step(False, "Неизвестный шаг проверки.")

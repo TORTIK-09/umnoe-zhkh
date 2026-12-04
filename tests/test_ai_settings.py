@@ -115,3 +115,67 @@ def test_only_main_admin_can_see_and_change(tmp_path, monkeypatch, env):
     assert r["ok"] is False and r["mode"] == "remote" and r["error"]          # сохранено, но служба не отвечает
     assert "DOMOVOY_AI_URL=http://192.168.1.20:8100" in env.read_text(encoding="utf-8")
     assert c.post("/api/admin/ai/check", json={"text": "Течёт крыша"}, headers=h).json()["sample"] is None
+
+
+def test_probe_explains_each_failure_in_plain_words(env, monkeypatch):
+    import socket
+    assert AI.probe("config")["ok"] is False and "выключено" in AI.probe("config")["text"]
+    AI.save("remote", "http://ai.test:8100")
+    assert AI.probe("config")["ok"] and "http://ai.test:8100" in AI.probe("config")["text"]
+
+    def no_name(*a, **k):
+        raise socket.gaierror("нет имени")
+    monkeypatch.setattr(socket, "getaddrinfo", no_name)
+    r = AI.probe("host")
+    assert r["ok"] is False and "не найден" in r["text"] and "IP" in r["advice"]
+
+    def refuse(*a, **k):
+        raise ConnectionRefusedError()
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    r = AI.probe("port")
+    assert r["ok"] is False and "8100" in r["text"] and "Запустите" in r["advice"]
+
+    def silent(*a, **k):
+        raise socket.timeout()
+    monkeypatch.setattr(socket, "create_connection", silent)
+    assert "брандмауэр" in AI.probe("port")["advice"]
+
+    answers = {"code": 404, "json": None, "text": "x"}
+
+    def get(url, **k):
+        if answers["json"] is not None:
+            return httpx.Response(answers["code"], json=answers["json"])
+        return httpx.Response(answers["code"], text=answers["text"])
+    monkeypatch.setattr(httpx, "get", get)
+    assert "другая программа" in AI.probe("health")["text"]
+    answers["code"] = 500
+    assert "ошибка" in AI.probe("health")["text"] and AI.probe("health")["advice"]
+    answers["code"] = 200
+    assert AI.probe("health")["ok"] is False                       # 200, но не JSON — не наша служба
+    answers["json"] = {"ok": False}
+    assert "не готова" in AI.probe("health")["text"]
+    answers["json"] = {"ok": True, "model": "rubert-topics", "device": "cuda"}
+    r = AI.probe("health")
+    assert r["ok"] and "rubert-topics" in r["text"] and "cuda" in r["text"]
+
+    def slow(*a, **k):
+        raise httpx.ReadTimeout("долго")
+    monkeypatch.setattr(httpx, "post", slow)
+    assert "мощности" in AI.probe("classify", "Течёт крыша")["advice"]
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json={"items": [{"label": "roof", "score": 0.9}]}))
+    r = AI.probe("classify", "Течёт крыша")
+    assert r["ok"] and "roof" in r["text"] and "90%" in r["text"]
+    assert AI.probe("classify", "")["ok"]                          # без текста шаг пропускается
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json={"oops": 1}))
+    assert AI.probe("classify", "Течёт крыша")["ok"] is False
+
+
+def test_probe_route_is_for_main_admin_only(tmp_path, monkeypatch, env):
+    c, _ = make(tmp_path, monkeypatch, True)
+    monkeypatch.setenv("DOMOVOY_ENV_FILE", str(env))
+    h = login(c, ADMINISTRATOR)
+    assert c.post("/api/admin/ai/probe", json={"step": "config"}, headers=h).status_code == 403
+    h = login(c, ADMIN)
+    r = c.post("/api/admin/ai/probe", json={"step": "config"}, headers=h).json()
+    assert r["ok"] is False and r["advice"]
+    assert c.post("/api/admin/ai/probe", json={"step": "x"}, headers=h).status_code == 422

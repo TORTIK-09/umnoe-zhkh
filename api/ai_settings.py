@@ -45,3 +45,16 @@ def register_ai(app, J) -> None:
             except AI.AIError as e:
                 st["ok"], st["error"] = False, str(e)
         return J({**st, "sample": sample})
+
+    @app.get("/api/admin/ai/steps")
+    def steps(request: Request):
+        admin(request)
+        return J({"steps": [{"key": k, "title": t} for k, t in AI.STEPS]})
+
+    @app.post("/api/admin/ai/probe")
+    def probe(request: Request, step: str = Body(...), text: str = Body("")):
+        """Один шаг проверки подключения: страница зовёт шаги по очереди и показывает ход проверки."""
+        admin(request)
+        if step not in dict(AI.STEPS):
+            raise HTTPException(422, "Неизвестный шаг проверки")
+        return J({"step": step, **AI.probe(step, text)})
