@@ -70,11 +70,33 @@ export type InspectorsResult = { today: string; inspectors: InspectorLoad[] };
 
 const BASE = '/real/load';
 
+export type VisitStats = {
+  total: number;
+  on_time: number;
+  share_pct: number;
+  avg_delay_days: number;
+};
+
+export type RebalanceCandidate = {
+  task_id: number;
+  appeal_id: number | null;
+  address: string;
+  severity: number;
+  points: number;
+  class: string | null;
+  assignee_id: number | null;
+  assignee_name: string | null;
+};
+
+export type RebalanceCandidatesResult = { today: string; candidates: RebalanceCandidate[] };
+
 export const loadApi = {
   inspectors: () => call<InspectorsResult>('GET', `${BASE}/inspectors`),
   history: (days?: number) =>
     call<LoadHistoryResult>('GET', `${BASE}/history`, days ? { days } : undefined),
   signals: () => call<SignalsResult>('GET', `${BASE}/signals`),
+  visitStats: () => call<VisitStats>('GET', `${BASE}/visit-stats`),
+  rebalanceCandidates: () => call<RebalanceCandidatesResult>('GET', `${BASE}/rebalance-candidates`),
   rebalance: (ids: number[], to_user_id: number, reason: string) =>
     call<RebalanceResult>('POST', `${BASE}/rebalance`, undefined, { ids, to_user_id, reason }),
   absent: (user_id: number, absent: boolean, reason?: string) =>

@@ -1,0 +1,33 @@
+Отчет о выполненной работе по Части 4 «Нагрузка» (владелец — Миша, ветка spek4/nagruzka)
+
+Задание: docs/specs/04-razdelenie.md, раздел «Часть 4. «Нагрузка» (Миша)».
+
+Выполнено:
+- api/real_load.py — все маршруты Части 4:
+  * GET /api/real/load/inspectors — загрузка инспекторов на сегодня, запись в t_load_daily
+  * GET /api/real/load/history — история загрузки за N дней
+  * GET /api/real/load/signals — сигналы: не успеваю, перегруз, срок горит, просроченные, выезд просрочен
+  * GET /api/real/load/rebalance-candidates — кандидаты на переброс (свежие, не начатые, не закреплённые)
+  * POST /api/real/load/rebalance — перенос выбранных заявок другому инспектору с причиной
+  * POST /api/real/load/absent — отметка отсутствия инспектора с перераспределением заявок
+  * GET /api/real/load/visit-stats — статистика выезда к 4-му дню (в срок, доля, среднее ожидание)
+  * POST /api/real/load/demo/5000 — сцена «Пришло 5 000 заявок» (только режим показа, только админ)
+- core/domovoy/real/load.py — расчёт Части 4: snapshot_load(), visit_stats(), rebalance_candidates()
+- core/domovoy/real/tasks.py — удалён дублирующий snapshot_load (расчёт перенесён в load.py)
+- web/src/pages/tasks/Load.tsx — вкладка администратора «Нагрузка»:
+  * таблица инспекторов: норма, баллов, дней, по видам, закреплено, за 7/30 дней, отсутствует, срок горит, действие
+  * кнопка «Выровнять» — выбор инспектора-источника → выбор заявок → целевой инспектор → причина
+  * таблица сигналов
+  * раздел «Выезд к 4-му дню»: всего, в срок, доля в %, среднее ожидание
+  * кнопка «Пришло 5 000 заявок» (демо-сцена)
+  * диалоги подтверждения с вводом причины
+- web/src/pages/tasks/loadApi.ts — API-клиент с типами (InspectorLoad, Signal, VisitStats, RebalanceCandidate и др.)
+- tests/real/test_load.py — 15 тестов Части 4: загрузка, распределение, серьёзность, норма, план, promote, set_status, cant, snapshot_load, visit_stats, rebalance_candidates
+
+Проверки:
+- uv run pytest — 161 passed, 77 skipped (включая все тесты Части 4)
+- npx tsc --noEmit — без ошибок
+- npm run build — веб собран успешно
+- web/dist не коммитится (правило spec 4)
+
+В ветке: spek4/nagruzка (не spek2/darmoed, не другие части).

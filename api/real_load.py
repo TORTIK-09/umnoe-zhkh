@@ -1,18 +1,18 @@
 """API части 4 «Нагрузка» (спека 4): загрузка инспекторов, история, сигналы, переброс, отсутствие.
 
-Маршруты: роли ADMINS и STAFF..ctx — общие средства из api/real_tasks.py:
+Маршруты: роли ADMINS и STAFF. ctx — общие средства из api/real_tasks.py:
 eng, write_lock, J, require(request, роли), write(fn), read(fn), today_of(con),
 ADMINS, STAFF, demo, ensure_ready().
 """
 from __future__ import annotations
 
 from datetime import timedelta
-from types import SimpleNamespace
 
 from fastapi import Body, HTTPException, Query, Request
 from sqlalchemy import text
 
 from domovoy.real import tasks as T
+from domovoy.real import load as L
 
 CLASS_NAMES = {"paper": "ответ и бумаги", "simple": "запрос и контроль",
                "survey": "выезд и предписание", "heavy": "большое обследование"}
@@ -34,8 +34,7 @@ def register(app, ctx) -> None:
         require_staff(request)
 
         def run(con, today):
-            # свежий снимок загрузки в t_load_daily
-            T.snapshot_load(con, today)
+            L.snapshot_load(con, today)
             data = T.load_of(con, today)
             return ctx.J({"today": T.iso(today), "inspectors": data})
 
@@ -58,6 +57,17 @@ def register(app, ctx) -> None:
                 "today": T.iso(today), "days": days,
                 "rows": [dict(r) for r in rows],
             })
+
+        return ctx.read(run)
+
+    # ------------------------------------------------------------- статистика выезда к 4-му дню
+
+    @app.get("/api/real/load/visit-stats")
+    def load_visit_stats(request: Request):
+        require_staff(request)
+
+        def run(con, today):
+            return ctx.J(L.visit_stats(con, today))
 
         return ctx.read(run)
 
@@ -126,6 +136,17 @@ def register(app, ctx) -> None:
 
         return ctx.read(run)
 
+    # ------------------------------------------------------------- кандидаты на переброс
+
+    @app.get("/api/real/load/rebalance-candidates")
+    def load_rebalance_candidates(request: Request):
+        require_staff(request)
+
+        def run(con, today):
+            return ctx.J({"candidates": L.rebalance_candidates(con, today)})
+
+        return ctx.read(run)
+
     # ------------------------------------------------------------- переброс заявок
 
     @app.post("/api/real/load/rebalance")
@@ -150,7 +171,6 @@ def register(app, ctx) -> None:
             raise HTTPException(422, "Напишите причину переноса")
 
         def run(con, today):
-            # целевой инспектор существует и не absent
             to = con.execute(text(
                 "SELECT user_id, absent FROM t_inspectors WHERE user_id = :u"), {"u": to_user_id}).mappings().first()
             if not to:
@@ -163,7 +183,9 @@ def register(app, ctx) -> None:
                 if not t or t["status"] not in T.OPEN:
                     continue
                 if T.is_pinned(t, today):
-                    continue  # закреплённые не перебрасываем
+                    continue
+                if t.get("started_at"):
+                    continue
                 con.execute(text(
                     "UPDATE t_tasks SET assignee_id = :u, assigned_at = :d WHERE task_id = :t"),
                     {"u": to_user_id, "d": T.iso(today), "t": tid})
@@ -197,20 +219,18 @@ def register(app, ctx) -> None:
                 "INSERT INTO t_inspectors (user_id, capacity, absent) VALUES (:u, :cap, :a) "
                 "ON CONFLICT(user_id) DO UPDATE SET absent = excluded.absent"),
                 {"u": user_id, "cap": T.CAPACITY, "a": 1 if absent else 0})
-            T.log_event(con, 0, "absent", actor, "manual", reason, from_user=user_id,
-                        to_user=None, today=today)
             moved = 0
             if absent:
                 rows = con.execute(text(
                     "SELECT task_id FROM t_tasks WHERE assignee_id = :u AND status IN ('assigned', 'in_work')"),
                     {"u": user_id}).mappings().all()
-                ids = [int(r["task_id"]) for r in rows]
-                if ids:
+                ids_abs = [int(r["task_id"]) for r in rows]
+                if ids_abs:
                     insp = [i for i in T.inspectors(con, today)
                             if i.user_id != user_id and not i.absent]
                     if insp:
                         to = insp[0].user_id
-                        for tid in ids:
+                        for tid in ids_abs:
                             t = T.task_row(con, tid)
                             if not t or t["status"] not in T.OPEN or T.is_pinned(t, today):
                                 continue
@@ -241,7 +261,6 @@ def register(app, ctx) -> None:
             taken = apps[:5000]
             n = 0
             for a in taken:
-                key = (a.get("house_id"), a["group_code"])
                 t = {**T.TASK_DEFAULTS, **T.new_task(a)}
                 t["task_id"] = int(con.execute(text(T.INSERT_TASK), t).lastrowid)
                 T.log_event(con, t["task_id"], "created", today=today)

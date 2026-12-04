@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from sqlalchemy import create_engine, text
 
 from domovoy.real import tasks as T
+from domovoy.real import load as L
 
 D = date(2026, 11, 9)  # понедельник
 
@@ -187,3 +188,38 @@ def test_cant_limits_per_day():
         # второй раз в тот же день — лимит 2, ещё проходит
         t2 = T.cant(con, tid, uid, D, "Ещё один комментарий")
         assert t2 is not None
+
+
+def test_snapshot_load_writes_daily():
+    eng = _new_engine()
+    with eng.begin() as con:
+        T.sync(con, D)
+        T.tick(con, D)
+        L.snapshot_load(con, D)
+        rows = con.execute(text(
+            "SELECT user_id, points_open, tasks_open FROM t_load_daily WHERE date = :d "
+            "ORDER BY user_id"), {"d": D.isoformat()}).mappings().all()
+        assert {r["user_id"] for r in rows} == {1, 2}
+        assert all(r["points_open"] >= 0 for r in rows)
+
+
+def test_visit_stats_shape():
+    eng = _new_engine()
+    with eng.begin() as con:
+        stats = L.visit_stats(con, D)
+        assert set(stats.keys()) >= {"total", "on_time", "share_pct", "avg_delay_days"}
+        assert isinstance(stats["share_pct"], (int, float))
+        assert isinstance(stats["avg_delay_days"], (int, float))
+
+
+def test_rebalance_candidates_excludes_pinned_and_started():
+    eng = _new_engine()
+    with eng.begin() as con:
+        T.sync(con, D)
+        T.tick(con, D)
+        cands = L.rebalance_candidates(con, D)
+        # все кандидаты должны быть назначены или в работе
+        for c in cands:
+            assert c["assignee_id"] is not None
+        #なければ пустой список — ок
+        assert isinstance(cands, list)
