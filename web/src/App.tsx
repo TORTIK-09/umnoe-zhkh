@@ -18,6 +18,7 @@ import { WorkerPage } from './pages/WorkerPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import TasksPage from './pages/tasks/TasksPage';
+import OrgsFrame from './pages/real/OrgsFrame';
 
 const ADMIN_NAV: { to: string; label: string }[] = [
   { to: '/tasks', label: 'Заявки' },
@@ -25,6 +26,7 @@ const ADMIN_NAV: { to: string; label: string }[] = [
   { to: '/map', label: 'Карта' },
   { to: '/appeals', label: 'Обращения' },
   { to: '/topics', label: 'Новые темы' },
+  { to: '/orgs', label: 'Компании' },
   { to: '/proof', label: 'Доказательство' },
   { to: '/admin', label: 'Пользователи и почта' },
   { to: '/worker', label: 'Жалобы (Работник)' },
@@ -38,6 +40,7 @@ const ADMINISTRATOR_NAV: { to: string; label: string }[] = [
   { to: '/map', label: 'Карта' },
   { to: '/appeals', label: 'Обращения' },
   { to: '/topics', label: 'Новые темы' },
+  { to: '/orgs', label: 'Компании' },
   { to: '/proof', label: 'Доказательство' },
   { to: '/worker', label: 'Жалобы (Работник)' },
   { to: '/portal', label: 'Портал жителя' },
@@ -258,6 +261,7 @@ function Shell({
                 <Route path="/appeals" element={<Appeals />} />
                 <Route path="/topics" element={<NewTopics />} />
                 <Route path="/proof" element={<Proof />} />
+                <Route path="/orgs" element={<OrgsFrame />} />
               </>
             )}
             {user.role === 'admin' && <Route path="/admin" element={<AdminUsersPage />} />}
