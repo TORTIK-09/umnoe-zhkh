@@ -1161,7 +1161,9 @@ def register_portal(
             # закреплённые территории: роль ниже админа видит только их; пусто — вся область
             scope.setdefault("state", {})["territories"] = territories_of(sess)
 
-            if path in ("/api/meta", "/api/profile", "/api/profile/password") or path.startswith(("/api/portal/", "/api/worker/", "/api/admin/")):
+            # /api/real/tasks — заявки инспектора: роли проверяет каждый маршрут сам (api/real_tasks.py)
+            if path in ("/api/meta", "/api/profile", "/api/profile/password") or path.startswith(
+                    ("/api/portal/", "/api/worker/", "/api/admin/", "/api/real/tasks", "/api/real/inspectors")):
                 await self.asgi_app(scope, receive, send)
                 return
 
@@ -1186,6 +1188,9 @@ def register_portal(
             await self.asgi_app(scope, receive, send)
 
     app.add_middleware(_AuthGuardMiddleware)
+    # общие функции портала для других частей API (заявки инспектора)
+    app.state.require_user = require_user
+    app.state.send_portal_email = send_portal_email
 
     router = APIRouter()
 
