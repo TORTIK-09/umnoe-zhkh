@@ -766,6 +766,37 @@ def sync(con, today: date, on_created=None) -> int:
     return n
 
 
+# ------------------------------------------------------------------ снимок загрузки в t_load_daily
+
+def snapshot_load(con, today: date) -> None:
+    """Пишет загрузку каждого инспектора на сегодня в t_load_daily (PK date,user_id)."""
+    d = today.isoformat()
+    con.execute(text("DELETE FROM t_load_daily WHERE date = :d"), {"d": d})
+    rows = []
+    for i in inspectors(con, today, with_load=True):
+        done_week = con.execute(text(
+            "SELECT COUNT(*), COALESCE(SUM(COALESCE(points_manual, points)), 0) FROM t_tasks "
+            "WHERE assignee_id = :u AND status = 'done' AND done_at >= :a AND done_at <= :d"),
+            {"u": i.user_id, "a": iso(today - timedelta(days=7)), "d": iso(today)}).first()
+        done_month = con.execute(text(
+            "SELECT COUNT(*), COALESCE(SUM(COALESCE(points_manual, points)), 0) FROM t_tasks "
+            "WHERE assignee_id = :u AND status = 'done' AND done_at >= :a AND done_at <= :d"),
+            {"u": i.user_id, "a": iso(today - timedelta(days=30)), "d": iso(today)}).first()
+        rows.append({
+            "date": d, "user_id": i.user_id,
+            "points_open": i.load, "tasks_open": sum(i.by_class.values()),
+            "n_paper": i.by_class.get("paper", 0), "n_simple": i.by_class.get("simple", 0),
+            "n_survey": i.by_class.get("survey", 0), "n_heavy": i.by_class.get("heavy", 0),
+            "points_done": int(done_week[1] or 0), "tasks_done": int(done_week[0] or 0),
+        })
+    if rows:
+        con.execute(text(
+            "INSERT INTO t_load_daily (date, user_id, points_open, tasks_open, n_paper, n_simple, "
+            "n_survey, n_heavy, points_done, tasks_done) "
+            "VALUES (:date, :user_id, :points_open, :tasks_open, :n_paper, :n_simple, :n_survey, "
+            ":n_heavy, :points_done, :tasks_done)"), rows)
+
+
 # ------------------------------------------------------------------ данные для показа
 DEMO_INSPECTORS = (
     ("inspektor1@anisim-site.ru", "Инспектор Орлова Н. В.", "Калининград"),
