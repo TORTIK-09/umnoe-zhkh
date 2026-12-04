@@ -8,22 +8,22 @@ import type { MyTasksResponse, Task } from './api';
 import { BigButton, EmptyState, LoadingLine, Notice, SeverityBadge, countDays, countTasks, dayFull, dayNear, dayWords, weekdayWords } from './kit';
 import type { TaskTabProps } from './kit';
 import { TaskCardDialog, taskTitle } from './TaskCard';
-import { ArriveDialog, CantDialog, NotSolvedDialog, RescheduleDialog, SolvedDialog, TakeDialog, useWorkdays } from './VisitDialogs';
+import { CantDialog, NoVisitDialog, NotSolvedDialog, RescheduleDialog, SolvedDialog, TakeDialog, useWorkdays } from './VisitDialogs';
 
 const MINE = '__mine';
 /** сколько новых заявок показываем сразу; остальные — по кнопке */
 const NEW_FIRST = 8;
 
 type Msg = { kind: 'ok' | 'error'; text: string };
-type ActKind = 'take' | 'arrive' | 'solved' | 'not_solved' | 'reschedule' | 'cant' | 'card';
+type ActKind = 'take' | 'no_visit' | 'solved' | 'not_solved' | 'reschedule' | 'cant' | 'card';
 type Act = { kind: ActKind; task: Task };
 
 function visitLabel(task: Task, today: string) {
+  if (task.unknown) return 'Итог выезда не отмечен';
   if (task.status !== 'in_work') return null;
-  if (task.arrived) return 'Вы на месте';
   if (task.visit_overdue_days > 0) return `Дата выезда прошла ${countDays(task.visit_overdue_days)} назад`;
   if (!task.visit_planned) return 'Дата выезда не указана';
-  const type = task.repeat ? 'Повторный выезд' : 'Выезд';
+  const type = task.repeat_visit ? 'Повторный выезд' : 'Выезд';
   const when = dayNear(task.visit_planned, today);
   return `${type}: ${when}${task.visit_planned === today ? '' : `, ${weekdayWords(task.visit_planned)}`}`;
 }
@@ -72,7 +72,7 @@ function TaskList({ items, today, onOpen }: { items: Task[]; today: string; onOp
                   {overdue && <small>Просрочено</small>}
                 </span>
                 <span className="request-row-state">
-                  <span className="request-row-status" data-in-work={task.status === 'in_work'}>{task.status_name}</span>
+                  <span className="request-row-status" data-in-work={task.status === 'in_work'}>{task.unknown ? 'Неизвестно' : task.status_name}</span>
                   {visit && <small className="request-visit-label" data-overdue={task.visit_overdue_days > 0}>{visit}</small>}
                   {task.next_step === 'take' && task.bucket === 'today' && <small className="request-visit-label">Лучше взять сегодня</small>}
                   {task.next_step === 'take' && task.bucket === 'tomorrow' && <small className="request-visit-label">Можно взять завтра</small>}
@@ -93,15 +93,18 @@ function TaskActions({ task, onAct }: { task: Task; onAct: (a: Act) => void }) {
   return (
     <>
       {task.next_step === 'take' && <BigButton variant="primary" onClick={act('take')}>Взять в работу</BigButton>}
-      {task.next_step === 'arrive' && <BigButton variant="primary" onClick={act('arrive')}>Я на месте</BigButton>}
       {task.next_step === 'resolve' && (
         <>
           <BigButton variant="primary" onClick={act('solved')}>Проблема решена</BigButton>
           <BigButton onClick={act('not_solved')}>Не решена</BigButton>
+          {task.unknown && <BigButton variant="quiet" onClick={act('no_visit')}>Выезда не было</BigButton>}
         </>
       )}
-      {task.status === 'in_work' && !task.arrived && (
+      {task.can_reschedule && (
         <BigButton variant="quiet" onClick={act('reschedule')}>Перенести дату</BigButton>
+      )}
+      {task.status === 'in_work' && task.visit_planned && !task.can_reschedule && (
+        <p className="tk-field-note">Дату можно изменить не позже чем за 2 дня до выезда</p>
       )}
       <BigButton variant="quiet" onClick={act('cant')}>Не успеваю</BigButton>
     </>
@@ -136,7 +139,8 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const mine = useRef<{ territories: string[]; districts: string[] }>({ territories: [], districts: [] });
   const seq = useRef(0);
-  const workdays = useWorkdays();
+  const needsDate = act?.kind === 'take' || act?.kind === 'reschedule' || act?.kind === 'not_solved' || act?.kind === 'no_visit';
+  const workdays = useWorkdays(needsDate);
 
   const query = search.trim().toLocaleLowerCase('ru');
   const filtered = Boolean(query || mun || dis || sev || due);
@@ -204,13 +208,13 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
   const today = data.today;
   const matches = (task: Task) => !query ||
     [taskTitle(task), task.address, task.district, task.municipality].some((value) => value?.toLocaleLowerCase('ru').includes(query));
-  const order = (items: Task[]) => items.filter(matches).sort((a, b) => b.severity - a.severity);
-  const firstVisits = order(data.sections.visits_first);
-  const repeatVisits = order(data.sections.visits_repeat);
-  const newTasks = order(data.sections.new);
+  const unknown = data.sections.unknown.filter(matches);
+  const firstVisits = data.sections.visits_first.filter(matches);
+  const repeatVisits = data.sections.visits_repeat.filter(matches);
+  const newTasks = data.sections.new.filter(matches);
   const scheduled = data.sections.scheduled.filter(matches);
   const visitsShown = firstVisits.length + repeatVisits.length;
-  const shown = visitsShown + newTasks.length + scheduled.length;
+  const shown = unknown.length + visitsShown + newTasks.length + scheduled.length;
   const hasTerritories = data.my_territories.length > 0;
   const hasDistricts = data.districts.length > 0;
   const hasMyDistricts = hasDistricts && data.my_districts.length > 0;
@@ -271,7 +275,7 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
 
       <div className="request-list-summary">
         <span role="status">{loading ? 'Обновляем список…' : filtered ? `Показано ${shown} из ${data.total}` : countTasks(data.total)}</span>
-        <span>Сегодня: {me.visits_today} · Новых: {me.new} · На другие дни: {me.scheduled} · Решено за неделю: {me.done_week}</span>
+        <span>{me.unknown > 0 && `Нет отметки: ${me.unknown} · `}Сегодня: {me.visits_today} · Новых: {me.new} · На другие дни: {me.scheduled} · Решено за неделю: {me.done_week}</span>
       </div>
 
       {error && (
@@ -286,6 +290,12 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
         <EmptyState title="По этим фильтрам заявок нет" action={<BigButton onClick={reset}>Сбросить фильтры</BigButton>} />
       ) : (
         <>
+          {unknown.length > 0 && (
+            <section className="request-section" aria-labelledby="tk-my-unknown">
+              <h2 id="tk-my-unknown">Нет отметки о выезде <span>{unknown.length}</span></h2>
+              <TaskList items={unknown} today={today} onOpen={open} />
+            </section>
+          )}
           <section className="request-section" aria-labelledby="tk-my-today">
             <h2 id="tk-my-today">Выезды на сегодня <span>{visitsShown}</span></h2>
             {visitsShown === 0 && <p className="tk-group-empty">На сегодня выездов нет.</p>}
@@ -328,7 +338,7 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
                 {showScheduled && byDate(scheduled).map((g) => (
                   <div key={g.date || 'none'}>
                     <h3>{g.date ? capital(dayFull(g.date, today)) : 'Дата не указана'} <span>{g.items.length}</span></h3>
-                    <TaskList items={order(g.items)} today={today} onOpen={open} />
+                    <TaskList items={g.items} today={today} onOpen={open} />
                   </div>
                 ))}
                 <BigButton variant="quiet" aria-expanded={showScheduled} onClick={() => setShowScheduled(!showScheduled)}>
@@ -352,7 +362,7 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
       )}
       {act?.kind === 'take' && <TakeDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
       {act?.kind === 'reschedule' && <RescheduleDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
-      {act?.kind === 'arrive' && <ArriveDialog task={act.task} today={today} onCancel={cancel} onDone={after} />}
+      {act?.kind === 'no_visit' && <NoVisitDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
       {act?.kind === 'solved' && <SolvedDialog task={act.task} onCancel={cancel} onDone={after} />}
       {act?.kind === 'not_solved' && <NotSolvedDialog task={act.task} today={today} workdays={workdays} onCancel={cancel} onDone={after} />}
       {act?.kind === 'cant' && <CantDialog task={act.task} onCancel={cancel} onDone={after} />}

@@ -30,8 +30,8 @@ export type TaskClass = 'paper' | 'simple' | 'survey' | 'heavy';
 export type Reply = 'none' | 'accepted' | 'solved' | 'not_solved';
 /** Для новой заявки — совет системы, когда её взять; для взятой — выезд сегодня ('today') или в другой день ('scheduled'). */
 export type Bucket = 'today' | 'tomorrow' | 'later' | 'scheduled';
-/** Что инспектору делать дальше: взять в работу → отметить прибытие → отметить итог. */
-export type NextStep = 'take' | 'arrive' | 'resolve';
+/** Что инспектору делать дальше: взять в работу → отметить итог выезда. */
+export type NextStep = 'take' | 'resolve';
 
 export interface Norm {
   key: string;
@@ -91,8 +91,15 @@ export interface Task {
   /** номер выезда: 0 — ещё не брали в работу, 1 — первый, 2 и больше — повторный */
   visit_no: number;
   repeat: boolean;
-  /** инспектор отметил «я на месте» */
-  arrived: boolean;
+  /** повторный выезд: инспектор уже был, проблема не решена — едет проверять снова */
+  repeat_visit: boolean;
+  /** повторное обращение: заявку по этому дому и теме уже закрывали, а жалоба пришла снова */
+  repeat_appeal: boolean;
+  /** «Неизвестно»: в день выезда инспектор не отметил итог */
+  unknown: boolean;
+  unknown_text: string | null;
+  /** дату выезда можно менять не позже чем за два дня до него */
+  can_reschedule: boolean;
   /** на сколько дней прошла дата выезда; 0 — не прошла */
   visit_overdue_days: number;
   next_step: NextStep | null;
@@ -132,7 +139,7 @@ export interface TaskVisit {
   no: number;
   planned_for: string | null;
   arrived_at: string | null;
-  outcome: 'solved' | 'not_solved' | null;
+  outcome: 'solved' | 'not_solved' | 'unknown' | 'missed' | null;
   outcome_name: string | null;
   note: string | null;
 }
@@ -151,12 +158,13 @@ export interface Summary {
   out_of_scope: number;
   /** только инспектору */
   mine?: number;
+  visits_today?: number;
   /** только администратору */
   review?: number;
   open?: number;
 }
 
-export type MySection = 'visits_first' | 'visits_repeat' | 'new' | 'scheduled';
+export type MySection = 'unknown' | 'visits_first' | 'visits_repeat' | 'new' | 'scheduled';
 export interface MyTasksResponse {
   today: string;
   /** выезды на сегодня (первые и повторные), новые заявки, выезды на другие дни */
@@ -170,6 +178,10 @@ export interface MyTasksResponse {
     days: number;
     visits_today: number;
     new: number;
+    /** заявок «Неизвестно»: день выезда прошёл без отметки */
+    unknown: number;
+    /** не больше стольких выездов в один день */
+    visits_per_day: number;
     scheduled: number;
     done_week: number;
     done_week_points: number;
@@ -198,7 +210,6 @@ export interface CalendarDay {
 }
 export interface CalendarResponse {
   today: string;
-  /** просроченные даты выезда сервер кладёт в сегодняшний день */
   days: CalendarDay[];
   new_without_date: number;
   /** вид календаря, выбранный инспектором: сетка или список */
@@ -268,9 +279,12 @@ export const tasksApi = {
   my: (q: MyTasksQuery = {}) => call<MyTasksResponse>('GET', `${BASE}/my`, { ...q, severity: q.severity || undefined }),
   /** «Взять в работу»: дата выезда обязательна. */
   start: (id: number, visitDate: string) => call<TaskAnswer>('POST', `${BASE}/${id}/start`, undefined, { visit_date: visitDate }),
-  /** Перенести дату выезда — пока не отмечено прибытие. */
+  /** Перенести дату выезда — не позже чем за два дня до него. */
   reschedule: (id: number, visitDate: string) => call<TaskAnswer>('POST', `${BASE}/${id}/reschedule`, undefined, { visit_date: visitDate }),
-  arrive: (id: number) => call<TaskAnswer>('POST', `${BASE}/${id}/arrive`, undefined, {}),
+  /** Из «Неизвестно»: выезда не было — причина и новая дата. */
+  noVisit: (id: number, reason: string, visitDate: string) => call<TaskAnswer>('POST', `${BASE}/${id}/no-visit`, undefined, { reason, visit_date: visitDate }),
+  /** Сколько выездов уже назначено на каждый день; taskId — заявка, которую переносим (её саму не считаем). */
+  busyDays: (taskId?: number) => call<{ today: string; limit: number; days: Record<string, number> }>('GET', `${BASE}/my/busy-days`, { task_id: taskId }),
   /** Итог выезда. Не решено — нужны текст и дата повторного выезда. */
   resolve: (id: number, body: { solved: boolean; note: string; next_date?: string; effort_mark?: EffortMark }) =>
     call<TaskAnswer>('POST', `${BASE}/${id}/resolve`, undefined, body),

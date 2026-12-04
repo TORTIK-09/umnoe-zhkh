@@ -1,32 +1,33 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { IS_MOCK, api, clearAuthSession, getAuthToken, isTabInitialized, markTabInitialized, switchCity } from './api';
 import type { Cities, PortalEmail, PortalUser } from './api';
 import { fmtNum } from './lib';
 import { AppProvider, useApp, useMetaLoader } from './state';
-import { ErrorBoundary, ErrorBox } from './ui';
+import { ErrorBoundary, ErrorBox, Loading } from './ui';
 import { TimeBar } from './TimeBar';
 import { WorkspaceNavigation } from './StaffNavigation';
 import { Brand } from './Brand';
 import { Priorities } from './pages/Priorities';
-import { MapPage } from './pages/MapPage';
-import { House } from './pages/House';
 import { Appeals } from './pages/Appeals';
 import { NewTopics } from './pages/NewTopics';
-import { Proof } from './pages/Proof';
 import { AuthPage } from './pages/AuthPage';
 import { CitizenPortal } from './pages/CitizenPortal';
 import { WorkerPage } from './pages/WorkerPage';
-import { AdminUsersPage } from './pages/AdminUsersPage';
 import { ProfilePage } from './pages/ProfilePage';
-import TasksPage from './pages/tasks/TasksPage';
-import OrgsFrame from './pages/real/OrgsFrame';
-import AiSettings from './pages/AiSettings';
-import SystemSettings from './pages/SystemSettings';
 import { MenuSearch } from './menu';
-import { AnswersCases } from './pages/real/AnswersCases';
-import { AnswersSummary } from './pages/real/AnswersSummary';
-import { AnswersProof } from './pages/real/AnswersProof';
+
+const MapPage = lazy(() => import('./pages/MapPage').then(({ MapPage }) => ({ default: MapPage })));
+const House = lazy(() => import('./pages/House').then(({ House }) => ({ default: House })));
+const Proof = lazy(() => import('./pages/Proof').then(({ Proof }) => ({ default: Proof })));
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then(({ AdminUsersPage }) => ({ default: AdminUsersPage })));
+const TasksPage = lazy(() => import('./pages/tasks/TasksPage'));
+const OrgsFrame = lazy(() => import('./pages/real/OrgsFrame'));
+const AiSettings = lazy(() => import('./pages/AiSettings'));
+const SystemSettings = lazy(() => import('./pages/SystemSettings'));
+const AnswersCases = lazy(() => import('./pages/real/AnswersCases').then(({ AnswersCases }) => ({ default: AnswersCases })));
+const AnswersSummary = lazy(() => import('./pages/real/AnswersSummary').then(({ AnswersSummary }) => ({ default: AnswersSummary })));
+const AnswersProof = lazy(() => import('./pages/real/AnswersProof').then(({ AnswersProof }) => ({ default: AnswersProof })));
 
 const OVERSIGHT_NAV = [
   { to: '/tasks', label: 'Заявки' },
@@ -192,6 +193,7 @@ function Shell({
             </div>
           )}
           <ErrorBoundary resetKey={loc.pathname}>
+            <Suspense fallback={<Loading rows={4} />}>
             {isRouteAllowedForRole(loc.pathname, user.role) && <Routes>
               {(user.role === 'admin' || user.role === 'administrator') && (
                 <>
@@ -229,6 +231,7 @@ function Shell({
               <Route path="/profile" element={<ProfilePage user={user} onUserUpdated={onUserUpdated} />} />
               <Route path="*" element={<Navigate to={defaultHomeForRole(user.role)} replace />} />
             </Routes>}
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>
@@ -239,20 +242,16 @@ function Shell({
 export function App() {
   const [user, setUser] = useState<PortalUser | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
-  const [blockedLink, setBlockedLink] = useState<string | null>(null);
   const [welcomeMail, setWelcomeMail] = useState<PortalEmail | null>(null);
   const loc = useLocation();
   const nav = useNavigate();
+  const blockedLink = loc.pathname === '/' || loc.pathname === '/login' ? null : loc.pathname;
 
   useEffect(() => {
     const token = getAuthToken();
     const tabReady = isTabInitialized();
-    const initialHashPath = loc.pathname;
 
     if (!token || !tabReady) {
-      if (initialHashPath && initialHashPath !== '/' && initialHashPath !== '/login') {
-        setBlockedLink(initialHashPath);
-      }
       clearAuthSession();
       setAuthChecking(false);
       return;
@@ -265,9 +264,6 @@ export function App() {
         setUser(res.user);
       })
       .catch(() => {
-        if (initialHashPath && initialHashPath !== '/') {
-          setBlockedLink(initialHashPath);
-        }
         clearAuthSession();
         setUser(null);
       })
@@ -277,9 +273,8 @@ export function App() {
   }, []);
 
   const handleAuthSuccess = (loggedUser: PortalUser, mail?: PortalEmail | null) => {
-    setBlockedLink(null);
     setWelcomeMail(mail ?? null);
-    nav(defaultHomeForRole(loggedUser.role), { replace: true });
+    if (!blockedLink) nav(defaultHomeForRole(loggedUser.role), { replace: true });
     setUser(loggedUser);
   };
 

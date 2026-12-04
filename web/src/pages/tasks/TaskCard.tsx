@@ -13,7 +13,7 @@ export function TaskMarks({ t }: { t: Task }) {
   return (
     <>
       {t.pinned && <Mark tone="warn">Закреплена</Mark>}
-      {t.returned && <Mark tone="warn">Возврат</Mark>}
+      {t.repeat_appeal && <Mark tone="warn">Повторное обращение</Mark>}
       {t.self_answer && <Mark>Отвечаем сами</Mark>}
       {t.stale && <Mark tone="warn">Проверьте, актуально ли</Mark>}
     </>
@@ -34,10 +34,9 @@ export function NormLine({ t }: { t: Task }) {
 function visitWords(v: TaskVisit, overdueDays: number): string {
   if (v.outcome) {
     const when = dayWords(v.arrived_at || v.planned_for);
-    const what = v.outcome === 'solved' ? 'проблема решена' : 'не решена';
+    const what = v.outcome_name || (v.outcome === 'solved' ? 'проблема решена' : 'не решена');
     return `${when} — ${what}${v.note ? `: ${v.note}` : ''}`;
   }
-  if (v.arrived_at) return `${dayWords(v.arrived_at)} — инспектор на месте, итог пока не отмечен`;
   if (!v.planned_for) return 'дата не назначена';
   return `назначен на ${dayWords(v.planned_for)} (${weekdayWords(v.planned_for)})${overdueDays > 0 ? ` — эта дата прошла ${countDays(overdueDays)} назад` : ''}`;
 }
@@ -94,6 +93,7 @@ function RequestHistory({ c }: { c: TaskCard }) {
           </>
         ) : null}
       </dl>
+      {c.unknown_text && <p className="tk-why">{c.unknown_text}</p>}
       {c.why && (
         <p className="tk-why">
           <b>Почему здесь:</b> {c.why}
@@ -110,7 +110,7 @@ function RequestHistory({ c }: { c: TaskCard }) {
           <b>Инспектор сообщил «не успеваю»{c.cant_at ? ` ${dayWords(c.cant_at)}` : ''}:</b> {c.cant_comment}
         </p>
       )}
-      {c.result_text && !(c.repeat && c.last_note === c.result_text) && (
+      {c.result_text && !(c.repeat_visit && c.last_note === c.result_text) && (
         <p className="tk-line">
           <b>Что сделано:</b> {c.result_text}
         </p>
@@ -125,7 +125,7 @@ function RequestHistory({ c }: { c: TaskCard }) {
       {visits.length ? (
         <ol className="tk-visits">
           {visits.map((v, i) => (
-            <li key={v.no}>
+            <li key={`${v.no}:${i}`}>
               <b>Выезд {v.no}</b> — {visitWords(v, i === visits.length - 1 ? c.visit_overdue_days : 0)}
             </li>
           ))}
@@ -208,7 +208,7 @@ export function TaskCardDialog({ taskId, title, onClose, actions }: {
               </div>
               {task.visit_planned && (
                 <div>
-                  <dt>{task.repeat ? 'Повторный выезд' : 'Выезд'}</dt>
+                  <dt>{task.repeat_visit ? 'Повторный выезд' : 'Выезд'}</dt>
                   <dd><time dateTime={task.visit_planned}>{dayWords(task.visit_planned)}, {weekdayWords(task.visit_planned)}</time></dd>
                 </div>
               )}
@@ -217,7 +217,7 @@ export function TaskCardDialog({ taskId, title, onClose, actions }: {
               <section className="request-appeal-text">
                 <h3>Текст обращения</h3>
                 <p className="tk-fulltext">{task.excerpt || 'Текст обращения пуст.'}</p>
-                {task.repeat && task.last_note && <p className="tk-lastnote"><b>В прошлый раз:</b> {task.last_note}</p>}
+                {task.repeat_visit && task.last_note && <p className="tk-lastnote"><b>В прошлый раз:</b> {task.last_note}</p>}
               </section>
               {taskActions && (
                 <section className="request-sheet-actions">

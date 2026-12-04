@@ -1133,7 +1133,8 @@ def register_portal(
                 await self.asgi_app(scope, receive, send)
                 return
 
-            if path in PUBLIC_API_PATHS:
+            # вход для внешних систем: вместо сессии — ключ источника, его проверяет сам маршрут
+            if path in PUBLIC_API_PATHS or path.startswith("/api/integrations/"):
                 await self.asgi_app(scope, receive, send)
                 return
 
@@ -1193,6 +1194,7 @@ def register_portal(
     # общие функции портала для других частей API (заявки инспектора)
     app.state.require_user = require_user
     app.state.send_portal_email = send_portal_email
+    app.state.resolve_address = resolver.resolve          # разбор адреса — для приёма обращений из внешних систем
 
     router = APIRouter()
 

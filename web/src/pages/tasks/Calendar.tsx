@@ -41,14 +41,13 @@ function VisitRow({ t, onAct }: { t: Task; onAct: (a: Act) => void }) {
           {t.district ? ` · Район: ${t.district}` : ''}
         </div>
         <div className="tk-badges">
-          {t.arrived && <Mark tone="ok">Вы на месте</Mark>}
           {t.visit_overdue_days > 0 && <Mark tone="alert">Дата выезда прошла {countDays(t.visit_overdue_days)} назад</Mark>}
           <SeverityBadge level={t.severity} name={t.severity_name} />
           <DaysLeft days={t.days_left} />
         </div>
       </div>
       <div className="tk-cal-row-actions">
-        {!t.arrived && <BigButton onClick={() => onAct({ kind: 'move', task: t })}>Перенести дату</BigButton>}
+        {t.can_reschedule && <BigButton onClick={() => onAct({ kind: 'move', task: t })}>Перенести дату</BigButton>}
         <BigButton variant="quiet" onClick={() => onAct({ kind: 'card', task: t })}>
           Открыть заявку
         </BigButton>
@@ -165,7 +164,7 @@ function MonthGrid({ days, today, selected, onSelect }: { days: CalendarDay[]; t
                     <li key={t.task_id} className={`tk-sevline-${t.severity}`}>
                       <span>{t.address}</span>
                       <small>
-                        {t.repeat ? 'повторный выезд' : 'первый выезд'} · {t.group_name} · {t.severity_name}
+                        {t.repeat_visit ? 'повторный выезд' : 'первый выезд'} · {t.group_name} · {t.severity_name}
                       </small>
                     </li>
                   ))}

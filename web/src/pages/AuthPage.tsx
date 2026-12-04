@@ -121,6 +121,10 @@ export function AuthPage({
   }, [tab, resetStep]);
 
   useEffect(() => {
+    if (blockedLink) setTab('login');
+  }, [blockedLink]);
+
+  useEffect(() => {
     if (tab === 'register') {
       loadCaptcha();
     }
@@ -305,7 +309,7 @@ export function AuthPage({
         <div className="public-auth-pane">
           {blockedLink && (
             <div className="security-alert" role="alert">
-              Для этого раздела нужна учётная запись с доступом.
+              Войдите, чтобы открыть раздел
             </div>
           )}
 

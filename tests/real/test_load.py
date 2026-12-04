@@ -40,10 +40,9 @@ def _task(c, d: date, group: str = "common", txt: str = "Не убирают п�
 
 
 def _close(c, t, uid, d, note="Устранено"):
-    """Весь путь инспектора: взял в работу с датой выезда, прибыл, проблема решена."""
+    """Весь путь инспектора: взял в работу с датой выезда, проблема решена."""
     if T.task_row(c, t)["status"] == "assigned":
         T.start(c, t, uid, d, d)
-    T.arrive(c, t, uid, d)
     return T.resolve(c, t, uid, d, True, note)
 
 
@@ -140,7 +139,7 @@ def test_visit_by_day_four(con):
     _task(con, D - timedelta(days=10), to=1)                                  # срок выезда прошёл, не выезжали
     for t, when in ((on_time, D - timedelta(days=7)), (late, D - timedelta(days=2))):
         T.start(con, t, 1, when, when)
-        T.arrive(con, t, 1, when)
+        T.resolve(con, t, 1, when, False, "Выдано предписание", when + timedelta(days=20))
     v = LD.visits(con, D)
     assert (v["on_time"], v["late"], v["waiting"]) == (1, 3, 1) and v["share"] == 0.25
     assert v["avg_wait_days"] == 5.5 and never

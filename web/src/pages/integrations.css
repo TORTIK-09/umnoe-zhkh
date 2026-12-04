@@ -1,0 +1,126 @@
+.integration-desk,
+.integration-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.integration-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.integration-sheet {
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--staff-radius);
+  background: var(--surface);
+}
+
+.integration-heading,
+.integration-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.integration-heading {
+  justify-content: space-between;
+}
+
+.integration-heading h2 {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.integration-muted,
+.integration-facts dt,
+.integration-docs p,
+.integration-schema p,
+.integration-key p {
+  color: var(--ink-2);
+}
+
+.integration-facts {
+  display: grid;
+  gap: 4px;
+}
+
+.integration-facts > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.integration-facts dd {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.integration-key {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--staff-accent-border);
+  border-radius: 6px;
+  background: var(--staff-accent-soft);
+}
+
+.integration-key label,
+.integration-docs summary,
+.integration-schema summary {
+  font-weight: 600;
+}
+
+.integration-key input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px var(--mono);
+}
+
+.integration-docs {
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.integration-desk summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.integration-docs pre {
+  max-width: 100%;
+  margin: 12px 0 0;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font: 13px/1.5 var(--mono);
+}
+
+.integration-desk p > code {
+  overflow-wrap: anywhere;
+}
+
+.integration-docs p,
+.integration-schema p,
+.integration-schema .table-wrap {
+  margin-top: 8px;
+}
+
+.integration-schema .table td > .tk-badge {
+  margin-inline-start: 4px;
+}

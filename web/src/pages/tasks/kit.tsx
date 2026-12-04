@@ -125,7 +125,7 @@ export function PointsBadge({ points, kind }: { points: number; kind?: string | 
   );
 }
 
-/** Простая пометка словами: «Закреплена», «Возврат». tone: warn — жёлтая, alert — красная, ok — зелёная, info — спокойная. */
+/** Простая пометка словами: «Закреплена», «Повторное обращение». tone: warn — жёлтая, alert — красная, ok — зелёная, info — спокойная. */
 export function Mark({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'alert' | 'ok'; children: ReactNode }) {
   return <span className={`tk-badge tk-mark tk-mark-${tone}`}>{children}</span>;
 }

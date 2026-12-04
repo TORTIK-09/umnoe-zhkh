@@ -1,0 +1,26 @@
+{
+  "_": "Справочник полей обращения. names — как поле называют источники и файлы (сравнение без регистра, пробелов, знаков и «ё»). by_source — названия, которые значат это поле только у одного источника. Этим же справочником пользуется загрузка Excel/JSON.",
+  "fields": [
+    {"key": "text", "title": "Текст обращения", "required": true, "max": 20000,
+     "names": ["text", "текст", "текст обращения", "обращение", "описание", "описание проблемы", "содержание", "суть обращения", "суть", "сообщение", "жалоба", "message", "description", "body", "content"],
+     "by_source": {"sed_delo": ["краткое содержание", "annotation"], "gis_zhkh": ["appealtext"]}},
+    {"key": "address", "title": "Адрес дома", "required": true, "max": 500,
+     "names": ["address", "адрес", "адрес дома", "адрес объекта", "адрес проблемы", "место", "местоположение", "raw_address", "house_address", "location"],
+     "by_source": {"gis_zhkh": ["fiashouseaddress"]}},
+    {"key": "external_id", "title": "Номер обращения у источника", "required": false, "max": 200,
+     "names": ["external_id", "id", "номер", "номер обращения", "номер заявки", "регистрационный номер", "рег номер", "number", "appeal_id", "uid", "guid"],
+     "by_source": {"sed_delo": ["рк", "номер рк", "isn"], "gis_zhkh": ["appealguid"]}},
+    {"key": "registered_at", "title": "Дата поступления", "required": false, "max": 40,
+     "names": ["registered_at", "date", "дата", "дата обращения", "дата поступления", "дата регистрации", "дата создания", "created_at", "created", "поступило"]},
+    {"key": "municipality", "title": "Муниципалитет", "required": false, "max": 200,
+     "names": ["municipality", "муниципалитет", "муниципальное образование", "округ", "район", "город", "населенный пункт", "district", "city", "мо"]},
+    {"key": "subject", "title": "Тема", "required": false, "max": 300,
+     "names": ["subject", "тема", "категория", "тематика", "рубрика", "вид проблемы", "category", "topic"]},
+    {"key": "subsubject", "title": "Подтема", "required": false, "max": 300,
+     "names": ["subsubject", "подтема", "подкатегория", "подрубрика", "subcategory", "subtopic"]},
+    {"key": "group", "title": "Группа тем «Домового» (код)", "required": false, "max": 40,
+     "names": ["group", "group_code", "группа"]},
+    {"key": "applicant_email", "title": "Почта заявителя", "required": false, "max": 200,
+     "names": ["applicant_email", "email", "e-mail", "почта", "электронная почта", "почта заявителя", "mail"]}
+  ]
+}
