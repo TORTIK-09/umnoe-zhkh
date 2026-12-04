@@ -631,6 +631,10 @@ def set_points(con, task_id: int, points: int, today: date, actor_id: int) -> di
     return task_row(con, task_id)
 
 
+# Module reference for sibling package imports (e.g. `from .tasks import T` in letters.py)
+T = __import__(__name__)
+
+
 def replan(con, user_id: int, today: date, capacity: int | None = None) -> list[dict]:
     """План инспектора на сегодня с учётом сдвигов: запоминает, что стояло в «сегодня», и отмечает первый сдвиг."""
     if capacity is None:

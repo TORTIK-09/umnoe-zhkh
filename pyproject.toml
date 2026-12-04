@@ -1,28 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "domovoy"
 version = "0.1.0"
-description = "Раннее обнаружение проблемных домов по обращениям жителей"
-requires-python = ">=3.12,<3.13"
 dependencies = [
-    "numpy>=2.0",
-    "pandas>=2.2",
-    "scipy>=1.13",
-    "scikit-learn>=1.5",
-    "pymorphy3>=2.0",
-    "rapidfuzz>=3.9",
-    "fastapi>=0.115",
-    "uvicorn>=0.30",
-    "sqlalchemy>=2.0",
-    "httpx>=0.27",
-    "pytest>=8.0",
-    "pyarrow>=17",
-    "openpyxl>=3.1",
+    "fastapi",
+    "uvicorn",
+    "sqlalchemy",
+    "pydantic",
+    "python-dotenv",
+    "aiofiles",
+    "jinja2",
+    "python-multipart",
 ]
 
-[tool.uv]
-package = false
-
-[tool.pytest.ini_options]
-pythonpath = ["core", "."]
-testpaths = ["tests"]
-addopts = "-q"
+[tool.setuptools.packages.find]
+where = ["core"]
+include = ["domovoy*"]
