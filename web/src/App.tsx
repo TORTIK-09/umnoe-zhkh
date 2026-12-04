@@ -321,20 +321,16 @@ export function App() {
   const [theme, toggleTheme] = useTheme();
   const [user, setUser] = useState<PortalUser | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
-  const [blockedLink, setBlockedLink] = useState<string | null>(null);
   const [welcomeMail, setWelcomeMail] = useState<PortalEmail | null>(null);
   const loc = useLocation();
   const nav = useNavigate();
+  const blockedLink = loc.pathname === '/' || loc.pathname === '/login' ? null : loc.pathname;
 
   useEffect(() => {
     const token = getAuthToken();
     const tabReady = isTabInitialized();
-    const initialHashPath = loc.pathname;
 
     if (!token || !tabReady) {
-      if (initialHashPath && initialHashPath !== '/' && initialHashPath !== '/login') {
-        setBlockedLink(initialHashPath);
-      }
       clearAuthSession();
       setAuthChecking(false);
       return;
@@ -347,9 +343,6 @@ export function App() {
         setUser(res.user);
       })
       .catch(() => {
-        if (initialHashPath && initialHashPath !== '/') {
-          setBlockedLink(initialHashPath);
-        }
         clearAuthSession();
         setUser(null);
       })
@@ -359,9 +352,8 @@ export function App() {
   }, []);
 
   const handleAuthSuccess = (loggedUser: PortalUser, mail?: PortalEmail | null) => {
-    setBlockedLink(null);
     setWelcomeMail(mail ?? null);
-    nav(defaultHomeForRole(loggedUser.role), { replace: true });
+    if (!blockedLink) nav(defaultHomeForRole(loggedUser.role), { replace: true });
     setUser(loggedUser);
   };
 

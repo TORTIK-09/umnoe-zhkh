@@ -126,7 +126,7 @@ export function AuthPage({
   theme: string;
   toggleTheme: () => void;
 }) {
-  const [view, setView] = useState<'landing' | 'auth'>(blockedLink ? 'auth' : 'landing');
+  const [view, setView] = useState<'landing' | 'auth'>('auth');
   const [tab, setTab] = useState<'login' | 'register' | 'reset'>('login');
   // приём жалоб и самостоятельная регистрация жителей включаются на сервере; по умолчанию выключены
   const [intake, setIntake] = useState(false);
@@ -214,7 +214,10 @@ export function AuthPage({
   };
 
   useEffect(() => {
-    if (blockedLink) setView('auth');
+    if (blockedLink) {
+      setView('auth');
+      setTab('login');
+    }
   }, [blockedLink]);
 
   useEffect(() => {
@@ -692,11 +695,8 @@ export function AuthPage({
       <div className="auth-container">
         {blockedLink && (
           <div className="security-alert" role="alert">
-            <div className="security-alert-title">Защита от пересылки ссылок и несанкционированного доступа</div>
-            <div>
-              Прямой переход по ссылке <code className="num">{blockedLink}</code> заблокирован. Для просмотра раздела необходимо
-              войти под учётной записью с соответствующим уровнем доступа (сессии привязаны к браузеру и роли).
-            </div>
+            <div className="security-alert-title">Войдите, чтобы открыть раздел</div>
+            <div>Раздел откроется после входа, если у вашей учётной записи есть доступ.</div>
           </div>
         )}
 
