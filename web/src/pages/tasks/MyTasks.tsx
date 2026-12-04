@@ -34,7 +34,7 @@ function VisitMark({ t, today }: { t: Task; today: string }) {
 function TaskRow({ t, today, onAct }: { t: Task; today: string; onAct: (a: Act) => void }) {
   const act = (kind: ActKind) => () => onAct({ kind, task: t });
   return (
-    <li className={`tk-task tk-vcard${t.status === 'in_work' ? ' tk-vcard-work' : ''}`}>
+    <li className={`tk-task tk-vcard tk-sevline-${t.severity}${t.status === 'in_work' ? ' tk-vcard-work' : ''}`}>
       <div className="tk-task-main">
         <div className="tk-task-address">{t.address}</div>
         <div className="tk-task-sub">
@@ -209,12 +209,40 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
   const hasDistricts = data.districts.length > 0;
   const hasMyDistricts = hasDistricts && data.my_districts.length > 0;
   const newItems = showAllNew ? s.new : s.new.slice(0, NEW_FIRST);
+  // якорь не трогает адрес страницы (в нём маршрут), а просто подводит к списку
+  const jump = (id: string) => (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    if (id === 'tk-my-later') setShowScheduled(true);
+    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+  };
   const row = (t: Task) => <TaskRow key={t.task_id} t={t} today={today} onAct={setAct} />;
 
   return (
     <div className="tk-tab">
+      {/* четыре числа — сразу видно, сколько чего; нажатие ведёт к нужному списку */}
+      <div className="tk-stats">
+        <a className="tk-stat tk-stat-main" href="#tk-my-today" onClick={jump('tk-my-today')}>
+          <b>{me.visits_today}</b>
+          <span>выездов сегодня</span>
+        </a>
+        <a className="tk-stat" href="#tk-my-new" onClick={jump('tk-my-new')}>
+          <b>{me.new}</b>
+          <span>новых заявок</span>
+        </a>
+        <a className="tk-stat" href="#tk-my-later" onClick={jump('tk-my-later')}>
+          <b>{me.scheduled}</b>
+          <span>на другие дни</span>
+        </a>
+        <div className="tk-stat tk-stat-quiet">
+          <b>{me.done_week}</b>
+          <span>решено за неделю</span>
+        </div>
+      </div>
+
       <Hint
-        id="my"
+        id="my-v2"
+        title="Как работать с заявками"
+        startClosed
         lines={[
           'Сверху — выезды на сегодня. Приехали — нажмите «Я на месте», после осмотра — «Проблема решена» или «Не решена».',
           'Если проблема не решена, напишите, что сделано, и назначьте дату повторного выезда. Заявка остаётся у вас, пока проблема не решена.',
@@ -223,12 +251,7 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
         ]}
       />
 
-      <p className="tk-summary">
-        Сегодня выездов: <b>{me.visits_today}</b>. Новых заявок: <b>{me.new}</b>. Назначено на другие дни: <b>{me.scheduled}</b>.
-        <span className="tk-wide-only"> За неделю решено: {me.done_week}.</span>
-      </p>
-
-      <div className={`tk-filterbox${filtersOpen ? ' open' : ''}`}>
+      <div className={`tk-filterbox tk-filterbox-fold${filtersOpen ? ' open' : ''}`}>
         <BigButton className="tk-filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
           {filtersOpen ? 'Свернуть отбор' : filtered ? `Отбор: включён (показано ${data.shown} из ${data.total})` : 'Отбор'}
         </BigButton>

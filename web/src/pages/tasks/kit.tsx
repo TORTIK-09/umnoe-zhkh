@@ -214,13 +214,15 @@ export function Notice({
  * Памятка «Что здесь делать»: три-четыре короткие строки, сворачивается.
  * `id` — своё имя для каждой вкладки: по нему запоминается, свёрнута ли памятка.
  */
-export function Hint({ id, title = 'Что здесь делать', lines }: { id: string; title?: string; lines: ReactNode[] }) {
+/** `startClosed` — памятка свёрнута, пока человек сам её не откроет (экран, где важнее список). */
+export function Hint({ id, title = 'Что здесь делать', lines, startClosed = false }: { id: string; title?: string; lines: ReactNode[]; startClosed?: boolean }) {
   const key = `domovoy-tasks-hint:${id}`;
   const [open, setOpen] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem(key) !== 'closed';
+      const saved = window.localStorage.getItem(key);
+      return saved ? saved !== 'closed' : !startClosed;
     } catch {
-      return true;
+      return !startClosed;
     }
   });
   const bodyId = useId();

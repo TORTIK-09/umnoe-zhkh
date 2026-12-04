@@ -1504,3 +1504,216 @@
     animation: none;
   }
 }
+
+/* ===================== Кабинет инспектора: спокойный рабочий список ===================== */
+.tk-embedded > h1 {
+  display: none;
+}
+.tk-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+.tk-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+a.tk-stat:hover {
+  border-color: var(--accent);
+}
+.tk-stat b {
+  font-size: 30px;
+  line-height: 1.1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tk-stat span {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.tk-stat-main {
+  border-color: var(--accent);
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+.tk-stat-quiet b {
+  color: var(--ink-2);
+}
+
+/* памятка свёрнута в одну строку */
+.tk-hint.closed {
+  padding: 4px 14px;
+  background: transparent;
+  border-style: dashed;
+}
+
+/* отбор — за одной кнопкой на любом экране */
+.tk-filterbox-fold .tk-filters-toggle {
+  display: inline-flex;
+  min-height: 44px;
+}
+.tk-filterbox-fold:not(.open) .tk-filters {
+  display: none;
+}
+.tk-filterbox-fold.open .tk-filters {
+  margin-top: 8px;
+}
+.tk-filterbox-fold {
+  margin-bottom: 14px;
+}
+
+/* «Выезды на сегодня» — обычный раздел с чертой акцента, без цветной плашки */
+.tk-todaybox {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  margin-bottom: 22px;
+  scroll-margin-top: 90px;
+}
+.tk-todaybox-title {
+  margin: 0 0 10px;
+  padding: 0 0 8px;
+  font-size: 22px;
+  background: none;
+  color: var(--ink);
+  border-radius: 0;
+  border-bottom: 3px solid var(--accent);
+}
+.tk-group {
+  scroll-margin-top: 90px;
+}
+.tk-sub-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-2);
+  border-left: none;
+  padding-left: 0;
+  margin: 14px 0 8px;
+}
+.tk-sub-repeat {
+  color: var(--tk-warn-ink);
+}
+
+/* карточка заявки: слева — черта серьёзности, справа — одно главное действие */
+.tk-vcard {
+  border-radius: 8px;
+  box-shadow: none;
+  border-left-width: 5px;
+  padding: 14px 16px 12px;
+}
+.tk-vcard.tk-sevline-5 {
+  border-left-color: var(--tk-sev5-bg);
+}
+.tk-vcard.tk-sevline-4 {
+  border-left-color: var(--tk-sev4-bg);
+}
+.tk-vcard.tk-sevline-3 {
+  border-left-color: var(--tk-sev3-bg);
+}
+.tk-vcard.tk-sevline-2,
+.tk-vcard.tk-sevline-1 {
+  border-left-color: var(--ink-3);
+}
+.tk-vcard-work {
+  box-shadow: none;
+  background: var(--surface-2);
+}
+.tk-vcard .tk-task-address {
+  font-size: 19px;
+}
+.tk-vcard .tk-task-sub {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.tk-vcard .tk-badges {
+  margin-top: 8px;
+}
+.tk-vcard .tk-why {
+  margin: 8px 0 0;
+  padding: 0;
+  background: none;
+  border-left: none;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.tk-vcard .tk-excerpt {
+  margin: 6px 0 0;
+  font-size: 15px;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tk-vcard .tk-line {
+  font-size: 15px;
+  color: var(--ink-2);
+  margin: 4px 0 0;
+}
+.tk-vcard .tk-task-actions {
+  width: 250px;
+  gap: 8px;
+}
+.tk-vcard .tk-task-more {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 14px;
+}
+.tk-vcard .tk-task-more .tk-btn {
+  min-height: 36px;
+  padding: 4px 2px;
+  font-size: 15px;
+}
+@media (max-width: 720px) {
+  .tk-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tk-stat {
+    padding: 10px 12px;
+  }
+  .tk-stat b {
+    font-size: 26px;
+  }
+  .tk-filterbox-fold .tk-filters-toggle {
+    display: flex;
+  }
+  .tk-vcard .tk-task-actions {
+    width: auto;
+  }
+  .tk-vcard .tk-task-more .tk-btn {
+    min-height: 44px;
+  }
+}
+@media (min-width: 721px) {
+  .tk-vcard .tk-task-actions {
+    width: 300px;
+  }
+}
+@media (min-width: 721px) {
+  .tk-vcard .tk-task-actions {
+    width: 340px;
+  }
+}
+@media (min-width: 721px) {
+  .tk-vcard .tk-task-more {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0 8px;
+    padding: 0 6px;
+  }
+  .tk-vcard .tk-task-more .tk-btn {
+    padding: 4px 0;
+    min-width: 0;
+    white-space: nowrap;
+  }
+}

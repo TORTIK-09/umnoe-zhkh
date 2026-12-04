@@ -23,42 +23,42 @@ const TOPICS_LIST = [
 
 const LANDING_CATEGORIES = [
   {
-    tag: 'ТЕПЛОСЕТИ И ИТП',
+    tag: 'Теплосети и ИТП',
     title: 'Отопление и тепловые узлы',
     desc: 'Контроль параметров теплоносителя на вводе, завоздушивания стояков и перетопов в домах Калининграда.',
     color: '#ff7b3a',
     icon: 'M12 3v18M8 7c0-2 1.8-3.5 4-3.5s4 1.5 4 3.5-4 3.5-4 6.5 4 4 4 6.5',
   },
   {
-    tag: 'КОНСТРУКТИВ И ОСАДКИ',
+    tag: 'Конструктив и осадки',
     title: 'Кровля, чердаки и водостоки',
     desc: 'Раннее выявление протечек крыши, неисправности ливневых воронок, сырости чердачных перекрытий и наледи.',
     color: 'currentColor',
     icon: 'M3 13 12 4l9 9M5 11v9h14v-9',
   },
   {
-    tag: 'ИНЖЕНЕРНЫЕ СЕТИ',
+    tag: 'Инженерные сети',
     title: 'Канализация и подвалы',
     desc: 'Мониторинг подтоплений подвальных помещений, засоров лежаков и своевременности санитарной обработки.',
     color: '#34d399',
     icon: 'M4 6h16M4 12h16M4 18h10M18 15v6m-3-3h6',
   },
   {
-    tag: 'ВОДОСНАБЖЕНИЕ',
+    tag: 'Водоснабжение',
     title: 'Горячая и холодная вода',
     desc: 'Отслеживание давления ХВС, температуры ГВС, работы циркуляционных насосов и свищей на стояках.',
     color: '#60a5fa',
     icon: 'M12 3c-4.5 5.5-7 9-7 12.5a7 7 0 0 0 14 0C19 12 16.5 8.5 12 3z',
   },
   {
-    tag: 'ВЕРТИКАЛЬНЫЙ ТРАНСПОРТ',
+    tag: 'Вертикальный транспорт',
     title: 'Лифтовое хозяйство',
     desc: 'Учёт простоев кабин, сбоев приводов дверей и контроль сроков технического освидетельствования.',
     color: '#a78bfa',
     icon: 'M6 4h12v16H6zM10 8l2-2 2 2M10 16l2 2 2-2',
   },
   {
-    tag: 'БЕЗОПАСНОСТЬ ФОНДА',
+    tag: 'Безопасность фонда',
     title: 'Электрика, газ и фасады',
     desc: 'Предотвращение аварий электрощитков, контроль вентиляции, трещин несущих стен, швов и балконов.',
     color: '#fbbf24',
@@ -487,7 +487,7 @@ export function AuthPage({
               <div className="preview-telemetry-card">
                 <div className="preview-telemetry-top">
                   <div>
-                    <div className="preview-telemetry-caption">ИНДЕКС РИСКА И ДИНАМИКА ОБРАЩЕНИЙ</div>
+                    <div className="preview-telemetry-caption">Индекс риска и динамика обращений</div>
                     <div className="preview-telemetry-addr">г. Калининград · Оперативный свод</div>
                   </div>
                   <div className="preview-gauge num">
@@ -560,7 +560,7 @@ export function AuthPage({
 
         <section id="how-it-works" className="landing-section">
           <div className="landing-section-inner">
-            <div className="section-eyebrow num">АРХИТЕКТУРА ПЛАТФОРМЫ</div>
+            <div className="section-eyebrow num">Архитектура платформы</div>
             <h2 className="landing-h2">Прозрачная математика и оперативный контроль</h2>
             <p className="landing-sub">
               Единая экосистема для жителей, мастеров аварийных служб и городских аналитиков Калининграда.
@@ -572,7 +572,7 @@ export function AuthPage({
                     <path d="M3 3v18h18M7 14l4-4 4 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </div>
-                <div className="landing-feature-tag num">АНАЛИТИЧЕСКОЕ ЯДРО</div>
+                <div className="landing-feature-tag num">Аналитическое ядро</div>
                 <h3>Ранжирование домов по 9 признакам</h3>
                 <p>
                   Учёт превышения возрастной нормы дома, охвата квартир и подъездов, повторяемости, доли возвратов после закрытия,
@@ -585,7 +585,7 @@ export function AuthPage({
                     <path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </div>
-                <div className="landing-feature-tag num">ДИСПЕТЧЕРИЗАЦИЯ В РЕАЛЬНОМ ВРЕМЕНИ</div>
+                <div className="landing-feature-tag num">Диспетчеризация в реальном времени</div>
                 <h3>Кабинет работника ЖКХ</h3>
                 <p>
                   Поток обращений жителей Калининграда обновляется в реальном времени: мастер принимает заявку в работу одним
@@ -599,7 +599,7 @@ export function AuthPage({
                     <path d="M7 11V7a5 5 0 0 1 10 0v4" strokeLinecap="round" />
                   </svg>
                 </div>
-                <div className="landing-feature-tag num">ЗАЩИТА КОНТУРОВ</div>
+                <div className="landing-feature-tag num">Защита контуров</div>
                 <h3>Разделение ролей и защита ссылок</h3>
                 <p>
                   Независимые контуры доступа, защитная капча, восстановление пароля по коду с доменной почты и блокировка
@@ -612,7 +612,7 @@ export function AuthPage({
 
         <section id="categories" className="landing-section">
           <div className="landing-section-inner">
-            <div className="section-eyebrow num">15 КАТЕГОРИЙ МОНИТОРИНГА</div>
+            <div className="section-eyebrow num">15 категорий мониторинга</div>
             <h2 className="landing-h2">Направления жилищного контроля г. Калининград</h2>
             <div className="landing-cat-grid">
               {LANDING_CATEGORIES.map((c) => (
@@ -702,7 +702,7 @@ export function AuthPage({
 
         <div className="auth-card card">
           <div className="auth-card-header">
-            <div className="section-eyebrow num">ЕДИНЫЙ КОНТУР АВТОРИЗАЦИИ · КАЛИНИНГРАД</div>
+            <div className="section-eyebrow num">Единый контур авторизации · Калининград</div>
             <h2 className="auth-card-title">
               {tab === 'login'
                 ? 'Вход в личный кабинет'

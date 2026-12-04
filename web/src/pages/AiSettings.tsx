@@ -49,7 +49,8 @@ const OPTIONS: { value: Mode; title: string; text: string }[] = [
   { value: 'remote', title: 'На другом компьютере', text: 'Нейросеть стоит на мощном компьютере, этот только обращается к ней по сети.' },
 ];
 
-export default function AiSettings() {
+export default function AiSettings({ embedded = false }: { embedded?: boolean }) {
+  const wrap = embedded ? 'tk-page-narrow tk-embedded' : 'page tk tk-page tk-page-narrow';
   const [data, setData] = useState<AiState | null>(null);
   const [mode, setMode] = useState<Mode>('off');
   const [url, setUrl] = useState('');
@@ -148,8 +149,8 @@ export default function AiSettings() {
 
   if (!data && !error) {
     return (
-      <div className="page tk tk-page tk-page-narrow">
-        <h1>Нейросеть</h1>
+      <div className={wrap}>
+        {!embedded && <h1>Нейросеть</h1>}
         <LoadingLine>Загружаем настройки…</LoadingLine>
       </div>
     );
@@ -161,8 +162,8 @@ export default function AiSettings() {
   const changed = !!data && (mode !== data.mode || url.trim() !== (data.url || '') || localUrl.trim() !== (data.local_url || ''));
 
   return (
-    <div className="page tk tk-page tk-page-narrow">
-      <h1>Нейросеть</h1>
+    <div className={wrap}>
+      {!embedded && <h1>Нейросеть</h1>}
       <Hint
         id="ai-settings"
         lines={[

@@ -5320,3 +5320,456 @@ button.user-pill-name {
   max-width: 100%;
   min-width: 0;
 }
+
+/* =====================================================================================
+   Редакция оформления: строгий служебный вид.
+   Тёмная тема — нейтральный графит и один спокойный синий, без бирюзы и «приборных» шрифтов.
+   Подписи — обычным шрифтом и обычным регистром: это сайт ведомства, а не панель телеметрии.
+   ===================================================================================== */
+:root {
+  --mono: var(--font); /* цифры — тем же шрифтом, ровные столбцы даёт tabular-nums */
+}
+body {
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme='dark'] {
+  --bg: #0f1216;
+  --surface: #171b21;
+  --surface-2: #1d222a;
+  --surface-3: #272d37;
+  --line: #2c333e;
+  --line-soft: #232932;
+  --ink: #e7e9ec;
+  --ink-2: #aab1bb;
+  --ink-3: #7b838f;
+  --accent: #7aa7e0;
+  --accent-ink: #0c1420;
+  --accent-soft: rgba(122, 167, 224, 0.13);
+  --glass-shadow: none;
+  --glass-shadow-hover: 0 0 0 1px rgba(122, 167, 224, 0.4);
+  --shadow: none;
+  --bd-base-1: #0f1216;
+  --bd-base-2: #0f1216;
+  --bd-base-3: #0f1216;
+  --bd-top-glow: transparent;
+}
+.badge-mock,
+.card-head h2,
+.cluster-cap,
+.hero-cap,
+.hl-label,
+.mail-kind,
+.plan-group h3,
+.select-label,
+.table th,
+.tb-caption,
+.topic-tag,
+.und-cap,
+.user-pill-role,
+.weights-head {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font);
+}
+.card-head h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.table th,
+.select-label,
+.tb-caption {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.card,
+.auth-card,
+.landing-hero-preview,
+.landing-feature-card,
+.landing-cat-card,
+.worker-kpi,
+.mail-banner,
+.state-wrap {
+  border-radius: 8px;
+}
+.worker-kpi:hover,
+.landing-feature-card:hover,
+.landing-cat-card:hover {
+  transform: none;
+}
+.main > *,
+.portal-page,
+.worker-page,
+.admin-page,
+.page,
+.auth-card,
+.landing-hero-copy,
+.landing-hero-preview {
+  animation: none;
+}
+.admin-part-mail {
+  max-width: 760px;
+  margin-bottom: 1.1rem;
+}
+
+/* ---------------------------------------------------------------- шапка: меню сверху */
+.topbar {
+  view-transition-name: domovoy-menu;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+  gap: 0.5rem 1rem;
+}
+.main {
+  view-transition-name: domovoy-page;
+}
+::view-transition-group(domovoy-menu),
+::view-transition-group(domovoy-page) {
+  animation-duration: 0.38s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+button.brand {
+  font-family: inherit;
+  background: transparent;
+  border: none;
+  padding: 0.25rem 0.35rem;
+  margin-left: -0.35rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button.brand:hover {
+  background: var(--surface-2);
+}
+.nav {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  gap: 2px;
+}
+:root:not([data-theme='dark']) .nav {
+  background: transparent;
+}
+.nav > a,
+.nav-group-btn {
+  border-radius: 6px;
+  font-size: 0.97rem;
+  padding: 0.5rem 0.8rem;
+  color: var(--ink-2);
+  box-shadow: none;
+}
+.nav > a:hover,
+.nav-group-btn:hover,
+.nav-group.open .nav-group-btn {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.nav > a.on,
+.nav-group-btn.on {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -3px 0 var(--accent);
+  border-radius: 6px 6px 0 0;
+}
+.nav-menu {
+  border-radius: 8px;
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.5);
+}
+.nav .nav-menu a,
+.nav-section a {
+  border-radius: 6px;
+}
+.nav .nav-menu a.on {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* поиск по разделам */
+.menu-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 220px;
+  min-width: 150px;
+  order: 3;
+  color: var(--ink-3);
+}
+.menu-search svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+}
+.menu-search input {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px 0 32px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.menu-search input::placeholder {
+  color: var(--ink-3);
+}
+.menu-search input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.menu-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.menu-search-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 70;
+  width: max(100%, 21rem);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.5);
+}
+.menu-search-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.menu-search-list button.on {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.menu-search-list b {
+  font-weight: 600;
+}
+.menu-search-list small,
+.menu-search-empty {
+  font-size: 0.85rem;
+  color: var(--ink-3);
+}
+.menu-search-empty {
+  padding: 0.6rem 0.75rem;
+}
+.topbar-right {
+  order: 4;
+}
+.topbar-tools {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.user-pill {
+  background: transparent;
+}
+.user-pill-role {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.nav-toggle {
+  gap: 8px;
+}
+
+/* группы пунктов без выпадающего списка — в меню слева и на телефоне */
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 10px;
+}
+.nav-section-title {
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.nav-section a {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.75rem;
+  color: var(--ink-2);
+  white-space: normal;
+}
+.nav-section a b {
+  font-weight: 500;
+}
+.nav-section a small {
+  display: none;
+}
+.nav-section a:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.nav-section a.on {
+  color: var(--ink);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.nav-section a.on b {
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- меню слева (широкий экран) */
+@media (min-width: 721px) {
+  .app[data-menu='side'] {
+    display: grid;
+    grid-template-columns: 264px minmax(0, 1fr);
+    align-content: start;
+  }
+  .app[data-menu='side'] > :not(.topbar):not(.liquid-backdrop) {
+    grid-column: 2;
+  }
+  .app[data-menu='side'] .topbar {
+    grid-column: 1;
+    grid-row: 1 / span 30;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 12px;
+    border-bottom: none;
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+  .app[data-menu='side'] .brand {
+    align-self: flex-start;
+  }
+  .app[data-menu='side'] .menu-search {
+    order: 0;
+    flex: none;
+    min-width: 0;
+  }
+  .app[data-menu='side'] .menu-search-list {
+    width: 100%;
+  }
+  .app[data-menu='side'] .nav {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+  }
+  .app[data-menu='side'] .nav > a {
+    padding: 0.55rem 0.75rem;
+  }
+  .app[data-menu='side'] .nav > a.on {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
+    border-radius: 6px;
+  }
+  .app[data-menu='side'] .topbar-right {
+    margin: auto 0 0;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .app[data-menu='side'] .topbar-right .city {
+    display: none;
+  }
+  .app[data-menu='side'] .city-switch {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .app[data-menu='side'] .city-switch select {
+    max-width: none;
+  }
+  .app[data-menu='side'] .user-pill {
+    flex-wrap: wrap;
+    white-space: normal;
+    border: none;
+    padding: 0;
+    gap: 6px 8px;
+  }
+  .app[data-menu='side'] button.user-pill-name {
+    flex: 1 1 100%;
+    max-width: none;
+    text-align: left;
+    white-space: normal;
+    order: -1;
+  }
+  .app[data-menu='side'] .topbar-tools {
+    justify-content: flex-start;
+  }
+}
+
+/* ---------------------------------------------------------------- телефон: меню за кнопкой */
+@media (max-width: 720px) {
+  .app .topbar:not(.menu-open) .menu-search {
+    display: none;
+  }
+  .menu-search {
+    order: 0;
+    flex: 1 1 100%;
+  }
+  .menu-search input {
+    min-height: 46px;
+    font-size: 16px;
+  }
+  .menu-search-list {
+    position: static;
+    width: 100%;
+    margin-top: 6px;
+    box-shadow: none;
+  }
+  .menu-search {
+    flex-wrap: wrap;
+  }
+  .menu-search svg {
+    top: 15px;
+  }
+  .nav-section a {
+    min-height: 46px;
+    justify-content: center;
+    font-size: 16px;
+  }
+  .layout-toggle {
+    display: none; /* на телефоне меню всегда за кнопкой */
+  }
+}
+.app[data-role='worker'] .topbar-right .city {
+  display: none; /* инспектору счёт домов области не нужен */
+}
+.nav-section a {
+  align-items: flex-start;
+  text-align: left;
+}
+
+/* главная и вход: без «приборных» подписей, выбор города не лежит на логотипе */
+.section-eyebrow,
+.landing-feature-tag,
+.preview-telemetry-caption {
+  letter-spacing: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-transform: none;
+}
+.city-switch-floating {
+  top: auto;
+  bottom: 1rem;
+  left: 1rem;
+  padding: 0.35rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

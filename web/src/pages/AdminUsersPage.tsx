@@ -43,7 +43,8 @@ function TerritoryEditor({ user, all, onSaved }: { user: PortalUser; all: string
   );
 }
 
-export function AdminUsersPage() {
+/** part: 'users' — учётные записи; 'mail' — настройки почты и журнал писем (страница «Настройки системы»). */
+export function AdminUsersPage({ part = 'users' }: { part?: 'users' | 'mail' }) {
   const { meta } = useApp();
   const allDistricts = meta.all_districts ?? meta.districts ?? [];
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
@@ -193,7 +194,8 @@ export function AdminUsersPage() {
         </div>
       )}
 
-      <div className="portal-grid">
+      <div className={part === 'users' ? '' : 'admin-part-mail'}>
+        {part === 'users' && (
         <Card
           title="Создать пользователя или работника ЖКХ"
           aside={<span className="hint">Разделение прав: Админ · Администратор · Работник · Житель</span>}
@@ -281,10 +283,12 @@ export function AdminUsersPage() {
             </div>
           </form>
         </Card>
+        )}
 
+        {part === 'mail' && (
         <Card
-          title="Настройки доменной почты anisim@anisim-site.ru"
-          aside={<span className="num muted">SMTP / Журнал доставки</span>}
+          title="Почта, с которой система отправляет письма"
+          aside={<span className="hint">адрес отправителя и почтовый сервер</span>}
         >
           {smtp && (
             <form onSubmit={handleSaveSmtp} className="portal-form">
@@ -344,8 +348,10 @@ export function AdminUsersPage() {
             </form>
           )}
         </Card>
+        )}
       </div>
 
+      {part === 'users' && (
       <Card
         title={`Пользователи и работники системы (${users.length})`}
         aside={
@@ -524,9 +530,11 @@ export function AdminUsersPage() {
           </table>
         </div>
       </Card>
+      )}
 
+      {part === 'mail' && (
       <Card
-        title={`Журнал отправленных писем с anisim@anisim-site.ru (${emails.length})`}
+        title={`Журнал отправленных писем (${emails.length})`}
         aside={<span className="hint">Нажмите на письмо для просмотра полного текста</span>}
       >
         {selectedMail && (
@@ -576,6 +584,7 @@ export function AdminUsersPage() {
           ))}
         </div>
       </Card>
+      )}
     </div>
   );
 }

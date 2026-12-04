@@ -362,6 +362,8 @@ def register_portal(
             con.execute(text("ALTER TABLE portal_users ADD COLUMN bio TEXT"))
         if "notify_email" not in existing_cols:
             con.execute(text("ALTER TABLE portal_users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 1"))
+        if "menu_layout" not in existing_cols:      # вид меню: top — сверху, side — слева; выбор за учётной записью
+            con.execute(text("ALTER TABLE portal_users ADD COLUMN menu_layout TEXT"))
 
         # Настройки почты по умолчанию
         defaults = {
@@ -1054,7 +1056,7 @@ def register_portal(
         row = q_one(
             "SELECT s.token_hash, s.user_id, s.view_key, s.user_agent_hash, s.expires_at, "
             "u.email, u.full_name, u.role, u.phone, u.house_id, u.address, u.apartment, u.entrance, u.district, "
-            "u.active, u.block_reason, u.bio, u.notify_email "
+            "u.active, u.block_reason, u.bio, u.notify_email, u.menu_layout "
             "FROM portal_sessions s JOIN portal_users u ON u.user_id = s.user_id "
             "WHERE s.token_hash = :th",
             th=th,
@@ -1163,7 +1165,7 @@ def register_portal(
             scope.setdefault("state", {})["territories"] = territories_of(sess)
 
             # /api/real/tasks — заявки инспектора: роли проверяет каждый маршрут сам (api/real_tasks.py)
-            if path in ("/api/meta", "/api/profile", "/api/profile/password") or path.startswith(
+            if path in ("/api/meta", "/api/profile", "/api/profile/password", "/api/profile/menu") or path.startswith(
                     ("/api/portal/", "/api/worker/", "/api/admin/", "/api/real/tasks", "/api/real/inspectors")):
                 await self.asgi_app(scope, receive, send)
                 return
@@ -1212,6 +1214,7 @@ def register_portal(
             "block_reason": u.get("block_reason"),
             "bio": u.get("bio"),
             "notify_email": bool(int(u.get("notify_email") if u.get("notify_email") is not None else 1)),
+            "menu_layout": "side" if u.get("menu_layout") == "side" else "top",
         }
         if view_key:
             out["view_key"] = view_key
@@ -2049,6 +2052,15 @@ def register_portal(
         )
         updated = q_one("SELECT * FROM portal_users WHERE user_id = :u", u=uid) or sess
         return J_fn({"ok": True, "user": _public_user(updated, view_key=str(sess["view_key"]))})
+
+    @router.post("/api/profile/menu")
+    def set_menu_layout(req: Request, layout: str = Body(..., embed=True)):
+        """Вид меню (сверху или слева) закрепляется за учётной записью."""
+        sess = require_user(req)
+        if layout not in ("top", "side"):
+            raise HTTPException(422, "Вид меню: top или side")
+        ex_sql("UPDATE portal_users SET menu_layout = :m WHERE user_id = :u", m=layout, u=int(sess["user_id"]))
+        return J_fn({"ok": True, "menu_layout": layout})
 
     @router.post("/api/profile/password")
     def update_profile_password(

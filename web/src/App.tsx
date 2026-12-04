@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { IS_MOCK, api, clearAuthSession, getAuthToken, isTabInitialized, markTabInitialized, switchCity } from './api';
 import type { Cities, PortalEmail, PortalUser } from './api';
@@ -19,65 +20,11 @@ import { AdminUsersPage } from './pages/AdminUsersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import TasksPage from './pages/tasks/TasksPage';
 import OrgsFrame from './pages/real/OrgsFrame';
-import AiSettings from './pages/AiSettings';
+import SystemSettings from './pages/SystemSettings';
+import { MenuSearch, NavGroup, isOn, navFor } from './menu';
 import { AnswersCases } from './pages/real/AnswersCases';
 import { AnswersSummary } from './pages/real/AnswersSummary';
 import { AnswersProof } from './pages/real/AnswersProof';
-
-/** Пункт верхнего меню: ссылка или группа с выпадающим списком. */
-type NavLeaf = { to: string; label: string; hint?: string };
-type NavEntry = NavLeaf | { label: string; items: NavLeaf[] };
-
-const HOUSES_GROUP: NavEntry = {
-  label: 'Дома и обращения',
-  items: [
-    { to: '/', label: 'Приоритеты проверок', hint: 'какие дома проверять в первую очередь' },
-    { to: '/map', label: 'Карта', hint: 'дома на карте города' },
-    { to: '/appeals', label: 'Обращения', hint: 'все обращения жителей' },
-    { to: '/topics', label: 'Новые темы', hint: 'о чём начали писать чаще' },
-    { to: '/proof', label: 'Доказательство', hint: 'насколько точен расчёт' },
-  ],
-};
-const CONTROL_GROUP: NavEntry = {
-  label: 'Контроль',
-  items: [
-    { to: '/answers', label: 'Контроль ответов', hint: 'как организации отвечают жителям' },
-    { to: '/orgs', label: 'Рейтинг компаний', hint: 'управляющие компании области' },
-  ],
-};
-const PORTAL_GROUP: NavEntry = {
-  label: 'Портал жителя',
-  items: [
-    { to: '/worker', label: 'Жалобы с портала', hint: 'жалобы, поданные через портал' },
-    { to: '/portal', label: 'Подать обращение', hint: 'так портал видит житель' },
-  ],
-};
-
-const ADMIN_NAV: NavEntry[] = [
-  { to: '/tasks', label: 'Заявки' },
-  HOUSES_GROUP,
-  CONTROL_GROUP,
-  PORTAL_GROUP,
-  {
-    label: 'Настройки',
-    items: [
-      { to: '/admin', label: 'Пользователи и почта', hint: 'учётные записи и письма' },
-      { to: '/ai', label: 'Нейросеть', hint: 'подключение службы нейросети' },
-    ],
-  },
-];
-
-const ADMINISTRATOR_NAV: NavEntry[] = [{ to: '/tasks', label: 'Заявки' }, HOUSES_GROUP, CONTROL_GROUP, PORTAL_GROUP];
-
-const WORKER_NAV: NavEntry[] = [
-  { to: '/tasks', label: 'Заявки' },
-  { to: '/worker', label: 'Жалобы на исправление' },
-  { to: '/portal', label: 'Подать обращение' },
-];
-
-const USER_NAV: NavEntry[] = [
-  { to: '/portal', label: 'Подача жалобы и мои обращения' },
-];
 
 /** Выбор города: настоящие данные или вымышленный город. Скрыт, если город на сервере один. */
 function CitySwitch({ floating }: { floating?: boolean }) {
@@ -107,63 +54,41 @@ function CitySwitch({ floating }: { floating?: boolean }) {
 
 const ANALYTICS_PATHS = new Set(['/', '/map', '/appeals', '/topics', '/proof']);
 
-/** Группа разделов в верхнем меню: кнопка и выпадающий список под ней. */
-function NavGroup({ label, items, pathname }: { label: string; items: NavLeaf[]; pathname: string }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const isOn = (to: string) => (to === '/' ? pathname === '/' || pathname.startsWith('/house/') : pathname === to || pathname.startsWith(to + '/'));
-  const current = items.find((i) => isOn(i.to));
-  useEffect(() => setOpen(false), [pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+function Brand({ onClick }: { onClick?: () => void }) {
   return (
-    <div className={open ? 'nav-group open' : 'nav-group'} ref={ref}>
-      <button type="button" className={current ? 'nav-group-btn on' : 'nav-group-btn'} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span>
-          {label}
-          {current && <span className="nav-group-cur">: {current.label}</span>}
-        </span>
-        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
-          <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && (
-        <div className="nav-menu">
-          {items.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === '/'} className={isOn(i.to) ? 'on' : ''}>
-              <b>{i.label}</b>
-              {i.hint && <small>{i.hint}</small>}
-            </NavLink>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Brand() {
-  return (
-    <div className="brand">
+    <button type="button" className="brand" onClick={onClick} title="На главную">
       <svg viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
         <path d="M3.5 13.5 14 4l10.5 9.5V24h-21z" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
         <rect x="11.5" y="15" width="5" height="9" className="brand-door" />
       </svg>
       <span>Домовой</span>
-    </div>
+    </button>
   );
+}
+
+/** Кнопка «меню сверху / меню слева». Выбор запоминается за учётной записью. */
+function LayoutToggle({ side, toggle }: { side: boolean; toggle: () => void }) {
+  const label = side ? 'Перенести меню наверх' : 'Перенести меню влево';
+  return (
+    <button className="icon-btn layout-toggle" onClick={toggle} title={label} aria-label={label}>
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+        {side ? <path d="M2.5 8h15" /> : <path d="M8 3.5v13" />}
+      </svg>
+    </button>
+  );
+}
+
+/** Узкий ли экран: на телефоне меню всегда за кнопкой. */
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(() => window.matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 720px)');
+    const on = () => setPhone(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return phone;
 }
 
 function ThemeToggle({ theme, toggle }: { theme: string; toggle: () => void }) {
@@ -187,7 +112,8 @@ function isRouteAllowedForRole(pathname: string, role: PortalUser['role']): bool
   if (pathname === '/profile') return true;
   if (role === 'admin') return true;
   if (role === 'administrator') {
-    return pathname !== '/admin' && !pathname.startsWith('/admin/') && pathname !== '/ai'; // нейросеть настраивает только главный админ
+    // пользователи и настройки системы — только у главного админа
+    return pathname !== '/admin' && !pathname.startsWith('/admin/') && pathname !== '/ai' && pathname !== '/settings' && !pathname.startsWith('/settings/');
   }
   if (role === 'worker') {
     return pathname === '/worker' || pathname === '/portal' || pathname === '/tasks' || pathname.startsWith('/tasks/');
@@ -223,20 +149,30 @@ function Shell({
   useEffect(() => setMenuOpen(false), [loc.pathname]);
 
   // разделы, для которых в выбранном городе нет данных (карта, отчёт о качестве), не показываем
-  const hidden = new Set<string>();
-  if (meta.has_map === false) hidden.add('/map');
-  if (meta.has_proof === false) hidden.add('/proof');
-  const navItems = (
-    user.role === 'admin'
-      ? ADMIN_NAV
-      : user.role === 'administrator'
-        ? ADMINISTRATOR_NAV
-        : user.role === 'worker'
-          ? WORKER_NAV
-          : USER_NAV
-  )
-    .map((n) => ('items' in n ? { ...n, items: n.items.filter((i) => !hidden.has(i.to)) } : n))
-    .filter((n) => ('items' in n ? n.items.length > 0 : !hidden.has(n.to)));
+  const hidden = useMemo(() => {
+    const h = new Set<string>();
+    if (meta.has_map === false) h.add('/map');
+    if (meta.has_proof === false) h.add('/proof');
+    return h;
+  }, [meta.has_map, meta.has_proof]);
+  const navItems = navFor(user.role, hidden);
+  const phone = usePhone();
+  const side = user.menu_layout === 'side';
+  const inline = side || phone; // пункты групп видны сразу, без выпадающих списков
+
+  const toggleLayout = () => {
+    const next = side ? 'top' : 'side';
+    const apply = () => onUserUpdated({ ...user, menu_layout: next });
+    // плавный переезд меню, где браузер это умеет; иначе — сразу
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      doc.startViewTransition(() => flushSync(apply));
+    } else {
+      apply();
+    }
+    api.setMenuLayout(next).catch(() => {}); // не сохранилось — вид останется до конца сеанса
+  };
+
   const showTimeBar =
     (user.role === 'admin' || user.role === 'administrator') &&
     (ANALYTICS_PATHS.has(loc.pathname) || loc.pathname.startsWith('/house/'));
@@ -262,19 +198,27 @@ function Shell({
   }, [loc.pathname, user.role]);
 
   return (
-    <div className="app" data-role={user.role}>
+    <div className="app" data-role={user.role} data-menu={side ? 'side' : 'top'}>
       <LiquidBackdrop />
       <header className={menuOpen ? 'topbar menu-open' : 'topbar'}>
-        <Brand />
+        <Brand onClick={() => nav(defaultHomeForRole(user.role))} />
         <button type="button" className="nav-toggle" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-          {menuOpen ? 'Закрыть меню' : 'Меню'}
+          <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+            {menuOpen ? (
+              <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            ) : (
+              <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            )}
+          </svg>
+          {menuOpen ? 'Закрыть' : 'Меню'}
         </button>
+        <MenuSearch role={user.role} hidden={hidden} />
         <nav className="nav" aria-label="Разделы">
           {navItems.map((n) =>
             'items' in n ? (
-              <NavGroup key={n.label} label={n.label} items={n.items} pathname={loc.pathname} />
+              <NavGroup key={n.label} label={n.label} items={n.items} pathname={loc.pathname} inline={inline} />
             ) : (
-              <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'on' : '')}>
+              <NavLink key={n.to} to={n.to} className={isOn(n.to, loc.pathname) ? 'on' : ''}>
                 {n.label}
               </NavLink>
             ),
@@ -305,7 +249,10 @@ function Shell({
               Выйти
             </button>
           </div>
-          <ThemeToggle theme={theme} toggle={toggleTheme} />
+          <div className="topbar-tools">
+            <LayoutToggle side={side} toggle={toggleLayout} />
+            <ThemeToggle theme={theme} toggle={toggleTheme} />
+          </div>
         </div>
       </header>
       {showTimeBar && <TimeBar />}
@@ -337,7 +284,8 @@ function Shell({
               </>
             )}
             {user.role === 'admin' && <Route path="/admin" element={<AdminUsersPage />} />}
-            {user.role === 'admin' && <Route path="/ai" element={<AiSettings />} />}
+            {user.role === 'admin' && <Route path="/settings/*" element={<SystemSettings />} />}
+            {user.role === 'admin' && <Route path="/ai" element={<Navigate to="/settings/ai" replace />} />}
             {(user.role === 'worker' || user.role === 'administrator' || user.role === 'admin') && (
               <Route path="/worker" element={<WorkerPage user={user} />} />
             )}

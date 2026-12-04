@@ -602,6 +602,7 @@ export interface PortalUser {
   active?: boolean;
   created_at?: string;
   territories?: string[];
+  menu_layout?: 'top' | 'side';
 }
 
 export interface CaptchaChallenge {
@@ -910,6 +911,7 @@ export const api = {
   authMe: () => request<{ user: PortalUser }>('GET', '/auth/me'),
   verifyLink: (path: string, sig = '') =>
     request<{ ok: boolean; sig: string }>('POST', '/auth/verify-link', undefined, { path, sig }),
+  setMenuLayout: (layout: 'top' | 'side') => request<{ ok: boolean; menu_layout: 'top' | 'side' }>('POST', '/profile/menu', undefined, { layout }),
   getProfile: () => request<{ user: PortalUser }>('GET', '/profile'),
   updateProfile: (body: {
     full_name: string;

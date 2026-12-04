@@ -298,3 +298,15 @@ def test_smtp_placeholder_password_means_no_sending(tmp_path, monkeypatch):
     assert c.get("/api/admin/smtp", headers=h).json()["has_password"] is False
     mail = c.post("/api/auth/forgot-password", json={"email": CITIZEN[0]}).json()["email_notification"]
     assert mail["status"] == "delivered_local" and "не ответил" not in mail["smtp_info"]
+
+
+def test_menu_layout_is_kept_per_account(demo):
+    h = login(demo, ADMIN)
+    assert demo.get("/api/profile", headers=h).json()["user"]["menu_layout"] == "top"
+    assert demo.post("/api/profile/menu", json={"layout": "диагональ"}, headers=h).status_code == 422
+    assert demo.post("/api/profile/menu", json={"layout": "side"}, headers=h).json()["menu_layout"] == "side"
+    assert demo.get("/api/profile", headers=h).json()["user"]["menu_layout"] == "side"
+    assert demo.get("/api/auth/me", headers=h).json()["user"]["menu_layout"] == "side"   # и после перезагрузки страницы
+    w = login(demo, ("worker@anisim-site.ru", "worker123"))
+    assert demo.get("/api/profile", headers=w).json()["user"]["menu_layout"] == "top"      # у другого человека — своё
+    assert demo.post("/api/profile/menu", json={"layout": "side"}).status_code == 401
