@@ -68,6 +68,7 @@ def test_article_and_decision_are_normalised():
     assert base.article_norm("ч.2 ст.14.1.3") == "14.1.3 ч.2"
     assert base.article_norm("ч.24 ст.19,5") == "19.5 ч.24"
     assert base.article_norm("ч. 24 ст. 19.5") == "19.5 ч.24"
+    assert base.article_norm("ч 24.19.5") == "19.5 ч.24"
     assert base.article_norm("ст.7.22") == "7.22"
     assert base.decision_norm(25000) == ("штраф", 25000.0)
     assert base.decision_norm("прекращение (малозначительность)")[0] == "прекращено"

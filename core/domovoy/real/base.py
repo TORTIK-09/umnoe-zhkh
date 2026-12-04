@@ -8,11 +8,13 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from ..nlp.normalize import _morph
 from ..topics import TOPIC_NAMES
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -101,13 +103,29 @@ def _serial(df: pd.DataFrame) -> pd.Series:
     return pd.Series(flags, name="serial")
 
 
-_UK_DIRECT = re.compile(
-    r"управлени\w*[^.]{0,160}?осуществля\w+[^.«\"]{0,80}?((?:ООО|АО|МУП|МП|ТСЖ|ТСН|ЖСК)[^«\"“.]{0,40}[«\"“]([^»\"”]{2,70})[»\"”])")
+UK_DIRECT = re.compile(
+    r"\bуправлени\w*[^.]{0,160}?(?<!не )осуществля\w+[^.«\"]{0,80}?((?:ООО|АО|МУП|МП|ТСЖ|ТСН|ЖСК)[^«\"“.]{0,40}[«\"“]([^»\"”]{2,70})[»\"”])", re.I)
 
 
 def norm_org(form_and_name: str) -> str:
     s = re.sub(r"[«»\"“”]", " ", form_and_name.upper().replace("Ё", "Е"))
     return re.sub(r"\s+", " ", s).strip()
+
+
+@lru_cache(maxsize=16384)
+def personal_org_name(name: str) -> bool:
+    """Reject person-shaped labels, including an isolated probable surname."""
+    label = re.sub(r"^(?:(?:ДЛ|ЮЛ)\s+)?\w+\s+", "", norm_org(name), count=1)
+    if full_person(label) or _OFFICIAL.search(name):
+        return True
+    words = label.split()
+    if not 1 <= len(words) <= 2 or not all(re.fullmatch(r"[А-ЯЁ-]+", w) for w in words):
+        return False
+    tags = [_morph.parse(word)[0] for word in words]
+    if len(tags) == 1:
+        return tags[0].is_known and "Surn" in tags[0].tag
+    return (any(word.is_known and "Surn" in word.tag for word in tags)
+            and any(word.is_known and "Name" in word.tag for word in tags))
 
 
 def house_companies(appeals: pd.DataFrame) -> pd.Series:
@@ -116,9 +134,9 @@ def house_companies(appeals: pd.DataFrame) -> pd.Series:
     Грубая привязка для показа; полноценный справочник организаций — отдельная часть работы.
     """
     a = appeals[appeals["house_id"].notna()]
-    found = a["answer"].str.extract(_UK_DIRECT)[0].dropna()
+    found = a["answer"].str.extract(UK_DIRECT)[0].dropna()
     found = found[~found.str.contains("скрыто", case=False)]
-    names = found.map(norm_org)
+    names = found[~found.map(personal_org_name)].map(norm_org)
     pick = (pd.DataFrame({"house_id": a.loc[names.index, "house_id"].astype(int), "name": names})
             .groupby("house_id")["name"].agg(lambda s: s.value_counts().index[0]))
     return pick
@@ -203,7 +221,14 @@ _ADDR_STOP = {
     "калининградская", "калининград", "калининграде", "пос", "поселок", "город", "района", "район", "гор",
     "кор", "пом", "помещение", "лит", "литер", "стр", "кв",
 }
-_TOK = re.compile(r"[а-яё]+|\d+[а-яё]?(?:\s*-\s*\d+[а-яё]?)?")
+_NUMBER = r"\d+[а-яё]?(?:\s*[-–—/]\s*\d+[а-яё]?)?"
+_BLOCK = r"(?:корпус|корп|кор|к)\.?\s*"
+_TOK = re.compile(rf"[а-яё]+|{_NUMBER}(?:\s*,?\s*{_BLOCK}\d+[а-яё]?"
+                  rf"(?:\s*,\s*(?:{_BLOCK})?\d+[а-яё]?)*)?")
+_STREET_TYPE = r"(?:ул(?:ица)?|проспект|просп|пр-кт|пер(?:еулок)?|пл(?:ощадь)?|шоссе|бульвар|наб(?:ережная)?)"
+_TOWN = re.compile(r"\b(пионерски(?:й|м)|пионерском|" + "|".join(stem + r"(?:ск)?(?:а|е|у|ом|и)?"
+                   + "|" + stem + r"(?:ск)?(?:ий|ой|ого|ом|ый)\s+(?:р-н|район\w*|округ\w*|г\.?\s*о\.?)"
+                   for stem, _ in _TOWNS) + r")(?![а-яё])")
 _FORMS = r"ООО|АО|ОАО|ПАО|ЗАО|МУП|МП|МКП|МБУ|МКУ|ГП|ГБУ|ТСЖ|ТСН|ЖСК|ЖК|СНО|НКО|ИП|УК|УО|МУК|ЖЭУ|Фонд|Администрация"
 
 
@@ -211,23 +236,50 @@ def _words(s: str) -> list[str]:
     return [w for w in re.findall(r"[а-яё]+", s.lower().replace("ё", "е")) if len(w) >= 3 and w not in _ADDR_STOP]
 
 
+def join_house_letters(text: str) -> str:
+    """68 «А» и 58 Д — литеры дома. Не присоединяем предлог «в г. …»."""
+    text = re.sub(r'(\d)\s*[«"“]([а-яёa-z])[»"”]', r"\1\2", text, flags=re.I)
+    return re.sub(r"(\d)\s+([А-ЯЁ])(?=\s*(?:[,;).]|$)|\s+в\s+г)", r"\1\2", text)
+
+
+def house_numbers(token):
+    """Expand explicit blocks while preserving the original building number."""
+    parts = re.split(rf"\s*,?\s*{_BLOCK}(?=\d)", token, maxsplit=1)
+    number = re.sub(r"\s+", "", parts[0])
+    if len(parts) == 1:
+        return [number]
+    return [f"{number} корп. {block}" for block in re.findall(r"\d+[а-яё]?", parts[1])]
+
+
 def split_address(cell: str) -> tuple[str | None, list[tuple[list[str], str]]]:
     """Ячейка адреса журнала → (муниципалитет, [(слова улицы, номер дома)])."""
-    text = str(cell).lower().replace("ё", "е")
-    town = next((name for stem, name in _TOWNS if stem in text), None)
-    town_words = {stem for stem, _ in _TOWNS}
+    text = join_house_letters(str(cell)).lower().replace("ё", "е")
+    # Литера в кавычках — часть номера. Диапазон и дробь также обозначают полный адрес.
+    text = text.translate(str.maketrans({"–": "-", "—": "-", "a": "а", "b": "в", "c": "с"}))
+    # Apartment and non-residential unit numbers never identify another building.
+    text = re.sub(r"\b(?:кв(?:артира)?|пом(?:ещение)?|офис|комната)\.?\s*№?\s*\d+[а-я]?"
+                  r"(?:\s*[-–—,]\s*\d+[а-я]?)*", " ", text)
+    towns = set()
+    def remove_town(match):
+        if (re.search(rf"\b{_STREET_TYPE}\.?\s+$", text[:match.start()]) or
+                re.match(rf"\s+{_STREET_TYPE}\b", text[match.end():])):
+            return match[0]
+        towns.add(next(name for stem, name in _TOWNS if match[0].startswith(stem)))
+        return " "
+    text = _TOWN.sub(remove_town, text)
+    # A named but unrecognized city cannot be inferred from a similarly named street elsewhere.
+    if not towns and re.search(r"(?:^|[,;\n])\s*(?:г\.|город)\s*[а-я]{3,}", text):
+        return None, []
+    town = next(iter(towns)) if len(towns) == 1 else None
     segs: list[tuple[list[str], list[str]]] = []
     words: list[str] = []
     nums: list[str] = []
     for tok in _TOK.findall(text):
         if tok[0].isdigit():
             if words:
-                nums.append(re.sub(r"\s+", "", tok))
+                nums.extend(house_numbers(tok))
             continue
-        if len(tok) < 3 or tok in _ADDR_STOP or any(tok.startswith(t) for t in town_words):
-            if nums:                       # после номеров началась новая улица
-                segs.append((words, nums))
-                words, nums = [], []
+        if len(tok) < 3 or tok in _ADDR_STOP:
             continue
         if nums:
             segs.append((words, nums))
@@ -235,38 +287,59 @@ def split_address(cell: str) -> tuple[str | None, list[tuple[list[str], str]]]:
         words.append(tok)
     if words and nums:
         segs.append((words, nums))
-    return town, [(w, n) for w, ns in segs for n in ns]
+    return town, [(w, n) for w, ns in segs for n in ns] if len(towns) <= 1 else []
 
 
 def article_norm(v) -> str:
-    s = str(v).lower().replace(",", ".").replace("ст.", " ст ").replace("ч.", " ч ")
-    nums = re.findall(r"\d+(?:\.\d+)*", s)
+    s = str(v).lower().replace(",", ".").replace("ст.", " ст ").replace("ч.", " ч ").strip()
+    part = re.search(r"\bч\s*(\d+)", s)
+    article_text = s[part.end():].lstrip(". ") if part and part.start() == 0 else s
+    nums = re.findall(r"\d+(?:\.\d+)*", article_text)
     if not nums:
         return "иное"
-    part = re.search(r"ч\s*(\d+)", s)
     art = max((n for n in nums if "." in n), key=len, default=nums[-1])
     if len(art) == 4 and art.isdigit():          # «19.5» без точки не восстановить надёжно
         return "иное"
     return f"{art} ч.{part.group(1)}" if part and part.group(1) != art else art
 
 
-def org_without_names(v) -> tuple[str, str]:
-    """«ДЛ ООО УКЛР Гонда А.Н.» → («ДЛ», «ООО УКЛР»). Фамилии и инициалы отбрасываются."""
-    s = re.sub(r"\s+", " ", re.sub(r"[«»\"“”]", " ", str(v))).strip()
+# Initials can have missing dots. Match the first official even when a cell lists several.
+_INITIALS = r"[А-ЯЁ]\s*(?:\.\s*|\s+)[А-ЯЁ]\.?(?![а-яёА-ЯЁ])"
+_OFFICIAL = re.compile(rf"(?<![а-яёА-ЯЁ])([А-ЯЁ][а-яё]+(?:-[А-ЯЁ]?[а-яё]+)*)\s+{_INITIALS}")
+_FULL_NAME = re.compile(r"\b(?=([А-ЯЁ-]{2,})\s+([А-ЯЁ-]{2,})\s+"
+                        r"[А-ЯЁ-]+(?:вич|вна|ична|оглы|кызы)\b)", re.I)
+
+
+def full_person(text):
+    # A company followed by an official whose surname ends in -вич can look like three names.
+    return next((m for m in _FULL_NAME.finditer(text)
+                 if any(p.is_known and "Name" in p.tag for p in _morph.parse(m[2]))), None)
+
+
+def org_without_names(v, known_surnames=frozenset()) -> tuple[str, str]:
+    """The journal may put one or more officials before or after the legal entity."""
+    s = re.sub(r"\s+", " ", str(v)).strip()
     kind = "ЮЛ"
-    m = re.match(r"^(ДЛ|ЮЛ|ФЛ)\b\.?\s*", s, flags=re.I)
-    if m:
-        kind = m.group(1).upper()
-        s = s[m.end():]
-    first = re.search(rf"\b({_FORMS})\b", s)
-    if first:
-        s = s[first.start():]              # «Дир. Фамилия И.О. ООО …» — всё до формы собственности лишнее
-    if not re.search(rf"\b({_FORMS})\b", s, flags=re.I):
-        return ("ФЛ" if kind != "ЮЛ" or re.search(r"[А-ЯЁ]\.\s*[А-ЯЁ]\.", s) else kind), ""
-    s = re.sub(r"\s+[А-ЯЁ][а-яё-]+(?:\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?|\s+[А-ЯЁ][а-яё]+\s+[А-ЯЁ][а-яё]+)\s*$", "", s)
-    s = re.sub(r"\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?\s*$", "", s)
-    s = re.sub(r"\s+[А-ЯЁ][а-яё-]+$", "", s) if re.search(r"\s[А-ЯЁ][а-яё-]+ов(а|ич)?$|\s[А-ЯЁ][а-яё-]+(ин|ына|ко|ук|юк|ий|ая|ская|ский)$", s) else s
-    return kind, s.strip(" ,.")
+    marker = re.match(r"^(ДЛ|ЮЛ|ФЛ)\b\.?\s*", s, re.I)
+    if marker:
+        kind, s = marker[1].upper(), s[marker.end():]
+    form = re.search(rf"\b({_FORMS})\b", s, re.I)
+    if kind == "ФЛ" or not form:
+        return ("ФЛ" if kind != "ЮЛ" or _OFFICIAL.search(s) or full_person(s) else kind), ""
+    if form[1].upper() == "ИП":
+        return kind, ""
+    s = s[form.start():]
+    person = _OFFICIAL.search(s) or full_person(s)
+    if person:
+        s = s[:person.start()]
+    # Some cells omit the initials that identify the same official in other records.
+    for token in re.finditer(r"[а-яё]+(?:-[а-яё]+)*", s, re.I):
+        if token[0].casefold() in known_surnames:
+            s = s[:token.start()]
+            break
+    s = re.sub(r"\s*\((?:ЮЛ|ДЛ)\)\s*$", "", s, flags=re.I)
+    s = re.sub(r'[«»"“”]', ' ', s)
+    return kind, re.sub(r"\s+", " ", s).strip(" ,.();:")
 
 
 def decision_norm(v) -> tuple[str, float | None]:
@@ -291,12 +364,19 @@ def decision_norm(v) -> tuple[str, float | None]:
 def load_protocols(houses: pd.DataFrame, datasets: Path = DATASETS) -> tuple[pd.DataFrame, pd.DataFrame]:
     x = pd.read_excel(Path(datasets) / NADZOR_FILE, sheet_name=0, header=None, skiprows=2, usecols=range(22))
     x = x[x[5].notna() & x[6].notna()].reset_index(drop=True)
+    known_surnames = {match[1].casefold() for cell in x[7].dropna()
+                      for match in _OFFICIAL.finditer(str(cell))}
     rows, links = [], []
     # указатель домов: (муниципалитет, номер) → [(house_id, слова улицы)]
     index: dict[tuple[str, str], list[tuple[int, list[str]]]] = {}
     for h in houses.itertuples(index=False):
         num = str(h.number).lower().replace(" ", "")
-        index.setdefault((h.municipality, num), []).append((int(h.house_id), _words(h.street_full)))
+        block = str(h.korpus).strip().lower() if pd.notna(h.korpus) else ""
+        if block:
+            num += f" корп. {block}"
+        candidate = (int(h.house_id), _words(h.street_full))
+        index.setdefault((h.municipality, num), []).append(candidate)
+        index.setdefault((None, num), []).append(candidate)
     for i, r in x.iterrows():
         pid = i + 1
         date = pd.to_datetime(r[5], errors="coerce")
@@ -304,7 +384,7 @@ def load_protocols(houses: pd.DataFrame, datasets: Path = DATASETS) -> tuple[pd.
             continue
         basis_raw = str(r[3]).lower() if r[3] is not None else ""
         basis = "предписание" if "предпис" in basis_raw else ("обращение" if re.search(r"\d", basis_raw) else "иное")
-        kind, org = org_without_names(r[7])
+        kind, org = org_without_names(r[7], known_surnames)
         decision, fine = decision_norm(r[15])
         paid = pd.to_numeric(r[20], errors="coerce")
         rows.append({
@@ -317,17 +397,17 @@ def load_protocols(houses: pd.DataFrame, datasets: Path = DATASETS) -> tuple[pd.
             continue
         town, parts = split_address(r[4])
         for words, num in parts:
-            cands = []
-            for mun in ([town] if town else ["Калининград"]):
-                for n in (num, num.split("-")[0]):
-                    cands = index.get((mun, n), [])
-                    if cands:
-                        break
+            cands = index.get((town, num), [])
             best, score = None, 0.0
             for hid, hw in cands:
                 if not hw or hw[-1] not in words:
                     continue
-                s = 1.0 if all(w in words for w in hw) else 0.7
+                if all(w in words for w in hw):
+                    s = 1.0
+                elif all(w in hw for w in words):
+                    s = 0.7
+                else:
+                    continue
                 if s > score:
                     best, score = hid, s
                 elif s == score:

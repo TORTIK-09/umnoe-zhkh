@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
+from contextlib import closing
 import time
 from pathlib import Path
 
@@ -16,7 +18,7 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 
 from .. import pipeline, store
-from . import base
+from . import base, org_rating, orgs
 
 CITY = "Калининградская область"
 APARTMENTS = 40          # условное число квартир: настоящего в данных нет
@@ -93,6 +95,11 @@ def build(out: str | Path = "data/real", datasets: str | Path = base.DATASETS, l
                   "Дат ответов и закрытия обращений в данных нет."],
     })
     write_shared(real, out)
+    with closing(sqlite3.connect(out / "domovoy.db")) as db, db:
+        db.execute("BEGIN")
+        directory = orgs.build_directory(db)
+        org_rating.build_rating(db, directory, datasets)
+    log(f"  справочник: организаций {directory['organizations']}, домов с привязкой {directory['houses']}")
     log(f"  запись базы: {time.time() - t1:.0f} с. Всего {time.time() - t0:.0f} с")
 
 
