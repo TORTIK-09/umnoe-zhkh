@@ -1,6 +1,5 @@
 // Спека 4, часть 1: вкладка администратора «На рассмотрении» — новые заявки, по которым
-// ждём ответа муниципалитета. Кнопки «Отметить ответ» (часть 2) и «Не наша тема» (часть 3)
-// добавляют владельцы этих частей — в полосу действий внизу, рядом с остальными.
+// ждём ответа муниципалитета. Кнопку «Отметить ответ» добавляет владелец части 2.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { channelLabel } from '../../lib';
 import { errorText, tasksApi } from './api';
@@ -8,6 +7,7 @@ import type { PromoteResult, Reply, ReviewResponse, Task, WithdrawBy } from './a
 import { BigButton, ConfirmDialog, EmptyState, Hint, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
 import type { TaskTabProps } from './kit';
 import { TaskCardDialog } from './TaskCard';
+import { redirectApi } from './redirectApi';
 
 const PAGE = 50;
 const REPLIES: { value: Reply; label: string }[] = [
@@ -23,7 +23,8 @@ const WITHDRAWERS: { value: WithdrawBy; label: string }[] = [
 ];
 
 type Msg = { kind: 'ok' | 'error'; text: string };
-type Act = { kind: 'promote'; ids: number[]; preview: PromoteResult } | { kind: 'withdraw'; ids: number[] } | { kind: 'reject'; ids: number[] };
+type Act = { kind: 'promote'; ids: number[]; preview: PromoteResult } | { kind: 'withdraw'; ids: number[] } |
+  { kind: 'reject'; ids: number[] } | { kind: 'out-of-scope'; ids: number[] };
 
 function waitWords(t: Task): string | null {
   if (t.workdays_left === null || t.workdays_left === undefined) return null;
@@ -342,6 +343,9 @@ export default function Review({ onChanged }: TaskTabProps) {
           >
             Отозвана
           </BigButton>
+          <BigButton onClick={() => setAct({ kind: 'out-of-scope', ids: [...selected] })}>
+            Не наша тема
+          </BigButton>
           <BigButton variant="danger" onClick={() => setAct({ kind: 'reject', ids: [...selected] })}>
             Отклонить
           </BigButton>
@@ -355,6 +359,20 @@ export default function Review({ onChanged }: TaskTabProps) {
       )}
 
       {cardId !== null && <TaskCardDialog taskId={cardId} onClose={() => setCardId(null)} />}
+
+      {act?.kind === 'out-of-scope' && (
+        <ConfirmDialog
+          title="Перенести в «Не по теме»"
+          confirmLabel={act.ids.length === 1 ? 'Перенести заявку' : 'Перенести заявки'}
+          onCancel={() => setAct(null)}
+          onConfirm={async () => {
+            const result = await redirectApi.scope(act.ids, true);
+            after(result.changed ? `Перенесено в «Не по теме»: ${countTasks(result.changed)}.` : 'Выбранные заявки уже в списке «Не по теме».');
+          }}
+        >
+          <p>Во вкладку «Не по теме» переместим выбранные заявки. Семь дней на перенаправление считаются с даты поступления.</p>
+        </ConfirmDialog>
+      )}
 
       {act?.kind === 'promote' && (
         <ConfirmDialog
