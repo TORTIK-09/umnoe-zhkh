@@ -1010,6 +1010,8 @@ export const api = {
     request<PortalComplaint>('POST', `/worker/complaints/${complaintId}/resolve`, undefined, {
       resolution_note: resolutionNote,
     }),
+  workerReassignComplaint: (complaintId: number, body: { worker_id: number; reason?: string }) =>
+    request<PortalComplaint>('POST', `/worker/complaints/${complaintId}/reassign`, undefined, body),
   adminUsers: (role = '') => request<{ items: PortalUser[] }>('GET', '/admin/users', { role }),
   adminCreateUser: (body: {
     email: string;

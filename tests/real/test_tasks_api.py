@@ -339,3 +339,93 @@ def test_house_tasks_8b_roles(c):
     assert c.get(f"/api/real/houses/{hid}/tasks", headers=_h(c, ("user@anisim-site.ru", "user123"))).status_code == 403
 
     assert c.get("/api/real/houses/999999/tasks", headers=ha).status_code == 404
+
+
+def test_worker_reassign_admin(c):
+    """Админ может переназначить жалобу другому сотруднику (Обработка жалоб)."""
+    admin = _h(c, ADMINISTRATOR)
+    # берём любую не закрытую жалобу
+    res = c.get("/api/worker/complaints", headers=admin)
+    assert res.status_code == 200, res.text
+    items = res.json()["items"]
+    assert items, "в демо-базе есть жалобы"
+    open_complaint = next(i for i in items if i["status"] != "resolved")
+    cid = open_complaint["complaint_id"]
+
+    # админ переназначает на другого работника (берём любого активного работника, не текущего)
+    workers = [u for u in items if u.get("worker_name")]
+    # ищем другого работника из списка пользователей через админ-эндпоинт (только роль admin)
+    admin_h = _h(c, ("anisim@anisim-site.ru", "admin123"))
+    all_users = c.get("/api/admin/users", headers=admin_h).json()["items"]
+    target_pool = [u for u in all_users if u["active"] and u["role"] != "user" and u["user_id"] != int(open_complaint.get("worker_id") or 0)]
+    assert target_pool, "в демо-базе есть другой работник"
+    target = target_pool[0]
+
+    r = c.post(
+        f"/api/worker/complaints/{cid}/reassign",
+        json={"worker_id": target["user_id"], "reason": "Перегрузка, передаю коллеге"},
+        headers=admin,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert int(body["worker_id"]) == target["user_id"]
+    assert body["worker_name"] == target["full_name"]
+    assert body.get("reassign_reason") == "Перегрузка, передаю коллеге"
+
+    # проверка, что обновилось в списке
+    updated = c.get("/api/worker/complaints", headers=admin).json()["items"]
+    row = next(i for i in updated if i["complaint_id"] == cid)
+    assert int(row["worker_id"]) == target["user_id"]
+    assert row["worker_name"] == target["full_name"]
+
+
+def test_worker_reassign_not_worker_forbidden(c):
+    """Работник не может переназначать жалобы."""
+    hi = _h(c, INSP1)
+    res = c.get("/api/worker/complaints", headers=hi)
+    assert res.status_code == 200
+    items = res.json()["items"]
+    cid = items[0]["complaint_id"]
+
+    r = c.post(
+        f"/api/worker/complaints/{cid}/reassign",
+        json={"worker_id": items[0].get("worker_id") or 1, "reason": "тест"},
+        headers=hi,
+    )
+    assert r.status_code == 403
+
+
+def test_worker_reassign_already_assigned(c):
+    """Нельзя переназначить на того же сотрудника."""
+    admin = _h(c, ADMINISTRATOR)
+    res = c.get("/api/worker/complaints", headers=admin)
+    items = res.json()["items"]
+    # берём жалобу, которая уже взята в работу
+    assigned = next((i for i in items if i.get("worker_id") and i["status"] != "resolved"), None)
+    if assigned is None:
+        pytest.skip("нет взятой в работе жалобы для проверки")
+    cid = assigned["complaint_id"]
+    current = int(assigned.get("worker_id") or 0)
+
+    r = c.post(
+        f"/api/worker/complaints/{cid}/reassign",
+        json={"worker_id": current, "reason": "тест"},
+        headers=admin,
+    )
+    assert r.status_code == 422, r.text
+
+
+def test_worker_reassign_resolved_forbidden(c):
+    """Нельзя переназначить закрытую жалобу."""
+    admin = _h(c, ADMINISTRATOR)
+    res = c.get("/api/worker/complaints", headers=admin)
+    items = res.json()["items"]
+    closed = next((i for i in items if i["status"] == "resolved"), None)
+    assert closed, "в демо-базе есть закрытая жалоба"
+
+    r = c.post(
+        f"/api/worker/complaints/{closed['complaint_id']}/reassign",
+        json={"worker_id": 1, "reason": "тест"},
+        headers=admin,
+    )
+    assert r.status_code == 409, r.text

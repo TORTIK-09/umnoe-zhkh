@@ -1,0 +1,115 @@
+/* Обработка жалоб — модальное окно переназначения (админ и выше) */
+
+.worker-page .modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(26, 35, 39, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.worker-page .modal {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--staff-radius);
+  width: min(560px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+  box-shadow: var(--shadow-pop);
+}
+
+.worker-page .modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.worker-page .modal-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.worker-page .modal-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.worker-page .modal-body .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.worker-page .modal-body label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.worker-page .modal-body label .muted {
+  font-weight: 400;
+  font-size: 12px;
+  margin-left: 6px;
+  color: var(--ink-3);
+}
+
+.worker-page .modal-body select,
+.worker-page .modal-body textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.worker-page .modal-body select {
+  min-height: 38px;
+}
+
+.worker-page .modal-body select option {
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px;
+}
+
+.worker-page .modal-body .hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.worker-page .form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.worker-page .form-actions .btn {
+  min-width: 110px;
+}
+
+/* Скроллбары для выпадающего списка — включаются при необходимости */
+.worker-page .modal-body select[size],
+.worker-page .modal-body select[multiple] {
+  /* вертикальный скролл: много сотрудников; горизонтальный: длинное имя */
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+/* Если список не помещается по высоте — добавляем размер с скроллом */
+.worker-page .modal-body select.scrollable {
+  height: 220px;
+  overflow-y: auto;
+  overflow-x: auto;
+}
