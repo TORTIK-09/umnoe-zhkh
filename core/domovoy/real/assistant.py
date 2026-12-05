@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from sqlalchemy import text
 
 from . import load as LD
+from .assistant_kb import HOW, HOWTO, STAFF, TERMS
 from . import tasks as T
 from . import workdays as W
 
@@ -52,6 +53,8 @@ SECTIONS = (
      "Здесь все обращения жителей с поиском и темами."),
     ("/topics", "Новые темы", ADMINS, "темы тренд всплес чаще рост",
      "Здесь видно, о чём жители начали писать чаще обычного."),
+    ("/proof", "Доказательство", ADMINS, "доказательств точност качеств расчет",
+     "Здесь проверка самого расчёта: насколько точно оценка риска предсказывает, по каким домам жители напишут снова."),
     ("/answers", "Контроль ответов", ADMINS, "контро ответ отписк сроки ответа не ответ",
      "Здесь видно, как организации отвечают жителям: вовремя ли и по существу ли."),
     ("/orgs", "Рейтинг управляющих компаний", ADMINS, "рейтинг управляющ компани ук жэу худш хуже лучш предписан",
@@ -76,100 +79,34 @@ CHIPS = {
 }
 
 
-# «Как сделать»: (роли, слова предмета, слова действия, ответ, куда вести). Нужны и предмет, и действие (или «как», «где»).
-HOW = "как где куда каким можно нужно хочу надо"
-HOWTO = (
-    (ADMINS, "excel эксел файл json таблиц", "загруз импорт добав залить " + HOW,
-     "Заявки из файла загружаются во вкладке «На рассмотрении» кнопкой «Загрузить заявки из файла». Подойдёт Excel или JSON: "
-     "система покажет, какую колонку чем считает, и даст поправить. Повторная загрузка того же файла заявки не дублирует.",
-     ("/tasks/review", "Открыть «На рассмотрении»")),
-    (ADMINS, "больничн отпуск заболел болеет", "",
-     "Откройте «Нагрузку», найдите инспектора и нажмите «Отметить отсутствие»: вид (больничный или уважительная причина), срок и "
-     "причина. Новые заявки на это время пойдут другим, назначенные на эти дни выезды отменятся, старые заявки останутся за ним.",
-     ("/tasks/load", "Открыть «Нагрузку»")),
-    (("admin",), "инспектор сотрудник пользовател учетн аккаунт человек", "создат добав завест зарегистр нового новый",
-     "Откройте «Пользователи и почта» → «Создать пользователя»: почта, имя и роль (инспектор, администратор). Пароль человек "
-     "получит письмом. Районы инспектору закрепляются потом во вкладке «Районы».", ("/admin", "Открыть «Пользователей»")),
-    (("administrator",), "инспектор сотрудник пользовател учетн аккаунт", "создат добав завест зарегистр нового новый",
-     "Учётные записи создаёт главный админ — попросите его. Вы можете закрепить за инспектором районы во вкладке «Районы».",
-     ("/tasks/districts", "Открыть «Районы»")),
-    (ADMINS, "ушла перешла попала передал досталась распредел", "почему зачем как кому",
-     "Заявка уходит инспектору сама в трёх случаях: за три рабочих дня не пришёл ответ; муниципалитет или управляющая компания "
-     "ответили «не решено»; это авария или угроза людям. Кому именно — решает система: по закреплённому району, затем по "
-     "нагрузке, чтобы работа у всех была ровной. Почему заявка у конкретного человека — написано в её истории.",
-     ("/tasks/load", "Открыть «Нагрузку»")),
-    (ADMINS, "пос гис онф сэд госуслуг интеграц", "",
-     "Внешние системы (ПОС, ГИС ЖКХ, ОНФ, СЭД «Дело») подключает главный админ: «Настройки системы» → «Интеграции». Там "
-     "включают источник и выпускают для него ключ; описание полей для подключения — там же.", ("/settings/integrations", "Открыть «Интеграции»")),
-    (ADMINS, "заяв", "передат переброс перекин переназнач забрат",
-     "Заявки передаются в «Нагрузке»: откройте заявки инспектора, отметьте нужные и выберите, кому передать. Там же кнопка "
-     "«Выровнять нагрузку» — система сама предложит, что перебросить.", ("/tasks/load", "Открыть «Нагрузку»")),
-    (ADMINS, "письм", "отправ послат разосл " + HOW,
-     "Подготовленные письма отправляет главный админ: вкладка «На рассмотрении», внизу блок «Письма» → «Отправить подготовленные "
-     "письма». Текст для ручной отправки — в карточке заявки, блок «Шаблон сообщения».", ("/tasks/review", "Открыть «На рассмотрении»")),
-    (ADMINS, "ответ", "отмет внести записат",
-     "Ответ муниципалитета или управляющей компании отмечается во вкладке «На рассмотрении»: кнопка «Отметить ответ» у заявки. "
-     "«Решено» закрывает заявку, «не решено» сразу передаёт её инспектору.", ("/tasks/review", "Открыть «На рассмотрении»")),
-    (("worker",), "выезд дат визит", "перенес перенос сдвин измен поменя отмени",
-     "Откройте заявку в «Моих заявках» и нажмите «Перенести». Дату можно менять не позже чем за два дня до выезда. Если уже "
-     "поздно — нажмите «Не успеваю» и напишите причину: администратор передаст заявку другому.", ("/tasks/my", "Открыть мои заявки")),
-    (("worker",), "заяв выезд", "взять принять начать назнач",
-     "Откройте новую заявку и нажмите «Взять в работу» — система спросит дату выезда. В один день помещается не больше трёх выездов.",
-     ("/tasks/my", "Открыть мои заявки")),
-    (("worker",), "итог решен результат фото файл предписан закрыт", "отмет прилож добав загруз закрыт " + HOW,
-     "После выезда откройте заявку и отметьте итог: «Решено» или «Не решено» с пояснением. К «Не решено» можно приложить фото или "
-     "документ предписания и назначить повторный выезд.", ("/tasks/my", "Открыть мои заявки")),
-    (("worker",), "заболел заболела болею больничн температур плохо", "",
-     "Сообщите администратору — он отметит больничный со сроком. Новые заявки на это время пойдут другим инспекторам, выезды, "
-     "назначенные на эти дни, отменятся, а ваши старые заявки останутся за вами. Срочное можно передать кнопкой «Не успеваю» в заявке.",
-     ("/tasks/my", "Открыть мои заявки")),
-    (("user",), "ответят ответ ждать долго срок рассмотр", "когда сколько как",
-     "Срок зависит от проблемы: сначала обращение уходит управляющей компании и муниципалитету, а если они не решат — к инспектору. "
-     "Аварии и угрозы людям берутся в работу сразу. Что происходит с вашим обращением, видно в «Моих обращениях»; о каждом "
-     "изменении придёт письмо.", ("/portal", "Открыть мои обращения")),
-    (("worker",), "успева", "",
-     "Если не успеваете по заявке — откройте её и нажмите «Не успеваю», напишите причину. Администратор увидит это и решит, "
-     "кому передать.", ("/tasks/my", "Открыть мои заявки")),
-)
-
-
-# Слова системы: что они значат. (роли, ключи, объяснение, куда вести)
-STAFF = ("worker",) + ADMINS
-TERMS = (
-    (STAFF, "неизвестн", "«Неизвестно» — день выезда прошёл, а итог не отмечен: система не знает, состоялся ли выезд. Инспектору нужно "
-     "открыть заявку и отметить «Решено» или «Не решено»; администратор видит такие заявки в сигналах «Нагрузки»."),
-    (ADMINS, "рассмотрен", "«На рассмотрении» — новая заявка, по которой ждём ответ муниципалитета и управляющей компании. Три рабочих "
-     "дня без ответа или ответ «не решено» — и заявка сама уходит инспектору."),
-    (ADMINS, "теме", "«Не по теме» — обращение не про жилой дом и не по части жилищного надзора (дороги, остановки, уличный свет). "
-     "Такую заявку перенаправляют в нужное ведомство, заявителю уходит уведомление."),
-    (STAFF, "повторн", "«Повторное обращение» — житель пишет снова по дому и теме, по которым заявку недавно закрыли: значит, проблема "
-     "не решена. «Повторный выезд» — другое: инспектор отметил «Не решено» и назначил следующий выезд по той же заявке."),
-    (STAFF, "серьезност серьезн", "Серьёзность — от 1 до 5: 5 — авария, 4 — угроза людям, 3 — серьёзно, 2 — обычная, 1 — мелочь. "
-     "Её ставит система по словам обращения; аварии и угрозы людям идут в работу первыми, выше любого срока."),
-    (STAFF, "объем балл единиц", "Объём работы — условные единицы: сколько сил требует заявка (бумажный ответ — мало, обследование дома — "
-     "много). По ним считается нагрузка: норма инспектора — столько единиц в день, а не столько заявок."),
-    (STAFF, "закреплен", "«Закреплена» — выезд по заявке уже назначен на ближайшие дни, поэтому система не перебрасывает её другому "
-     "инспектору при выравнивании нагрузки."),
-    (STAFF, "горит горят", "«Срок горит» — до срока по заявке осталось семь дней или меньше. «Срок прошёл» — заявка просрочена."),
-    (ADMINS, "приоритет риск", "Приоритет дома — оценка риска: чем чаще и серьёзнее жители дома жалуются и чем хуже отвечает его управляющая "
-     "компания, тем выше дом в очереди проверок. Рядом с каждым домом написано, из чего сложилась оценка."),
-)
-
-
 def glossary(q: set[str], role: str) -> dict | None:
-    if not (has(q, "значит означа такое зачем") or (has(q, "что") and has(q, "это"))):
+    if not (has(q, "значит означа такое зачем расшифр объясни поясни смысл отлич разниц") or (has(q, "что") and has(q, "это"))
+            or (has(q, "как") and has(q, "считает рассчит определя понима"))):
         return None
+    best, best_len = None, 0
     for roles, keys, answer in TERMS:
-        if role in roles and has(q, keys):
-            return {"text": [answer], "links": []}
-    return None
+        if role in roles:
+            hit = max((len(k) for k in keys.split() if _hit(q, k)), default=0)
+            if hit > best_len:
+                best, best_len = answer, hit
+    return {"text": [best], "links": []} if best else None
 
 
 def howto(q: set[str], role: str) -> dict | None:
+    """Лучшая инструкция «как сделать»: нужны слово предмета и слово действия; из подходящих — та, где совпало больше слов."""
+    best, best_score = None, 0
     for roles, subject, action, answer, to in HOWTO:
-        if role in roles and has(q, subject) and (not action or has(q, action)):
-            return {"text": [answer], "links": [link(*to)]}
-    return None
+        if role not in roles:
+            continue
+        subj = sum(1 for k in subject.split() if _hit(q, k))
+        act = sum(1 for k in action.split() if _hit(q, k)) if action else 0
+        if not subj or (action and not act):
+            continue
+        score = subj + 2 * act + (0 if action else 1)
+        if score > best_score:
+            best, best_score = (answer, to), score
+    return {"text": [best[0]], "links": [link(*best[1])]} if best else None
+
 
 
 # ------------------------------------------------------------------ слова
@@ -487,6 +424,93 @@ def admin_stats(con, today: date) -> dict:
     return {"text": out, "links": [link("/tasks/load", "Нагрузка"), link("/", "Приоритеты проверок"), link("/orgs", "Рейтинг компаний")]}
 
 
+def admin_inspector(con, today: date, q: set[str]) -> dict | None:
+    """Вопрос про одного инспектора по фамилии: «что у Орловой», «сколько заявок у Гусева»."""
+    skip = {"инспектор", "инспектора", "инспектору", "мастер"}
+    for r in LD.overview(con, today):
+        names = [w for w in norm(r["name"]).split() if len(w) >= 5 and w not in skip]
+        if any(len(w) >= 5 and any(w[:max(5, len(n) - 2)] == n[:max(5, len(n) - 2)] for n in names) for w in q):
+            a = r.get("away") or {}
+            out = [f"{r['name'].rstrip('. ')}: открытых заявок — {r['tasks']}, работы на {r['days']} дн. при норме {r['capacity']} ед. в день."
+                   + (" Сегодня перегружен." if r["overloaded"] else "")]
+            bits = [f"в работе — {r['in_work']}"] + [f"{label} — {r[k]}" for k, label in (
+                ("unknown", "без отметки о выезде"), ("overdue", "просрочено"), ("burning", "срок горит"), ("cant", "«не успеваю»")) if r[k]]
+            out.append("Из них: " + "; ".join(bits) + f". За неделю закрыто — {r['done_week']}.")
+            if r["absent"]:
+                out.append("Сейчас отсутствует" + (f": {a.get('kind_name', '').lower()}, до {day_words(T.day(a['until']), today)}." if a.get("until") else "."))
+            where = r["districts"] or r["territories"]
+            if where:
+                out.append("Закреплено: " + ", ".join(where[:5]) + ".")
+            return {"text": out, "links": [link("/tasks/load", "Открыть «Нагрузку»")]}
+    return None
+
+
+def admin_oldest(con, today: date) -> dict:
+    rows = [dict(r) for r in con.execute(text(
+        "SELECT * FROM t_tasks WHERE status IN ('review', 'assigned', 'in_work', 'unknown') AND out_of_scope = 0 "
+        "ORDER BY created_at, task_id LIMIT 4")).mappings()]
+    if not rows:
+        return {"text": ["Незакрытых заявок нет."], "links": []}
+    out = ["Самые давние незакрытые заявки:"]
+    for t in rows:
+        n = (today - T.day(t["created_at"])).days
+        out.append(f"{plural(n, 'день', 'дня', 'дней')} назад — " + _task_line(con, t, today, True))
+    return {"text": out, "links": [link("/tasks/load", "Открыть «Нагрузку»"), link("/tasks/review", "На рассмотрении")]}
+
+
+def admin_everyone(con, today: date, best: bool = False) -> dict:
+    rows = LD.overview(con, today)
+    if not rows:
+        return {"text": ["Инспекторов в системе пока нет."], "links": []}
+    if best:
+        rows = sorted(rows, key=lambda r: -r["done_week"])
+        out = ["Закрыто за семь дней:"] + [f"{r['name'].rstrip('. ')} — {r['done_week']} (за 30 дней — {r['done_month']})." for r in rows[:8]]
+    else:
+        rows = sorted(rows, key=lambda r: -r["days"])
+        out = ["Нагрузка по инспекторам:"] + [
+            f"{r['name'].rstrip('. ')} — {tasks_word(r['tasks'])}, работы на {r['days']} дн." + (" Отсутствует." if r["absent"] else "")
+            for r in rows[:10]]
+    return {"text": out, "links": [link("/tasks/load", "Открыть «Нагрузку»")]}
+
+
+def admin_overdue(con, today: date) -> dict:
+    sig = LD.signals(con, today)
+    late = sig["overdue"]
+    if not late:
+        return {"text": [f"Просроченных заявок у инспекторов нет. Срок горит (семь дней и меньше) — у {int(sig['counts'].get('burning') or 0)}."],
+                "links": [link("/tasks/load", "Открыть «Нагрузку»")]}
+    out = [f"Просрочено — {tasks_word(len(late))}. Самые давние:"] + [_task_line(con, t, today, True) for t in late[:4]]
+    return {"text": out, "links": [link("/tasks/load", "Открыть «Нагрузку»")]}
+
+
+def admin_urgent(con, today: date) -> dict:
+    rows = [dict(r) for r in con.execute(text(
+        "SELECT * FROM t_tasks WHERE severity >= 4 AND status IN ('review', 'assigned', 'in_work', 'unknown') "
+        "ORDER BY severity DESC, created_at LIMIT 200")).mappings()]
+    if not rows:
+        return {"text": ["Незакрытых аварий и угроз людям сейчас нет."], "links": [link("/tasks/review", "На рассмотрении")]}
+    n5 = sum(1 for t in rows if int(t["severity"]) == 5)
+    out = [f"Незакрытых серьёзных заявок — {len(rows)}: аварий — {n5}, угроз людям — {len(rows) - n5}."]
+    out += [_task_line(con, t, today, True) for t in rows[:4]]
+    return {"text": out, "links": [link("/tasks/review", "На рассмотрении"), link("/tasks/load", "Нагрузка")]}
+
+
+def inspector_top(con, user_id: int, today: date) -> dict:
+    rows = sorted(_mine(con, user_id), key=lambda t: (-int(t["severity"]), t.get("due_at") or "9999", t["task_id"]))
+    if not rows:
+        return {"text": ["Открытых заявок у вас сейчас нет."], "links": []}
+    out = ["Начните с этих — по серьёзности и сроку:"] + [_task_line(con, t, today, False) for t in rows[:3]]
+    return {"text": out, "links": [link("/tasks/my", "Открыть мои заявки")]}
+
+
+def inspector_done(con, user_id: int, today: date) -> dict:
+    week, month = T.iso(today - timedelta(days=7)), T.iso(today - timedelta(days=30))
+    w, m = con.execute(text("SELECT SUM(done_at > :w), COUNT(*) FROM t_tasks WHERE status = 'done' AND assignee_id = :u AND done_at > :m"),
+                       {"w": week, "m": month, "u": user_id}).first()
+    return {"text": [f"За семь дней вы закрыли {tasks_word(int(w or 0))}, за тридцать — {int(m or 0)}. Открытых сейчас — {len(_mine(con, user_id))}."],
+            "links": [link("/tasks/my", "Открыть мои заявки")]}
+
+
 def admin_flags(con) -> dict:
     n = _flags(con)
     if not _table(con, "t_checks"):
@@ -540,7 +564,7 @@ def _where(t: dict, role: str) -> dict:
 
 
 def task_by_number(con, role: str, user_id: int, today: date, question: str) -> dict | None:
-    m = re.search(r"(?:заявк\w*|номер\w*|№|#)\s*(?:№|#|номер)?\s*(\d{1,7})\b", question.lower()) or re.fullmatch(r"\s*№?\s*(\d{1,7})\s*\??\s*", question)
+    m = re.search(r"(?:заявк\w*|номер\w*|№|#)\s*(?:№|#|номер)?\s*(\d{1,7})\b", question.lower()) or re.fullmatch(r"\s*№?\s*(\d{3,7})\s*\??\s*", question)
     if not m:
         return None
     t = T.task_row(con, int(m.group(1)))
@@ -620,7 +644,7 @@ def topic_answer(con, role: str, user_id: int, group: str) -> dict | None:
                          {"g": group, "u": user_id}).fetchall())
     at_work = sum(int(c.get(k, 0)) for k in T.OPEN)
     if role == "worker":
-        return {"text": [f"По теме «{name}» у вас открыто {tasks_word(at_work)}."], "links": [link("/tasks/my", "Открыть мои заявки")]}
+        return {"text": [f"По теме «{name}» открытых заявок у вас — {at_work}."], "links": [link("/tasks/my", "Открыть мои заявки")]}
     urgent = int(con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE group_code = :g AND severity >= 4 AND status IN "
                                   "('review', 'assigned', 'in_work', 'unknown')"), {"g": group}).scalar() or 0)
     out = [f"Тема «{name}»: на рассмотрении — {int(c.get('review', 0))}, у инспекторов — {at_work}"
@@ -675,6 +699,41 @@ MATCH_MIN = 0.55          # ниже — нейросеть сама не уве
 TOPIC_MIN = 0.6
 
 
+def foreign(q: set[str], role: str) -> dict | None:
+    """Вопрос про раздел, которого у этой роли нет: говорим прямо, а не «не знаю»."""
+    own = {s[0] for s in allowed(role)}
+    for s in SECTIONS:
+        if s[0] in own:
+            continue
+        keys = set(s[3].split()) | {w[:5] for w in norm(s[1]).split() if len(w) >= 4}
+        if sum(1 for k in keys if _hit(q, k)) >= 1 and (len(q) <= 6):
+            who = "главному админу" if s[2] == ("admin",) else "администраторам" if "worker" not in s[2] and "user" not in s[2] else "сотрудникам"
+            return {"text": [f"Это раздел «{s[1]}» — он доступен только {who}. У вас его нет."
+                             + (" По своим обращениям — спросите «что с моими обращениями»." if role == "user" else "")], "links": []}
+    return None
+
+
+def tour(role: str) -> dict:
+    """Короткая экскурсия: что где лежит и о чём меня можно спросить."""
+    if role == "worker":
+        return {"text": ["Коротко о работе. «Мои заявки» — всё, что на вас: откройте заявку, нажмите «Взять в работу» и выберите дату выезда; "
+                         "после выезда отметьте «Проблема решена» или «Не решена». «Календарь выездов» — что было и что впереди по дням.",
+                         "Меня можно спросить: «что у меня сегодня», «что завтра», «какие сроки горят», «с чего начать», назвать номер заявки "
+                         "или адрес, спросить, как сделать любое действие и что значит любое слово на экране."],
+                "links": [link("/tasks/my", "Мои заявки"), link("/tasks/calendar", "Календарь выездов")]}
+    if role in ADMINS:
+        return {"text": ["Коротко. «На рассмотрении» — новые заявки: ждём ответ исполнителей, передаём инспекторам, загружаем из файла. "
+                         "«Нагрузка» — кто сколько несёт, сигналы, отсутствия. «Сетевые аварии» — ответить всем заявителям разом. "
+                         "«Приоритеты», «Контроль ответов», «Рейтинг компаний» — аналитика по домам и организациям.",
+                         "Меня можно спросить: «что требует внимания», «кто перегружен», «что у Орловой», «сколько жалоб на отопление», "
+                         "назвать номер заявки или адрес, спросить, как сделать любое действие и что значит любое слово на экране."],
+                "links": [link("/tasks/review", "На рассмотрении"), link("/tasks/load", "Нагрузка"), link("/", "Приоритеты проверок")]}
+    return {"text": ["Здесь вы сообщаете о проблеме в своём доме и следите, что с ней происходит. В «Моих обращениях» нажмите "
+                     "«Подать обращение», укажите адрес и опишите, что случилось.",
+                     "Меня можно спросить: «как подать обращение», «что с моими обращениями», «когда ответят», «как сменить пароль»."],
+            "links": [link("/portal", "Мои обращения")]}
+
+
 # ------------------------------------------------------------------ разбор вопроса
 def ask(con, role: str, user_id: int, today: date, question: str, path: str = "", topic_of=None, ai=None) -> dict:
     """topic_of(текст) → код темы по словарю. ai — помощь нейросети, если она подключена:
@@ -687,37 +746,68 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
         return {"text": res["text"], "links": res.get("links", []), "chips": [c for c in (more or chips) if norm(c) != norm(question)][:4]}
 
     words = set(norm(question).split())
+    raw = question.lower()
+    if re.search(r"<\s*script|select\s.+\sfrom|drop\s+table|ignore\s+(all\s+)?previous|system\s+prompt", raw) or has(q, "пароли парол") and has(q, "покажи показать список все чужой чужие узнать"):
+        return done({"text": ["Так не получится. Паролей я не вижу — они хранятся в зашифрованном виде, — команд не выполняю и показываю "
+                              "только то, что вашей роли и так доступно."], "links": []})
+    if words and not re.search(r"[а-я]", norm(question)) and not re.fullmatch(r"[\s№#\d?]+", question):
+        if words & {"help", "hi", "hello", "how", "what", "where", "task", "open"}:
+            return done({"text": ["Я понимаю вопросы на русском. Спросите, например: «" + chips[0].rstrip("?").lower() + "»."], "links": []})
+        return done({"text": ["Не понял. Напишите вопрос словами — например, из подсказок ниже."], "links": []})
+    label = next((s_ for s_ in allowed(role) if norm(s_[1]) == norm(question)), None)
+    if label:                                                             # человек назвал раздел его именем
+        return done({"text": [f"Раздел «{label[1]}». {label[4]}"], "links": [link(label[0], f"Открыть «{label[1]}»")]})
+    if role in ADMINS and (not has(q, HOW) or "дела" in words):
+        res = admin_inspector(con, today, q)
+        if res:
+            return done(res)
+    if has(q, "экспорт выгруз скачат распечат печат отчет") and not has(q, "загруз"):
+        return done({"text": ["Выгрузки в файл и готовых отчётов в системе нет: цифры — на страницах. Любую страницу можно распечатать "
+                              "или сохранить в PDF средствами браузера (Ctrl+P). Сводку за неделю могу назвать прямо здесь."],
+                     "links": [link("/tasks/load", "Нагрузка")] if role in ADMINS else []})
+    if has(q, "умеешь можешь") or ((words & {"пользоваться", "пользоватся", "разобраться", "научи", "инструкция", "инструкцию", "обучение"}) and len(q) <= 5) or norm(question) in ("ничего не понимаю", "я запутался", "я запуталась"):
+        return done(tour(role))
     term = glossary(q, role)
     if term:
         return done(term)
-    if "ты" in words and (words & {"кто", "что"} and len(words) <= 4 or has(q, "нейросет робот бот человек живой")):
+    if ("ты" in words and (words & {"кто", "что"} and len(words) <= 4 or has(q, "нейросет робот бот человек живой"))) \
+            or (has(q, "домовой домового") and has(q, "кто что такой такое")):
         return done({"text": ["Я помощник «Домового» — программа, не человек и не нейросеть. Я не сочиняю ответы, а беру цифры из системы "
                               "и подсказываю, где что находится. Менять ничего не могу — только показываю."], "links": []})
     if has(q, "удали удалит сотри стереть отклони закрой назначь передай создай отправь измени поменяй сделай") and not has(q, HOW + " тему пароль"):
         found = find_sections(q, role)
         return done({"text": ["Я ничего не меняю в системе — только подсказываю. Действие делаете вы сами"
                               + (f": это в разделе «{found[0][1]}»." if found else ".")], "links": [link(x[0], x[1]) for x in found[:2]]})
+    if words & {"ок", "окей", "понятно", "ясно", "хорошо", "ладно", "понял", "поняла", "угу", "ага"} and len(q) <= 2:
+        return done({"text": ["Хорошо. Если что — спрашивайте."], "links": []})
+    if norm(question) in ("ну и", "и что", "и", "дальше", "ну"):
+        return done({"text": ["Спросите, что нужно узнать, — например, одну из подсказок ниже."], "links": []})
     if has(q, "спасибо благодар спс") and len(q) <= 4:
         return done({"text": ["Пожалуйста. Если что — я здесь."], "links": []})
     if words & {"пока", "до свидания", "свидания", "досвидания"} and len(q) <= 3:
         return done({"text": ["До встречи."], "links": []})
-    if len(q) <= 4 and (norm(question) in ("как дела", "как ты", "как жизнь", "как оно", "что нового", "как дела у тебя") or has(q, "дела") and has(q, "как")):
+    if len(q) <= 4 and (norm(question) in ("как дела", "как ты", "как жизнь", "как оно", "как дела у тебя") or has(q, "дела") and has(q, "как")):
         return done({"text": ["Работаю. По делу могу сказать больше — спросите, например, про одну из подсказок ниже."], "links": []})
     if role != "user":
         res = task_by_number(con, role, user_id, today, question)
         if res:
             return done(res)
-    if not q or has(q, "привет здравств добрый помощь помоги умеешь можешь"):
+    if not q or has(q, "привет здравств добрый помощь помоги хелп"):
         hello = ["Я помощник «Домового». Спросите своими словами — отвечу цифрами из системы и открою нужный раздел."]
         if here:
             hello.append(f"Вы сейчас в разделе «{here[1]}». {here[4]}")
         return done({"text": hello, "links": []})
     if has(q, "здесь тут этой этот страниц") and has(q, "что как зачем делать") and here and True:
         return done({"text": [f"Это раздел «{here[1]}». {here[4]}"], "links": []})
-    if has(q, "выходн праздн нерабо отдых работаем рабочий"):
+    if has(q, "выходн праздн нерабо отдых") or words & {"работаем", "работаю", "рабочий", "рабочая"}:
         return done(days_off(today, day_asked(q, today)))
 
-    how = howto(q, role)
+    if has(q, "число дата день") and has(q, "сегодня какое какой какая") and len(q) <= 4:
+        return done({"text": [f"В системе сегодня {today.day} {MONTHS[today.month - 1]} {today.year}, {WEEKDAYS[today.weekday()]}. "
+                              + ("Рабочий день." if W.is_workday(today) else "Нерабочий день.")], "links": []})
+    if words & {"выйти", "выход", "выхожу", "разлогиниться"}:
+        return done(howto({"выйти"}, role) or {"text": ["Кнопка «Выйти» — внизу меню слева."], "links": []})
+    how = None if has(q, "сколько") else howto(q, role)
     if how:
         return done(how)
     if has(q, HOW) and not has(q, "сколько кто когда какие есть"):          # «где…», «как…» — человек ищет раздел, а не цифры
@@ -725,16 +815,35 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
         if found:
             return done({"text": [f"Это в разделе «{found[0][1]}». {found[0][4]}"], "links": [link(x[0], x[1]) for x in found]})
 
+    if topic_of and len(words) <= 7 and not has(q, "авари прорыв прорвал отключ нагруз инспектор сегодня завтра выезд срок сроки письм"):
+        res = topic_answer(con, role, user_id, group_of(topic_of(question))) if role != "user" else None
+        if res:
+            return done(res)
     if role == "worker":
+        if has(q, "рассмотрен перегр настройк пользовател"):
+            res = foreign(q, role)
+            if res:
+                return done(res)
+        if norm(question) == "что нового":
+            return done(inspector_today(con, user_id, today))
+        if has(q, "выезд") and has(q, "сколько") and has(q, "можно максим лимит предел больше"):
+            return done({"text": ["В один день — не больше трёх выездов на инспектора. Занятый день система не даст выбрать: "
+                                  "предложит ближайший свободный."], "links": [link("/tasks/calendar", "Открыть календарь")]})
+        if has(q, "новы") and has(q, "сколько есть"):
+            return done(inspector_today(con, user_id, today))
         if has(q, "отпуск"):
             return done({"text": ["Отпуска система не ведёт. Отсутствие (больничный или уважительная причина) отмечает администратор — "
                                   "скажите ему заранее: новые заявки на это время пойдут другим, выезды на эти дни отменятся."], "links": []})
         asked = day_asked(q, today)
         if asked:
             return done(inspector_day(con, user_id, today, asked))
+        if has(q, "закрыл решил сделал выполнил успел") and has(q, "сколько недел месяц"):
+            return done(inspector_done(con, user_id, today))
+        if has(q, "срочн важн главн перв начать приоритет серьезн авари"):
+            return done(inspector_top(con, user_id, today))
         if has(q, "срок сроки горит горят проср опазд успева дедла"):
             return done(inspector_deadlines(con, user_id, today))
-        if has(q, "выезд ехать ближа завтра календ распис когда недел"):
+        if has(q, "выезд ехать ближа завтра календ распис когда недел адреса куда"):
             return done(inspector_next_visit(con, user_id, today))
         if has(q, "сегод сейчас дела делать задач заяв работ план начать"):
             return done(inspector_today(con, user_id, today))
@@ -749,6 +858,26 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
             return done({"text": ["Дома по очереди проверки — в «Приоритетах»: сверху те, где риск выше, и рядом причина. "
                                   "Откройте дом — увидите его обращения, заявки и управляющую компанию."],
                          "links": [link("/", "Приоритеты проверок"), link("/map", "Карта")]})
+        if norm(question) == "что нового":
+            return done(admin_attention(con, today))
+        if has(q, "лучш больше меньше хуже") and has(q, "закрыл работает закрывает всех"):
+            return done(admin_everyone(con, today, best=True))
+        if (has(q, "сколько") and "кто" in words) or has(q, "каждого каждый") or (has(q, "инспектор") and has(q, "все всех список по")):
+            return done(admin_everyone(con, today))
+        if has(q, "теме") and has(q, "сколько"):
+            r = _review(con)
+            return done({"text": [f"Не по теме — {tasks_word(r['oos'])}: ждут перенаправления в нужное ведомство."],
+                         "links": [link("/tasks/out-of-scope", "Открыть «Не по теме»")]})
+        if has(q, "стары давн долго висят"):
+            return done(admin_oldest(con, today))
+        if has(q, "кому") and has(q, "отдат дать передат назнач"):
+            return done(admin_load(con, today))
+        if has(q, "всего") and has(q, "заяв"):
+            return done(admin_stats(con, today))
+        if has(q, "серьезн угроз опасн") or (has(q, "авари") and has(q, "заяв сколько незакр открыт")):
+            return done(admin_urgent(con, today))
+        if has(q, "просроч опозда истек завис"):
+            return done(admin_overdue(con, today))
         if has(q, "авари прорыв прорвал отключ сети сетев"):
             return done(admin_accidents(con, today))
         if has(q, "нейросет расхожд флаг") and not has(q, "настро включ подключ"):
@@ -780,8 +909,11 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
         res = tasks_by_address(con, role, user_id, today, question)
         if res:
             return done(res)
+    res = foreign(q, role)
+    if res:
+        return done(res)
     # вопрос про одну тему проблемы: сначала словарь, он быстрее и бесплатен
-    if topic_of and len(q) >= 2:
+    if topic_of and q:
         res = topic_answer(con, role, user_id, group_of(topic_of(question)))
         if res:
             return done(res)
@@ -799,7 +931,7 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
             if res:
                 return {**done(res), "by": "ai"}
     if role == "user":
-        return done({"text": ["С этим я помочь не могу. Если у вас проблема в доме — подайте обращение: его рассмотрят и ответят.",
+        return done({"text": [("Не понял вопрос. " if "?" in question else "") + "Если это проблема в вашем доме — подайте обращение: его рассмотрят и ответят.",
                               *CITIZEN_HOW["text"][:1]],
                      "links": CITIZEN_HOW["links"]})
     know = {"worker": "ваши заявки, выезды, сроки и выходные", "user": "как подать обращение и что с вашими обращениями"}.get(

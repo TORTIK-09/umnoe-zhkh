@@ -142,7 +142,8 @@ export function Assistant({ user }: { user: PortalUser }) {
     } catch (e) {
       const why = e instanceof Error && e.message ? e.message : 'Сервер не ответил.';
       await settle();
-      say({ text: [`Не получилось ответить: ${why} Попробуйте ещё раз.`], links: [], chips: [] });
+      const plain = why.replace(/^Ошибка запроса:\s*/, '').replace(/\.?\s*$/, '.');
+      say({ text: [/подождите|слишком много/i.test(plain) ? plain : `Не получилось ответить: ${plain} Попробуйте ещё раз.`], links: [], chips: [] });
     } finally {
       setBusy(false);
     }
