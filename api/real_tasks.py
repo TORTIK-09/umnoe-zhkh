@@ -326,19 +326,16 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                 d["holiday"] = H.name_of(day, off) if day else None
             new = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE assignee_id = :u AND status = 'assigned'"),
                               {"u": int(sess["user_id"])}).scalar() or 0
-            return J({"today": T.iso(today), "month": month or None, "days": cal, "new_without_date": int(new),
-                      "view": T.calendar_view(con, int(sess["user_id"]))})
-        return read(run)
-        """Календарь выездов: по дням, первые и повторные отдельно; просроченные даты — в сегодняшнем дне."""
-        sess = require(request, INSPECTOR)
-
-        def run(con, today):
-            cal = T.calendar(con, int(sess["user_id"]), today, days)
+            # занятость дней месяца: в клетке «2 из 3», полный день — отмечен (пункт 8)
+            first = T.day(cal[0]["date"]) if cal else today
+            last = T.day(cal[-1]["date"]) if cal else today
+            busy = T.busy_days(con, int(sess["user_id"]), first, last) if cal else {}
             for d in cal:
-                d["first"], d["repeat"] = decorate(con, d["first"], today), decorate(con, d["repeat"], today)
-            new = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE assignee_id = :u AND status = 'assigned'"),
-                              {"u": int(sess["user_id"])}).scalar() or 0
-            return J({"today": T.iso(today), "days": cal, "new_without_date": int(new),
+                dd = T.day(d["date"])
+                used = int(busy.get(dd.isoformat(), 0)) if dd else 0
+                d["busy"] = used
+                d["full"] = used >= T.VISITS_PER_DAY
+            return J({"today": T.iso(today), "month": month or None, "days": cal, "new_without_date": int(new),
                       "view": T.calendar_view(con, int(sess["user_id"]))})
         return read(run)
 

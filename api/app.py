@@ -845,6 +845,10 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
 
     # спека 5, пункт 1: производственный календарь подтягивается сам, без участия человека
     calendar_watch.start_watch()
+    try:                          # при старте — один раз подтянуть текущий год, если его ещё нет
+        calendar_watch.run()
+    except Exception:             # сеть недоступна — фоновый шедулер попробует сам
+        pass
 
     from api.real_tasks import register_tasks
     register_tasks(app, eng, write_lock, J, meta, d_max)
