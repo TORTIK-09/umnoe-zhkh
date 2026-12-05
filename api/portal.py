@@ -1162,7 +1162,10 @@ def register_portal(
                 return
 
             # закреплённые территории: роль ниже админа видит только их; пусто — вся область
-            scope.setdefault("state", {})["territories"] = territories_of(sess)
+            state = scope.setdefault("state", {})
+            state["territories"] = territories_of(sess)
+            if path == "/api/meta" and sess["role"] == "worker":
+                state["inspector_id"] = int(sess["user_id"])
 
             # /api/real/tasks — заявки инспектора: роли проверяет каждый маршрут сам (api/real_tasks.py)
             if path in ("/api/meta", "/api/profile", "/api/profile/password", "/api/profile/menu") or path.startswith(

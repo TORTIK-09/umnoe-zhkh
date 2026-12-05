@@ -230,9 +230,14 @@ def test_district_directory_and_inspector_districts(c):
     big = next(i for i in people if "Орлова" in i["name"])            # закреплён за большим муниципалитетом, район уже указан
     assert big["territories"] and big["districts"] and set(big["districts"]) <= set(d["districts"][big["territories"][0]])
     assert c.get("/api/real/tasks/my", headers=hi).json()["my_districts"] == big["districts"]
+    meta = c.get("/api/meta", headers=hi).json()
+    assert meta["work_districts"] == big["districts"]
+    assert meta["territories"] == sorted(big["territories"])
+    assert c.get("/api/meta", headers=ha).json()["work_districts"] == []
     own = d["districts"][big["territories"][0]]
     r = c.post(f"/api/real/inspectors/{big['user_id']}", json={"districts": own[:2]}, headers=ha)
     assert r.status_code == 200 and r.json()["districts"] == sorted(own[:2])
+    assert c.get("/api/meta", headers=hi).json()["work_districts"] == sorted(own[:2])
     assert c.post(f"/api/real/inspectors/{big['user_id']}", json={"districts": ["Чужой район"]}, headers=ha).status_code == 422
     plain = next(i for i in people if not any(t in d["districts"] for t in i["territories"]))      # у его муниципалитета районов нет
     r = c.post(f"/api/real/inspectors/{plain['user_id']}", json={"districts": own[:1]}, headers=ha)
