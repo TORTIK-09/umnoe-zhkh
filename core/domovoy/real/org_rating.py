@@ -17,7 +17,7 @@ from .complaint_results import complaint_status, evidence_key, reply_context, re
 GROUPS = (
     (0.4, ("voices_per_house", "repeat_share", "urgent_share")),
     (0.3, ("unfulfilled_share", "broken_share", "risk_share")),
-    (0.3, ("protocols_per_house", "repeat_orders")),
+    (0.3, ("orders_per_house", "repeat_orders")),
 )
 PRIOR_HOUSES = 5
 UNKNOWN_CONTEXT = ("no_answer", "planned", "routed", "attachment", "other")
@@ -25,10 +25,39 @@ COMPLAINT_COUNTS = ("complaints_total", "complaints_done", "complaints_unfulfill
                     *("complaints_" + key for key in UNKNOWN_CONTEXT), "complaints_reviewed")
 MEASURES = ("houses", "voices_per_house", "repeat_share", "urgent_share", "broken_share", "risk_share",
             "protocols", "protocols_14_1_3", "protocols_14_1_3_part2", "protocols_14_1_3_part3",
-            "repeat_orders", "protocols_per_house", "fines", "paid_share", "dismissed_share", "unfulfilled_share", *COMPLAINT_COUNTS)
+            "repeat_orders", "orders_issued", "orders_per_house", "fines", "paid_share", "dismissed_share",
+            "unfulfilled_share", *COMPLAINT_COUNTS)
 
 
-def _read_inputs(db):
+def inspector_orders(db):
+    """Use each inspector's recorded outcome and the house's manager on that day."""
+    if not {"event_id", "task_id", "day", "actor_id", "source", "kind"} <= columns(db, "t_events"):
+        return None
+    if not {"task_id", "house_id", "out_of_scope"} <= columns(db, "t_tasks"):
+        return None
+    return pd.read_sql_query("""
+        SELECT e.day AS date, min(h.org_id) AS org_id
+        FROM t_events e JOIN t_tasks t USING(task_id)
+        JOIN o_house_org h ON h.house_id=t.house_id AND h.confidence>=0.6
+            AND h.date_from<=e.day AND (h.date_to IS NULL OR e.day<h.date_to)
+        JOIN o_orgs o ON o.org_id=h.org_id AND o.type='uk'
+        WHERE e.kind='not_solved' AND e.source='manual' AND e.actor_id IS NOT NULL
+          AND t.out_of_scope=0 AND date(e.day)=e.day
+        GROUP BY e.event_id HAVING count(DISTINCT h.org_id)=1
+    """, db, parse_dates=["date"])
+
+
+def apply_order_metrics(frame, day, orders):
+    if orders is None:
+        frame["orders_issued"] = frame["orders_per_house"] = np.nan
+        return
+    start = day - pd.Timedelta(days=364)
+    counts = orders.loc[orders.date.between(start, day), "org_id"].value_counts()
+    frame["orders_issued"] = counts.reindex(frame.index, fill_value=0)
+    frame["orders_per_house"] = frame.orders_issued / frame.houses.replace(0, np.nan)
+
+
+def _read_inputs(db, orders):
     urgency = "urgency" in columns(db, "q_urgency")
     fields = columns(db, "r_appeals")
     answer = "a.answer" if "answer" in fields else "NULL"
@@ -78,7 +107,8 @@ def _read_inputs(db):
                           db, parse_dates=["date", "org_visible_from"])
     for amount in ("fine", "paid"):
         p[amount] = pd.to_numeric(p[amount], errors="coerce")
-    latest = max((d for d in (a.date.max(), p.date.max()) if pd.notna(d)), default=pd.NaT)
+    last_order = orders.date.max() if orders is not None else pd.NaT
+    latest = max((d for d in (a.date.max(), p.date.max(), last_order) if pd.notna(d)), default=pd.NaT)
     ids = pd.Index([r[0] for r in db.execute("SELECT org_id FROM o_orgs WHERE type='uk'")], name="org_id")
     answers = None
     outcome_fields = columns(db, "a_outcomes")
@@ -141,7 +171,7 @@ def _complaints(result, sub, answers, day, latest):
     return zip(observed.appeal_id[shown], status[shown], basis[shown])
 
 
-def _snapshot(db, inputs, day):
+def _snapshot(db, inputs, day, orders):
     a, p, relations, ids, latest, answers = inputs
     start = day - pd.Timedelta(days=364)
     active = relations[(relations.date_from <= day) & (relations.date_to.isna() | (relations.date_to > day))]
@@ -184,7 +214,7 @@ def _snapshot(db, inputs, day):
         "repeat_orders": window[article == "19.5 ч.24"],
     }.items():
         result[field] = selected.groupby("org_id").size().reindex(known, fill_value=0)
-    result["protocols_per_house"] = result.protocols / houses
+    apply_order_metrics(result, day, orders)
     if day == latest:
         # По журналу без суммы оплаты нельзя заключить, что компания заплатила ноль.
         by_org = window.groupby("org_id")
@@ -222,10 +252,10 @@ def metric_places(frame, weights, *, legacy=False):
     return places, priors
 
 
-def _rank(frame):
+def rank_companies(frame):
     eligible = frame.houses >= 5
     ranked = frame[eligible]
-    group_metrics = [(w, [m for m in metrics if ranked[m].notna().any()]) for w, metrics in GROUPS]
+    group_metrics = [(w, [m for m in metrics if m in ranked and ranked[m].notna().any()]) for w, metrics in GROUPS]
     total = sum(w for w, metrics in group_metrics if metrics)
     weights = {m: w / total / len(metrics) for w, metrics in group_metrics for m in metrics}
     places, _ = metric_places(frame, weights)
@@ -269,7 +299,8 @@ def _validation(db, inputs):
 
 
 def build_rating(db: sqlite3.Connection, directory_stats=None, datasets=None):
-    inputs = _read_inputs(db)
+    orders = inspector_orders(db)
+    inputs = _read_inputs(db, orders)
     latest = inputs[4]
     days = pd.date_range("2026-01-01", latest, freq="MS").union([latest]) if pd.notna(latest) else []
     rows = []
@@ -291,8 +322,8 @@ def build_rating(db: sqlite3.Connection, directory_stats=None, datasets=None):
             "holdout": proof["holdout"],
         }
     for day in days:
-        frame, details = _snapshot(db, inputs, day)
-        weights = _rank(frame)
+        frame, details = _snapshot(db, inputs, day, orders)
+        weights = rank_companies(frame)
         key = str(day.date())
         outcome_details.extend((key, int(uid), status, basis) for uid, status, basis in details)
         intake = inputs[0]
@@ -303,7 +334,7 @@ def build_rating(db: sqlite3.Connection, directory_stats=None, datasets=None):
         frame.insert(0, "date", key)
         rows.extend(frame.reset_index().itertuples(index=False, name=None))
     counts = {"houses", "protocols", "protocols_14_1_3", "protocols_14_1_3_part2",
-              "protocols_14_1_3_part3", "repeat_orders", *COMPLAINT_COUNTS}
+              "protocols_14_1_3_part3", "repeat_orders", "orders_issued", *COMPLAINT_COUNTS}
     fields = ", ".join(f"{m} {'INTEGER' if m in counts else 'REAL'}" for m in MEASURES)
     db.execute("SAVEPOINT rating")
     try:

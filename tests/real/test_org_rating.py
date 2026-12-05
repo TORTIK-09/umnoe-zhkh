@@ -52,6 +52,96 @@ def test_rank_transfers_house_voices_but_not_protocols(db):
     assert not db.execute("SELECT 1 FROM o_rating WHERE org_id=4").fetchone()
 
 
+def inspector_history(db):
+    db.executescript("""
+        CREATE TABLE t_tasks (task_id INTEGER PRIMARY KEY,house_id,out_of_scope,status);
+        CREATE TABLE t_events (event_id INTEGER PRIMARY KEY, task_id,day,at,source,actor_id,kind);
+        INSERT INTO t_tasks VALUES (1,1,0,'done'),(2,12,0,'in_work'),(3,1,1,'in_work'),(4,NULL,0,'in_work');
+    """)
+
+
+def test_orders_follow_company_on_inspector_mark_date(db):
+    inspector_history(db)
+    db.executescript("""
+        INSERT INTO t_events VALUES
+          (1,1,'2025-03-10','2026-12-05','manual',1,'not_solved'),
+          (2,1,'2025-03-11','2026-12-05','manual',1,'not_solved'),
+          (3,1,'2026-02-28','2026-12-05','manual',1,'not_solved'),
+          (4,1,'2026-03-01','2026-12-05','manual',1,'not_solved'),
+          (5,1,'2026-03-09','2026-12-05','manual',1,'done'),
+          (6,1,'2026-03-09','2026-12-05','manual',1,'reply'),
+          (7,1,'2026-03-09','2026-12-05','system',NULL,'not_solved'),
+          (8,2,'2026-03-09','2026-12-05','manual',1,'not_solved'),
+          (9,3,'2026-03-09','2026-12-05','manual',1,'not_solved'),
+          (10,4,'2026-03-09','2026-12-05','manual',1,'not_solved');
+    """)
+    proof = build_rating(db)
+    counts = "SELECT orders_issued,orders_per_house,protocols FROM o_rating WHERE date=? AND org_id=?"
+    assert db.execute(counts, ('2026-02-01', 1)).fetchone() == (2, 2/5, 2)
+    assert db.execute(counts, ('2026-02-01', 2)).fetchone() == (0, 0, 1)
+    assert db.execute(counts, ('2026-03-01', 2)).fetchone() == (1, 1/7, 1)
+    assert db.execute(counts, ('2026-03-10', 1)).fetchone() == (2, 2/4, 2)
+    assert db.execute(counts, ('2026-03-10', 2)).fetchone() == (1, 1/7, 1)
+    weights = proof['snapshots']['2026-02-01']['weights']
+    assert weights['orders_per_house'] == pytest.approx(weights['repeat_orders'])
+    assert 'protocols_per_house' not in weights
+
+
+def test_report_reads_new_inspector_marks_without_rebuilding_rating(db):
+    from domovoy.real.org_report import report_data
+
+    db.execute("ALTER TABLE o_orgs ADD name TEXT")
+    db.execute("UPDATE o_orgs SET name='Организация ' || org_id")
+    build_rating(db)
+    old = report_data(db)["snapshots"][-1]
+    assert all(c["values"]["orders_issued"] is None for c in old["companies"])
+    assert 'orders_per_house' not in old['weights']
+
+    inspector_history(db)
+    db.execute("INSERT INTO t_events VALUES (1,1,'2026-03-10','2026-12-05','manual',1,'not_solved')")
+    snapshots = report_data(db)["snapshots"]
+    early = next(c for c in snapshots[1]["companies"] if c["id"] == "2")
+    last = snapshots[-1]
+    company = next(c for c in last["companies"] if c["id"] == "2")
+    assert early["values"]["orders_issued"] == 0
+    assert company["values"]["orders_issued"] == 1
+    assert company["values"]["orders_per_house"] == pytest.approx(1/7)
+    assert 'orders_per_house' in last['weights']
+    assert company['score'] == pytest.approx(sum(last['weights'][key] * place for key, place in company['places'].items()))
+
+
+def test_legacy_rating_uses_current_order_weights_with_attached_city(db, tmp_path):
+    from domovoy.real.org_report import report_data
+
+    db.execute("ALTER TABLE o_orgs ADD name TEXT")
+    db.execute("UPDATE o_orgs SET name='Организация ' || org_id")
+    build_rating(db)
+    db.execute("ALTER TABLE o_rating DROP COLUMN orders_issued")
+    db.execute("ALTER TABLE o_rating DROP COLUMN orders_per_house")
+    db.execute("ALTER TABLE o_rating ADD COLUMN protocols_per_house REAL DEFAULT 10")
+    last = report_data(db)["snapshots"][-1]
+    assert 'orders_per_house' not in last["weights"]
+    assert all(c["values"]["orders_issued"] is None for c in last["companies"])
+
+    city = tmp_path / 'city.db'
+    with sqlite3.connect(city) as source:
+        inspector_history(source)
+        source.execute("INSERT INTO t_events VALUES (1,1,'2026-03-10','2026-12-05','manual',1,'not_solved')")
+    db.execute("ATTACH DATABASE ? AS city", [city.as_posix()])
+    last = report_data(db)["snapshots"][-1]
+    assert 'orders_per_house' in last["weights"] and 'protocols_per_house' not in last["weights"]
+    company = next(c for c in last["companies"] if c["id"] == "2")
+    assert company["values"]["orders_issued"] == 1
+    assert company["values"]["orders_per_house"] == pytest.approx(1/7)
+
+
+def test_rating_build_includes_an_inspection_after_the_last_historical_appeal(db):
+    inspector_history(db)
+    db.execute("INSERT INTO t_events VALUES (1,1,'2026-03-25','2026-12-05','manual',1,'not_solved')")
+    assert list(build_rating(db)["snapshots"])[-1] == '2026-03-25'
+    assert db.execute("SELECT orders_issued FROM o_rating WHERE date='2026-03-25' AND org_id=2").fetchone() == (1,)
+
+
 def test_optional_metrics_use_only_observable_events(db):
     db.executescript("""
         CREATE TABLE q_urgency (appeal_id,urgency);
