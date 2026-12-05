@@ -1,9 +1,50 @@
-.page-appeals .appeal-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(152px, .34fr);
+.page-appeals {
+  --appeal-topic-ink: #315a51;
+}
+
+:root[data-theme='dark'] .page-appeals {
+  --appeal-topic-ink: #a7d6c6;
+}
+
+.appeal-overview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 12px 24px;
   padding: 16px 20px;
+  border: 1px solid var(--staff-accent-border);
+  border-radius: var(--staff-radius);
+  background: var(--staff-accent-soft);
+}
+
+.appeal-overview-count {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-block-size: 32px;
+  color: var(--ink-2);
+}
+
+.appeal-overview-count strong {
+  color: var(--accent);
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 600;
+}
+
+.page-appeals .appeal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(176px, .34fr);
+  gap: 12px 24px;
+  padding: 16px 20px;
+  border-inline-start: 3px solid transparent;
   border-bottom: 1px solid var(--line);
+}
+
+.page-appeals .appeal-row[data-needs-check='true'] {
+  border-inline-start-color: var(--staff-accent-border);
 }
 
 .page-appeals .appeal-row:last-child {
@@ -53,7 +94,16 @@
 }
 
 .appeal-list-address {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   font-weight: 500;
+}
+
+.appeal-list-address svg {
+  flex: none;
+  align-self: center;
+  color: var(--accent);
 }
 
 .appeal-list-excerpt {
@@ -67,19 +117,41 @@
 .appeal-list-meta {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
   color: var(--ink-2);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 
-.appeal-list-topic {
-  color: var(--ink);
+.appeal-list-topic,
+.appeal-list-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.appeal-list-topic,
+.appeal-list-review {
+  max-inline-size: 100%;
+  padding: 2px 6px;
+  border-radius: 4px;
   font-weight: 500;
+}
+
+.appeal-list-topic svg,
+.appeal-list-review svg {
+  flex: none;
+}
+
+.appeal-list-topic {
+  color: var(--appeal-topic-ink);
+  background: color-mix(in srgb, var(--appeal-topic-ink) 10%, var(--surface));
 }
 
 .appeal-list-review {
   color: var(--accent);
+  background: var(--staff-accent-soft);
 }
 
 .appeal-list-footer {
@@ -149,6 +221,11 @@
   justify-items: start;
   gap: 12px;
   padding: clamp(16px, 2.4vw, 28px);
+  border-block-start: 3px solid var(--staff-accent-border);
+}
+
+.appeal-reading[data-answer='true'] {
+  border-block-start-color: var(--appeal-topic-ink);
 }
 
 .appeal-reading h2 {
@@ -222,6 +299,11 @@
   font-weight: 500;
 }
 
+.appeal-detail-field dt svg {
+  flex: none;
+  color: var(--accent);
+}
+
 .appeal-detail-field dd {
   display: grid;
   justify-items: start;
@@ -274,6 +356,19 @@
 }
 
 @media (max-width: 660px) {
+  .appeal-overview {
+    gap: 8px 16px;
+    padding: 12px 16px;
+  }
+
+  .appeal-overview-count {
+    min-block-size: 0;
+  }
+
+  .appeal-overview-count strong {
+    font-size: 24px;
+  }
+
   .page-appeals .appeal-row {
     grid-template-columns: minmax(0, 1fr);
     padding-inline: 12px;
