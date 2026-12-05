@@ -340,7 +340,7 @@ export function App() {
 
   if (!user) {
     return (
-      <AuthPage onAuth={handleAuthSuccess} blockedLink={blockedLink} cityControl={<DatasetSwitch />} />
+      <AuthPage onAuth={handleAuthSuccess} blockedLink={blockedLink} />
     );
   }
 

@@ -1,6 +1,6 @@
 import { Brand } from '../Brand';
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api, setAuthSession } from '../api';
 import type { CaptchaChallenge, HouseDirectoryItem, PortalEmail, PortalUser } from '../api';
@@ -29,11 +29,9 @@ const TOPICS_LIST = [
 export function AuthPage({
   onAuth,
   blockedLink,
-  cityControl,
 }: {
   onAuth: (user: PortalUser, welcomeMail?: PortalEmail | null) => void;
   blockedLink?: string | null;
-  cityControl?: ReactNode;
 }) {
   const [tab, setTab] = useState<'login' | 'register' | 'reset'>('login');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -302,7 +300,6 @@ export function AuthPage({
       <header className="public-topbar">
         <div className="public-frame public-topbar-inner">
           <Brand />
-          {cityControl}
         </div>
       </header>
       <main className={`public-frame public-auth-grid${tab === 'register' ? ' public-auth-register' : ''}`}>
@@ -649,13 +646,6 @@ export function AuthPage({
           )}
         </div>
       </main>
-      <footer className="public-footer">
-        <div className="public-frame">
-          <button type="button" className="public-text-button" onClick={openDoc('privacy')}>
-            Документы
-          </button>
-        </div>
-      </footer>
       {legalModal}
     </div>
   );
