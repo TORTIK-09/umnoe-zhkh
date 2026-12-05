@@ -794,17 +794,31 @@ def visits_of(con, task_id: int) -> list[dict]:
 
 def calendar(con, user_id: int, today: date, days: int = 14) -> list[dict]:
     """Календарь выездов инспектора: по дням, первые выезды и повторные отдельно. Выезд, итог которого
-    не отметили в его день, в календарь не попадает — такая заявка становится «Неизвестно»."""
-    rows = [dict(r) for r in con.execute(text(
-        "SELECT * FROM t_tasks WHERE assignee_id = :u AND status = 'in_work' AND visit_planned IS NOT NULL"), {"u": user_id}).mappings()]
+    не отметили в его день, в календарь не попадает — такая заявка становится «Неизвестно».
+
+    Спека 5, пункт 6а: прошлое берётся из t_visits (выезд состоялся — каков бы ни был исход),
+    будущее — из назначенных дат t_tasks. Просроченные выезды больше не «сваливаются в сегодня»:
+    они остаются на своей дате и видны как «неизвестно»."""
+    # назначенные выезды: дата решает, в какое время попадает заявка
+    planned = [dict(r) for r in con.execute(text(
+        "SELECT * FROM t_tasks WHERE assignee_id = :u AND visit_planned IS NOT NULL AND status != 'review'"),
+        {"u": user_id}).mappings()]
+    # прошедшие выезды по факту: из t_visits — состоялся, значит остался в истории дня
+    past = [dict(r) for r in con.execute(text(
+        "SELECT v.no, v.planned_for, v.arrived_at, v.outcome, v.note, t.* FROM t_visits v "
+        "JOIN t_tasks t ON t.task_id = v.task_id WHERE t.assignee_id = :u AND v.arrived_at IS NOT NULL "
+        "ORDER BY v.arrived_at, v.no"), {"u": user_id}).mappings()]
     out = []
     for n in range(days):
         d = today + timedelta(days=n)
-        mine = [r for r in rows if day(r["visit_planned"]) == d]
-        mine.sort(key=lambda r: (r["visit_planned"], -priority(r, today), r["task_id"]))
+        mine = [r for r in planned if day(r["visit_planned"]) == d and r["status"] != "unknown"]
+        if d < today:
+            mine += [r for r in past if day(r["arrived_at"]) == d]
+        mine.sort(key=lambda r: (r.get("visit_planned") or r.get("planned_for") or "",
+                                 -priority(r, today), r["task_id"]))
         out.append({"date": iso(d), "workday": is_workday(d),
-                    "first": [r for r in mine if int(r["visit_no"] or 1) <= 1],
-                    "repeat": [r for r in mine if int(r["visit_no"] or 1) > 1]})
+                    "first": [r for r in mine if int(r.get("visit_no") or 1) <= 1],
+                    "repeat": [r for r in mine if int(r.get("visit_no") or 1) > 1]})
     return out
 
 

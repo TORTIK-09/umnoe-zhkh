@@ -6,6 +6,7 @@ real_load.py и получают тот же ctx. Роль проверяет к
 from __future__ import annotations
 
 import os
+import re
 import threading
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -13,12 +14,19 @@ from types import SimpleNamespace
 from fastapi import Body, HTTPException, Query, Request
 from sqlalchemy import text
 
+from domovoy.real import holidays as H
 from domovoy.real import tasks as T
+from domovoy.real import workdays as W
 from domovoy.real.workdays import is_workday
 
 ADMINS = ("administrator", "admin")
 INSPECTOR = ("worker",)
 STAFF = INSPECTOR + ADMINS
+
+
+def workdays_data() -> tuple[frozenset, frozenset]:
+    """Нерабочие дни и рабочие субботы: свои файлы года плюс встроенный список."""
+    return W.calendar()
 
 EVENT_NAMES = {
     "created": "Заявка поступила", "letter_queued": "Подготовлено письмо", "letter_sent": "Письмо отправлено",
@@ -291,7 +299,36 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
         return write(run)                          # план запоминает, что стояло в «сегодня», — нужна запись
 
     @app.get("/api/real/tasks/my/calendar")
-    def my_calendar(request: Request, days: int = Query(14, ge=1, le=42)):
+    def my_calendar(request: Request, days: int = Query(14, ge=1, le=366), month: str = Query("")):
+        """Календарь выездов: по дням, первые и повторные отдельно.
+
+        days — сколько дней показать (сетка месяца считает сама). month=ГГГГ-ММ — показать
+        ровно этот месяц: дни до «сегодня» берут прошлые выезды из истории, дни после — назначенные.
+        Спека 5, пункт 6а."""
+        sess = require(request, INSPECTOR)
+        if month:
+            if re.fullmatch(r"\d{4}-\d{2}", month) is None:
+                raise HTTPException(422, "Месяц — в виде ГГГГ-ММ")
+            y, m = int(month[:4]), int(month[5:])
+            if not 1 <= m <= 12:
+                raise HTTPException(422, "Месяц — от 01 до 12")
+            days = (date(y + (m == 12), (m % 12) + 1, 1) - date(y, m, 1)).days
+        else:
+            y = m = None
+
+        def run(con, today):
+            start = date(y, m, 1) if y else today
+            cal = T.calendar(con, int(sess["user_id"]), start, days)
+            off, _ = workdays_data()
+            for d in cal:
+                d["first"], d["repeat"] = decorate(con, d["first"], today), decorate(con, d["repeat"], today)
+                day = T.day(d["date"])
+                d["holiday"] = H.name_of(day, off) if day else None
+            new = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE assignee_id = :u AND status = 'assigned'"),
+                              {"u": int(sess["user_id"])}).scalar() or 0
+            return J({"today": T.iso(today), "month": month or None, "days": cal, "new_without_date": int(new),
+                      "view": T.calendar_view(con, int(sess["user_id"]))})
+        return read(run)
         """Календарь выездов: по дням, первые и повторные отдельно; просроченные даты — в сегодняшнем дне."""
         sess = require(request, INSPECTOR)
 
