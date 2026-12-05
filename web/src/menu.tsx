@@ -7,11 +7,12 @@ import type { UserRole } from './api';
 export type NavLeaf = { to: string; label: string; hint?: string; words?: string };
 export type NavEntry = NavLeaf | { label: string; items: NavLeaf[] };
 
+const MAP: NavLeaf = { to: '/map', label: 'Карта', hint: 'округа области и дома на карте', words: 'карта области города округа районы муниципалитеты где находится дом' };
 const HOUSES_GROUP: NavEntry = {
   label: 'Дома и обращения',
   items: [
     { to: '/', label: 'Приоритеты проверок', hint: 'какие дома проверять в первую очередь', words: 'риск рейтинг домов очередь проверок опасные дома план на неделю главная' },
-    { to: '/map', label: 'Карта', hint: 'дома на карте города', words: 'карта города районы где находится' },
+    MAP,
     { to: '/appeals', label: 'Обращения', hint: 'все обращения жителей', words: 'жалобы заявления письма жителей список обращений' },
     { to: '/topics', label: 'Новые темы', hint: 'о чём начали писать чаще', words: 'всплеск тренды рост жалоб новые проблемы' },
     { to: '/proof', label: 'Доказательство', hint: 'насколько точен расчёт', words: 'точность проверка расчёта качество модели отчёт' },
@@ -50,6 +51,7 @@ const NAV: Record<UserRole, NavEntry[]> = {
   worker: [
     { to: '/tasks/my', label: 'Мои заявки', hint: 'выезды на сегодня и новые заявки', words: 'задачи работа выезды сегодня взять в работу список' },
     { to: '/tasks/calendar', label: 'Календарь выездов', hint: 'выезды на две недели вперёд', words: 'расписание план даты когда ехать перенести' },
+    MAP,
     COMPLAINTS,
   ],
   user: [{ to: '/portal', label: 'Мои обращения', hint: 'подать жалобу и следить за ответом', words: 'жалоба подать заявление статус' }],

@@ -1174,7 +1174,7 @@ def register_portal(
             if path in ("/api/meta", "/api/profile", "/api/profile/password", "/api/profile/menu") or path.startswith(
                     ("/api/portal/", "/api/worker/", "/api/admin/", "/api/real/tasks", "/api/real/inspectors", "/api/real/files",
                      "/api/real/import", "/api/real/accidents", "/api/real/checks", "/api/real/assistant",
-                     "/api/real/houses")):
+                     "/api/real/houses", "/api/real/map")):
                 await self.asgi_app(scope, receive, send)
                 return
 

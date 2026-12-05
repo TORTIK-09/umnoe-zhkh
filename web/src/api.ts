@@ -40,6 +40,8 @@ export interface Meta {
   kind?: 'real' | 'demo';
   city_key?: string | null;
   has_map?: boolean;
+  /** region — карта области по границам округов (настоящие данные), scheme — условная схема города */
+  map_kind?: 'region' | 'scheme';
   has_proof?: boolean;
   notes?: string[];
   protocols?: number | null;
@@ -126,6 +128,41 @@ export interface MapDay {
   date: string;
   houses: { house_id: number; risk: number; status: Status; scope: Scope }[];
   networks: NetIncident[];
+}
+
+/** Округ на карте области: контур уже в координатах карты (спека 5, пункт 13). */
+export interface MapRegion {
+  name: string;
+  /** контур — готовая строка для <path d> */
+  d: string;
+  cx: number;
+  cy: number;
+  box: [number, number, number, number];
+  houses: number;
+  open_tasks: number;
+  risk_houses: number;
+}
+export interface MapRegions {
+  width: number;
+  height: number;
+  attribution: string;
+  /** округа, закреплённые за пользователем; пусто — вся область */
+  home: string[];
+  regions: MapRegion[];
+  coverage: { houses: number; placed: number; exact: number; near: number; street: number; region: number; share_exact: number; share_found: number };
+}
+export interface MapRegionHouse {
+  house_id: number;
+  x: number;
+  y: number;
+  address: string;
+  /** house — найден сам дом; остальное — положение приблизительное */
+  kind: 'house' | 'near' | 'street' | 'region';
+  open_tasks?: number;
+  risk?: number;
+  status?: string;
+  place?: string;
+  note?: string;
 }
 
 export interface AppealTopic {
@@ -884,6 +921,8 @@ export const api = {
   plan: (date: string, visits: number, mode?: Mode) => request<Plan>('GET', '/plan', { date, visits, mode }),
   mapStatic: () => request<MapStatic>('GET', '/map/static'),
   map: (date: string, mode?: Mode) => request<MapDay>('GET', '/map', { date, mode }),
+  mapRegions: () => request<MapRegions>('GET', '/real/map/regions'),
+  mapRegionHouses: (region: string) => request<{ region: string | null; houses: MapRegionHouse[] }>('GET', '/real/map/houses', { region }),
   house: (id: number | string, date: string, mode?: Mode) =>
     request<HouseCard>('GET', `/houses/${encodeURIComponent(String(id))}`, { date, mode }),
   houseAppeals: (id: number | string, date: string, topic?: string, limit = 100) =>
