@@ -498,17 +498,76 @@
   }
 }
 
-@media (max-width: 700px) {
-  .page-house .contrib-row {
+.page-house .contrib-row {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 8px;
   }
 
-  .page-house .contrib-label {
-    grid-column: 1 / -1;
-  }
+/* история заявок (спека 5, 8б) */
+.page-house .tasks {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.page-house .tasks th {
+  text-align: left;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--line);
+}
+.page-house .tasks td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.page-house .tasks tr.task-row td {
+  background: var(--surface);
+}
+.page-house .tasks td.num, .page-house .tasks th.r {
+  text-align: right;
+}
+.page-house .task-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.page-house .task-summary div {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.page-house .task-summary strong { color: var(--ink); }
+.page-house .chip-outcome {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 10px;
+}
+.page-house .task-ok { color: var(--accent); border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.page-house .task-bad { color: var(--crit); border: 1px solid var(--crit); background: color-mix(in srgb, var(--crit) 12%, transparent); }
+.page-house .task-unknown { color: var(--ink-3); border: 1px solid var(--ink-3); background: color-mix(in srgb, var(--ink-3) 12%, transparent); }
+.page-house .task-open { color: var(--ink-2); border: 1px solid var(--line); }
+.page-house .sev { font-weight: 600; padding: 1px 6px; border-radius: 6px; font-size: 12px; }
+.page-house .sev-5 { background: color-mix(in srgb, var(--crit) 18%, transparent); color: var(--crit); }
+.page-house .sev-4 { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.page-house .sev-3 { background: color-mix(in srgb, var(--ink-2) 12%, transparent); color: var(--ink-2); }
+.page-house .sev-2, .page-house .sev-1 { background: var(--surface-2); color: var(--ink-2); }
+.page-house .task-row.task-ok td { background: color-mix(in srgb, var(--ink-ok) 6%, var(--surface)); }
+.page-house .task-row.task-bad td { background: color-mix(in srgb, var(--crit) 6%, var(--surface)); }
 
+@media (max-width: 700px) {
   .page-house .legend-item {
     white-space: normal;
   }
+
+  .page-house .tasks { font-size: 12px; }
+  .page-house .tasks th, .page-house .tasks td { padding: 5px 6px; }
+}
+
+/* история заявок на телефоне: таблица прокручивается внутри блока, страница не расползается */
+.page-house .tasks-scroll {
+  overflow-x: auto;
 }

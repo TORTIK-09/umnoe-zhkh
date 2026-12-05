@@ -3,6 +3,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { api } from '../api';
 import type { PortalComplaint, PortalEmail, PortalUser } from '../api';
 import { Card, Segmented } from '../ui';
+import './worker-desk.css';
 
 const RESOLUTION_PRESETS: Record<string, string> = {
   heating: 'Выполнен выезд аварийной бригады, проведена развоздушка стояка отопления, параметры теплоносителя восстановлены в полном объёме. Обращение выполнено.',
@@ -30,6 +31,13 @@ export function WorkerPage({ user }: { user: PortalUser }) {
   const [newArrivalToast, setNewArrivalToast] = useState<string | null>(null);
   const collapseFilters = user.role === 'admin';
   const kpiStyle = collapseFilters ? undefined : { cursor: 'pointer' };
+
+  // переназначение жалобы админом: модальное окно с выбором сотрудника и причиной
+  const [reassignId, setReassignId] = useState<number | null>(null);
+  const [reassignWorkerId, setReassignWorkerId] = useState<number | null>(null);
+  const [reassignReason, setReassignReason] = useState('');
+  const [reassignBusy, setReassignBusy] = useState(false);
+  const [inspectors, setInspectors] = useState<PortalUser[]>([]);
 
   const maxKnownIdRef = useRef<number | null>(null);
   const searchRef = useRef(search);
@@ -73,6 +81,19 @@ export function WorkerPage({ user }: { user: PortalUser }) {
   useEffect(() => {
     loadComplaints(false);
   }, [statusFilter]);
+
+  useEffect(() => {
+    // админ и выше видят список сотрудников для переназначения жалоб
+    if (user.role === 'admin' || user.role === 'administrator') {
+      api.adminUsers('').then((res) => {
+        setInspectors(
+          res.items
+            .filter((u) => u.active !== false && (u.role === 'worker' || u.role === 'administrator'))
+            .sort((a, b) => a.full_name.localeCompare(b.full_name)),
+        );
+      });
+    }
+  }, [user.role]);
 
   // Автообновление списка жалоб в реальном времени каждые 3 секунды
   useEffect(() => {
@@ -187,6 +208,29 @@ export function WorkerPage({ user }: { user: PortalUser }) {
       />
     </div>
   );
+
+  const openReassign = (c: PortalComplaint) => {
+    setReassignId(c.complaint_id);
+    setReassignWorkerId(null);
+    setReassignReason('');
+  };
+
+  const handleReassignSubmit = async () => {
+    if (!reassignId || !reassignWorkerId) return;
+    setReassignBusy(true);
+    setError(null);
+    try {
+      await api.workerReassignComplaint(reassignId, { worker_id: reassignWorkerId, reason: reassignReason.trim() });
+      setReassignId(null);
+      setReassignWorkerId(null);
+      setReassignReason('');
+      await loadComplaints(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка переназначения жалобы');
+    } finally {
+      setReassignBusy(false);
+    }
+  };
 
   return (
     <div className="worker-page">
@@ -348,50 +392,77 @@ export function WorkerPage({ user }: { user: PortalUser }) {
 
                   {c.status !== 'resolved' && (
                     <div className="worker-action-bar">
-                      {c.status === 'new' && (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-small"
-                          disabled={isBusy}
-                          onClick={() => handleTake(c)}
-                        >
-                          {isBusy ? 'Принятие…' : '1. Принять и взять в работу'}
-                        </button>
-                      )}
-
-                      {c.status === 'in_progress' && (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-small"
-                          disabled={isBusy}
-                          onClick={() => handleQuickComplete(c)}
-                        >
-                          {isBusy ? 'Сохранение…' : '2. Сделано — Обращение выполнено'}
-                        </button>
-                      )}
-
-                      {!isOpenResolve ? (
-                        <button
-                          type="button"
-                          className="btn btn-small"
-                          disabled={isBusy}
-                          onClick={() => openResolve(c)}
-                        >
-                          {c.status === 'in_progress' ? 'Выполнено (со своим комментарием)…' : 'Сразу отметить выполненным…'}
-                        </button>
+                      {user.role === 'admin' || user.role === 'administrator' ? (
+                        <>
+                          {c.status === 'new' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-small"
+                              disabled={isBusy}
+                              onClick={() => openReassign(c)}
+                            >
+                              {isBusy ? 'Переназначаем…' : 'Назначить сотруднику'}
+                            </button>
+                          )}
+                          {c.status === 'in_progress' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-small"
+                              disabled={isBusy}
+                              onClick={() => openReassign(c)}
+                            >
+                              {isBusy ? 'Переназначаем…' : 'Назначить другому сотруднику'}
+                            </button>
+                          )}
+                        </>
                       ) : (
-                        <button
-                          type="button"
-                          className="btn btn-small"
-                          onClick={() => setResolvingId(null)}
-                        >
-                          Отмена
-                        </button>
+                        <>
+                          {c.status === 'new' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-small"
+                              disabled={isBusy}
+                              onClick={() => handleTake(c)}
+                            >
+                              {isBusy ? 'Принятие…' : '1. Принять и взять в работу'}
+                            </button>
+                          )}
+
+                          {c.status === 'in_progress' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-small"
+                              disabled={isBusy}
+                              onClick={() => handleQuickComplete(c)}
+                            >
+                              {isBusy ? 'Сохранение…' : '2. Сделано — Обращение выполнено'}
+                            </button>
+                          )}
+
+                          {!isOpenResolve ? (
+                            <button
+                              type="button"
+                              className="btn btn-small"
+                              disabled={isBusy}
+                              onClick={() => openResolve(c)}
+                            >
+                              {c.status === 'in_progress' ? 'Выполнено (со своим комментарием)…' : 'Сразу отметить выполненным…'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-small"
+                              onClick={() => setResolvingId(null)}
+                            >
+                              Отмена
+                            </button>
+                          )}
+                        </>
                       )}
 
                       {c.worker_name && (
                         <span className="hint" style={{ marginLeft: 'auto' }}>
-                          Принял в работу: <b>{c.worker_name}</b>
+                          {user.role === 'admin' || user.role === 'administrator' ? 'Исполняет: ' : 'Принял в работе: '}<b>{c.worker_name}</b>
                         </span>
                       )}
                     </div>
@@ -438,6 +509,61 @@ export function WorkerPage({ user }: { user: PortalUser }) {
           </div>
         )}
       </Card>
+
+      {/* Модальное окно переназначения жалобы (только админ и выше) */}
+      {reassignId && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Переназначение жалобы">
+          <div className="modal">
+            <div className="modal-head">
+              <h2>Переназначение жалобы №{reassignId}</h2>
+              <button type="button" className="btn btn-small" onClick={() => setReassignId(null)}>
+                Закрыть
+              </button>
+            </div>
+            <div className="modal-body">
+              <form onSubmit={(e) => { e.preventDefault(); handleReassignSubmit(); }}>
+                <div className="field">
+                  <label>Инспектор <span className="muted">(обязательно)</span></label>
+                  <select
+                    value={reassignWorkerId ?? ''}
+                    onChange={(e) => setReassignWorkerId(e.target.value ? Number(e.target.value) : null)}
+                    required
+                  >
+                    <option value="">Выберите сотрудника</option>
+                    {inspectors.map((u) => (
+                      <option key={u.user_id} value={u.user_id}>
+                        {u.full_name} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                  <span className="hint">Текущий исполнитель: {items.find((c) => c.complaint_id === reassignId)?.worker_name || 'не назначен'}</span>
+                </div>
+                <div className="field">
+                  <label>Причина переназначения <span className="muted">(необязательно)</span></label>
+                  <textarea
+                    rows={3}
+                    value={reassignReason}
+                    onChange={(e) => setReassignReason(e.target.value)}
+                    placeholder="Укажите, почему жалобу передаёте другому сотруднику..."
+                  />
+                </div>
+                <div className="form-actions">
+                  <button type="button" className="btn btn-small" onClick={() => setReassignId(null)} disabled={reassignBusy}>
+                    Отмена
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={reassignBusy || !reassignWorkerId}>
+                    {reassignBusy ? 'Переназначаем…' : 'Переназначить'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
+
+
+

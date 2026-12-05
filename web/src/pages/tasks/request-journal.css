@@ -4,6 +4,112 @@
   container-type: inline-size;
 }
 
+.request-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--staff-accent-border);
+  border-radius: var(--staff-radius);
+  background: var(--staff-accent-soft);
+}
+
+.request-overview h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.request-overview img {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  inline-size: 76px;
+  block-size: auto;
+}
+
+.request-overview dl {
+  display: grid;
+  grid-column: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.request-overview dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 8px 12px;
+  border-inline-start: 1px solid var(--staff-accent-border);
+}
+
+.request-overview dt {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.request-overview dd {
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.request-overview-today dd,
+.request-overview-today svg {
+  color: var(--accent);
+}
+
+.request-overview-done dd {
+  color: var(--tk-ok-ink);
+}
+
+.request-overview svg,
+.request-list-summary svg {
+  flex: none;
+}
+
+.request-overview-alert {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--tk-alert-bg);
+  color: var(--tk-alert-ink);
+  font-size: 14px;
+}
+
+@container (max-width: 620px) {
+  .request-overview {
+    gap: 8px 12px;
+    padding: 12px;
+  }
+
+  .request-overview h2 {
+    font-size: 16px;
+  }
+
+  .request-overview img {
+    grid-row: 1;
+    inline-size: 44px;
+  }
+
+  .request-overview dl {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
 .request-journal .request-filters {
   align-items: flex-end;
   gap: 12px;
@@ -67,6 +173,9 @@
 }
 
 .request-list-summary > :first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--ink);
   font-size: 15px;
   font-weight: 600;

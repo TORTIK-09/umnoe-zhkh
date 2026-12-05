@@ -5,7 +5,10 @@ import type {
   AppealsPage,
   Contribution,
   HouseCard,
+  HouseTaskItem,
+  HouseTasks,
   Inspection,
+  TaskOutcome,
   MapDay,
   MapStatic,
   Meta,
@@ -377,7 +380,66 @@ function houseAppeals(idRaw: string, p: Params): Appeal[] {
   }
   return out;
 }
-function appeals(p: Params): AppealsPage {
+
+function houseTasks(idRaw: string, p: Params): HouseTasks {
+  const h = findHouse(idRaw);
+  const t = day(p);
+  const now = W.dateOf(t);
+  // заявки дома: используем обращения, привязанные к дому, как заявки
+  const all = W.appealsAll();
+  const idx = W.appealIdxOfHouse(h.id);
+  const items: HouseTaskItem[] = [];
+  for (let k = idx.length - 1; k >= 0; k--) {
+    const i = idx[k];
+    if (all[i].day > t) continue;
+    const a = all[i];
+    const d = a.day;
+    const age = t - d;
+    const resolved = age >= 14 && W.h01(i, 9, 1) < 0.55;
+    const notResolved = age >= 7 && !resolved && W.h01(i, 9, 2) < 0.3;
+    const inWork = age >= 3 && !resolved && !notResolved && W.h01(i, 9, 3) < 0.25;
+    let outcome: TaskOutcome = 'in_work';
+    if (resolved) outcome = 'resolved';
+    else if (notResolved) outcome = 'not_resolved';
+    else if (age < 3 || (inWork === false && age < 14)) outcome = 'unknown';
+    let days: number | null = null;
+    if (outcome !== 'in_work' && outcome !== 'unknown') days = Math.floor(3 + W.h01(i, 9, 4) * 12);
+    else if (outcome === 'unknown') days = age;
+    items.push({
+      task_id: i + 1,
+      date: W.dateOf(d),
+      theme: W.TOPIC_NAME[a.topics[0]?.topic ?? 'other'] ?? 'Прочее',
+      severity: Math.max(1, Math.min(5, Math.round(1 + W.h01(i, 9, 5) * 4))),
+      severity_name: '',
+      repeat_appeal: W.h01(i, 9, 6) < 0.25,
+      repeat_visit: W.h01(i, 9, 7) < 0.1,
+      solved_by: resolved ? 'Инспектор Орлова' : null,
+      days_spent: days,
+      outcome,
+      outcome_name: outcome === 'resolved' ? 'решено' : outcome === 'not_resolved' ? 'не решено' : outcome === 'unknown' ? 'неизвестно' : 'в работе',
+      status: outcome === 'resolved' ? 'done' : outcome === 'not_resolved' ? 'rejected' : outcome === 'unknown' ? 'unknown' : 'in_work',
+      result: resolved ? 'solved' : notResolved ? 'not_solved' : null,
+      result_text: null,
+      close_reason: null,
+      visits: [],
+      files: [],
+    });
+  }
+  const counts = { resolved: 0, not_resolved: 0, unknown: 0, in_work: 0 };
+  let totalDays = 0, nDays = 0;
+  for (const it of items) {
+    counts[it.outcome] += 1;
+    if (it.days_spent != null) { totalDays += it.days_spent; nDays += 1; }
+  }
+  return {
+    house: { house_id: h.id, address: h.address, district: h.district },
+    today: now,
+    total: items.length,
+    counts,
+    avg_days: nDays ? Math.round(totalDays / nDays * 10) / 10 : null,
+    items,
+  };
+}function appeals(p: Params): AppealsPage {
   const t = day(p);
   const all = W.appealsAll();
   const appealId = num(p.appeal_id, 0);
@@ -619,6 +681,7 @@ function route(method: string, path: string, p: Params, body: unknown): unknown 
     if (path === '/map') return mapDay(p);
     if ((m = /^\/houses\/([^/]+)$/.exec(path))) return houseCard(decodeURIComponent(m[1]), p);
     if ((m = /^\/houses\/([^/]+)\/appeals$/.exec(path))) return houseAppeals(decodeURIComponent(m[1]), p);
+    if ((m = /^\/real\/houses\/([^/]+)\/tasks$/.exec(path))) return houseTasks(decodeURIComponent(m[1]), p);
     if (path === '/appeals') return appeals(p);
     if (path === '/topics/new') return newTopics(p);
     if (path === '/learn/weights') return weights(p);

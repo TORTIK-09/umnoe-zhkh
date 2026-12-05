@@ -1,12 +1,12 @@
 // Помощник «Домового»: кнопка с маскотом в углу и окно разговора. Отвечает сервер (api/real_assistant.py):
 // цифрами из системы и ссылками на разделы — чтобы не искать нужное по всему сайту.
-// Маскот — временная заглушка: рисунок заменится, когда будет готов настоящий.
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Download, Send, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { download, request } from './api';
 import type { PortalUser } from './api';
+import mascot from './assets/mudry-nadzor-mark.png';
 import './assistant.css';
 
 interface Answer {
@@ -82,20 +82,9 @@ function Typed({ lines, onTick, onDone }: { lines: string[]; onTick: () => void;
   );
 }
 
-/** Временный маскот: домовёнок в шапке-крыше. */
+/** Маскот помощника — знак бренда (сова). */
 export function Mascot({ size = 44 }: { size?: number }) {
-  return (
-    <svg className="assistant-mascot" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M8 22 24 7l16 15v3H8z" fill="var(--staff-accent)" />
-      <rect x="29" y="9" width="5" height="8" rx="1" fill="var(--staff-accent)" />
-      <path d="M11 24h26v9a13 11 0 0 1-26 0z" fill="var(--staff-accent-soft)" stroke="var(--staff-accent)" strokeWidth="1.6" />
-      <circle cx="19" cy="31" r="2.3" fill="var(--staff-text)" />
-      <circle cx="29" cy="31" r="2.3" fill="var(--staff-text)" />
-      <path d="M19.5 37q4.5 3.5 9 0" fill="none" stroke="var(--staff-text)" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="14.5" cy="35" r="1.8" fill="var(--staff-accent-border)" />
-      <circle cx="33.5" cy="35" r="1.8" fill="var(--staff-accent-border)" />
-    </svg>
-  );
+  return <img className="assistant-mascot" src={mascot} width={size} height={size} alt="" aria-hidden="true" />;
 }
 
 function load(key: string): Message[] {

@@ -18,6 +18,61 @@
   height: max(440px, calc(100dvh - 220px));
 }
 
+.staff-main .map-risk-overview ~ .map-card .map-canvas {
+  height: max(400px, calc(100dvh - 316px));
+  min-height: 0;
+}
+
+.map-risk-overview {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 42%), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-risk-overview button {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  min-height: 72px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-block-start: 3px solid var(--map-status-color);
+  border-radius: var(--staff-radius);
+  background: color-mix(in srgb, var(--map-status-color) 12%, var(--surface));
+  color: var(--ink);
+  text-align: start;
+}
+
+.map-risk-overview button:hover,
+.map-risk-overview button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--map-status-color) 21%, var(--surface));
+}
+
+.map-risk-overview button[aria-pressed='true'] {
+  border-color: var(--map-status-color);
+}
+
+.map-risk-overview button strong {
+  font-size: 24px;
+  line-height: 1;
+  font-weight: 600;
+}
+
+.map-risk-overview button span {
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.map-risk-overview button span::first-letter {
+  text-transform: uppercase;
+}
+
 .work-filters {
   gap: 12px 20px;
   min-height: 56px;

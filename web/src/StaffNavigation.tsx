@@ -26,7 +26,7 @@ const ICONS: Record<string, typeof House> = {
 
 function sectionFor(to: string) {
   if (['/tasks', '/', '/map'].includes(to)) return 'Проверки';
-  if (['/appeals', '/topics'].includes(to)) return 'Обращения';
+  if (['/appeals', '/topics'].includes(to)) return 'Темы и сообщения';
   if (['/answers', '/orgs', '/proof'].includes(to)) return 'Контроль';
   if (to === '/profile') return '';
   return 'Управление';
@@ -42,7 +42,7 @@ export function WorkspaceNavigation({ user, onLogout, links, tools }: {
   const toggleLabel = collapsed ? 'Развернуть меню' : 'Свернуть меню';
   const { pathname } = useLocation();
   const sections = links.length > 3
-    ? ['Проверки', 'Обращения', 'Контроль', 'Управление', ''].map((title) => ({ title, items: links.filter(({ to }) => sectionFor(to) === title) }))
+    ? ['Проверки', 'Темы и сообщения', 'Контроль', 'Управление', ''].map((title) => ({ title, items: links.filter(({ to }) => sectionFor(to) === title) }))
     : [{ title: '', items: links }];
   return (
     <>
