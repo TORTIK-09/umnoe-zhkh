@@ -13,7 +13,7 @@ import pandas as pd
 
 from .base import ROOT
 from .org_details import read_details
-from .org_rating import GROUPS, MEASURES, metric_places
+from .org_rating import GROUPS, MEASURES, apply_order_metrics, inspector_orders, metric_places, rank_companies
 
 DATA_TAG = '<script id="uk-report" type="application/json">null</script>'
 
@@ -28,13 +28,20 @@ def report_data(db):
     proof = json.loads(db.execute("SELECT report FROM o_proof").fetchone()[0])
     rows = pd.read_sql_query("SELECT r.*,o.name FROM o_rating r JOIN o_orgs o USING(org_id) "
                              "ORDER BY date, rank, o.name, org_id", db)
+    orders = inspector_orders(db)
+    refresh_ranks = orders is not None or "orders_per_house" not in rows
     snapshots = []
     monthly_ranks = {}
     metrics = [m for _, group in GROUPS for m in group]
     for day, meta in sorted(proof["snapshots"].items()):
         frame = rows[rows.date == day].set_index("org_id")
         weights = meta["weights"]
-        places, priors = metric_places(frame, weights, legacy=proof.get("ranking_version", 1) == 1)
+        if refresh_ranks:
+            apply_order_metrics(frame, pd.Timestamp(day), orders)
+            weights = rank_companies(frame)
+            frame = frame.sort_values(["rank", "name"])
+        legacy = not refresh_ranks and proof.get("ranking_version", 1) == 1
+        places, priors = metric_places(frame, weights, legacy=legacy)
         companies = []
         reference = (pd.Timestamp(day) - pd.DateOffset(months=3)).strftime("%Y-%m-01")
         previous = monthly_ranks.get(reference, {})

@@ -27,20 +27,22 @@ type CardDetails = {
   protocols: Record<string, [id:number, date:string, article:string, decision:string, fine:number|null, paid:number|null, visibleFrom?:string][]>;
   cases: Record<string, CaseRow[]> | null;
 };
-type Report = {details?:CardDetails|null; quality?:Quality|null; version: number; priorHouses: number; window: number; snapshots: Snapshot[]};
-type SortKey = 'rank' | 'name' | 'houses' | 'voices_per_house' | 'protocols_per_house' | 'complaints_total' | 'unfulfilled_share' | 'rankChange' | 'score';
+type Report = {details?:CardDetails|null; quality?:Quality|null; version: number; priorHouses: number; window: number; metrics?: string[]; snapshots: Snapshot[]};
+type SortKey = 'rank' | 'name' | 'houses' | 'voices_per_house' | 'orders_per_house' | 'protocols_per_house' | 'complaints_total' | 'unfulfilled_share' | 'rankChange' | 'score';
 
-const groups = [
+const oversightMetric = (report: Report) => Array.isArray(report.metrics) && report.metrics.includes('orders_per_house')
+  ? 'orders_per_house' : 'protocols_per_house';
+const ratingGroups = (report: Report) => [
   {name: 'Жалобы', metrics: ['voices_per_house', 'repeat_share', 'urgent_share']},
   {name: 'Исполнение', metrics: ['unfulfilled_share', 'broken_share', 'risk_share']},
-  {name: 'Надзор', metrics: ['protocols_per_house', 'repeat_orders']},
+  {name: 'Надзор', metrics: [oversightMetric(report), 'repeat_orders']},
 ];
 const labels: Record<string, string> = {
   voices_per_house: 'Голосов на дом', repeat_share: 'Доля повторных тем по домам',
   urgent_share: 'Доля срочных голосов', broken_share: 'Доля ответов с невыполненным обещанием или возвратом',
   unfulfilled_share: 'Невыполненные среди выполненных и невыполненных',
   risk_share: 'Доля домов в зоне риска', protocols_per_house: 'Протоколов на дом',
-  repeat_orders: 'Невыполненные предписания',
+  orders_per_house: 'Предписаний на дом', repeat_orders: 'Протоколы о неисполнении предписаний',
 };
 const number = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
 const fmt = (n: number | null | undefined) => n == null ? '—' : number.format(n);
@@ -59,6 +61,7 @@ function DateSelect({report, day, change}: {report: Report; day: string; change:
 
 function Method({s, report}: {s: Snapshot; report: Report}) {
   const hasRank = s.companies.some(c => c.rank !== null);
+  const groups = ratingGroups(report);
   return <details className="method">
     <summary>Как считается место</summary>
     <p>Компании сравниваются по данным за {report.window} дней. Первое место получает УК с наименьшим итоговым баллом.</p>
@@ -69,6 +72,7 @@ function Method({s, report}: {s: Snapshot; report: Report}) {
         return <div key={g.name}><dt><i className={'dot g'+i}/>{g.name}</dt><dd>{w ? pct(w) : 'Нет данных'}</dd></div>;
       })}</dl>
     </>}
+    {oversightMetric(report) === 'orders_per_house' && <p>Предписания считаются по отметкам инспектора «Не решено» за выбранный период. Каждая отметка относится к УК, которая управляла домом в этот день. Количество делится на число домов компании на дату расчёта.</p>}
     <p>Число квартир неизвестно. В больших домах голосов на дом может быть больше из-за числа жителей.</p>
     <div className="method-note">Для места нужны хотя бы пять домов с надёжной привязкой к УК.</div>
   </details>;
@@ -210,16 +214,23 @@ function Card({selected, s, report, changeDay, close}: {selected: Company; s: Sn
           <h3>Из чего сложился балл</h3>
           <p>Вклад каждого показателя равен его месту после сглаживания, умноженному на вес. Сумма вкладов даёт итоговый балл.</p>
           <div className="overflow"><table className="details"><thead><tr><th>Показатель</th><th>Значение УК</th><th>Место¹</th><th>Вес</th><th>Вклад</th></tr></thead>
-          {groups.map(g => <tbody key={g.name}><tr className="group-row"><th colSpan={5}>{g.name} <span>{groupWeight(s,g.metrics) ? pct(groupWeight(s,g.metrics)) : 'нет данных для сравнения'}</span></th></tr>
+          {ratingGroups(report).map(g => <tbody key={g.name}><tr className="group-row"><th colSpan={5}>{g.name} <span>{groupWeight(s,g.metrics) ? pct(groupWeight(s,g.metrics)) : 'нет данных для сравнения'}</span></th></tr>
             {g.metrics.map(k => <tr key={k}><th scope="row">{labels[k]}</th><td>{c.values[k] == null && s.weights[k] ? <><small>Среднее по области</small>{val(k,s.priors[k])}</> : val(k,c.values[k])}</td><td>{fmt(c.places[k])}</td>
               <td>{s.weights[k] ? pct(s.weights[k]) : '—'}</td><td>{s.weights[k] ? fmt(c.places[k] * s.weights[k]) : '—'}</td></tr>)}</tbody>)}
           <tfoot><tr><th colSpan={4}>Итоговый балл</th><td>{fmt(c.score)}</td></tr></tfoot></table></div>
           <p className="footnote">¹ Для сравнения к показателю УК добавляется областное среднее с весом {report.priorHouses} домов. Равные значения получают среднее место. В таблице числа округлены.</p>
         </>}
+        {oversightMetric(report) === 'orders_per_house' && <section><h3>Предписания инспектора</h3>
+          {c.values.orders_issued == null ? <p>В этом отчёте нет журнала отметок инспектора.</p> : <dl className="facts">
+            <div><dt>Отметок «Не решено»</dt><dd>{fmt(c.values.orders_issued)}</dd></div>
+            <div><dt>Домов на дату расчёта</dt><dd>{fmt(c.values.houses)}</dd></div>
+            <div><dt>Предписаний на дом</dt><dd>{fmt(c.values.orders_per_house)}</dd></div>
+          </dl>}
+        </section>}
         <h3>Протоколы и штрафы</h3>
         <dl className="facts">{[
           ['Протоколов за период',fmt(c.values.protocols)],['По ст. 14.1.3, ч. 2 / ч. 3',fmt(c.values.protocols_14_1_3_part2)+' / '+fmt(c.values.protocols_14_1_3_part3)],
-          ['Невыполненные предписания',fmt(c.values.repeat_orders)],['Сумма штрафов',c.values.fines == null ? 'Нет данных на дату' : fmt(c.values.fines)+' ₽'],
+          [labels.repeat_orders,fmt(c.values.repeat_orders)],['Сумма штрафов',c.values.fines == null ? 'Нет данных на дату' : fmt(c.values.fines)+' ₽'],
           ['Доля оплаченной суммы',val('paid_share',c.values.paid_share)],
           ['Доля прекращённых и возвращённых протоколов',val('dismissed_share',c.values.dismissed_share)],
         ].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -229,13 +240,14 @@ function Card({selected, s, report, changeDay, close}: {selected: Company; s: Sn
   </dialog>;
 }
 
-const headers: [SortKey,string][] = [['rank','Место'],['name','Компания'],['houses','Домов'],['complaints_total','Всего жалоб'],['voices_per_house','Голосов на дом'],['unfulfilled_share','Доля невыполненных'],['protocols_per_house','Протоколов на дом'],['score','Балл'],['rankChange','Изменение места за 3 мес.']];
 function TablePage({report}: {report: Report}) {
   const [day,changeDay] = useState(report.snapshots[report.snapshots.length-1]?.date ?? '');
   const [tab,setTab] = useState<'rank'|'small'>('rank');
   const [query,setQuery] = useState('');
   const [sort,setSort] = useState<{key:SortKey; asc:boolean}>({key:'rank',asc:true});
   const [selected,select] = useState<Company | null>(null);
+  const oversight = oversightMetric(report);
+  const headers: [SortKey,string][] = [['rank','Место'],['name','Компания'],['houses','Домов'],['complaints_total','Всего жалоб'],['voices_per_house','Голосов на дом'],['unfulfilled_share','Доля невыполненных'],[oversight,labels[oversight]],['score','Балл'],['rankChange','Изменение места за 3 мес.']];
   const s = report.snapshots.find(item => item.date === day);
   if (!s) return <main><h1>Рейтинг управляющих компаний</h1><p>В отчёте ещё нет дат расчёта.</p></main>;
   const ranked = s.companies.filter(c => c.rank != null);
@@ -269,7 +281,7 @@ function TablePage({report}: {report: Report}) {
       {visible.length ? <div className="overflow" tabIndex={0} role="region" aria-label="Таблица рейтинга"><table className="roster"><thead><tr>{headers.map(([k,label])=><th key={k} aria-sort={sort.key===k ? (sort.asc?'ascending':'descending') : undefined}>
         <button onClick={()=>setSort({key:k,asc:k===sort.key ? !sort.asc : true})}>{label} <span aria-hidden="true">{sort.key===k?(sort.asc?'↑':'↓'):'↕'}</span></button></th>)}</tr></thead>
         <tbody>{visible.map(c=><tr key={c.id}><td>{fmt(c.rank)}</td><th scope="row"><button onClick={()=>select(c)}>{c.name}</button></th>
-          <td>{fmt(c.values.houses)}</td><td>{fmt(c.values.complaints_total)}</td><td>{fmt(c.values.voices_per_house)}</td><td>{val('unfulfilled_share', c.values.unfulfilled_share)}</td><td>{fmt(c.values.protocols_per_house)}</td><td>{fmt(c.score)}</td><td>{c.rankChange==null ? '—' : (c.rankChange>0 ? '+' : '')+fmt(c.rankChange)}</td></tr>)}</tbody></table></div>
+          <td>{fmt(c.values.houses)}</td><td>{fmt(c.values.complaints_total)}</td><td>{fmt(c.values.voices_per_house)}</td><td>{val('unfulfilled_share', c.values.unfulfilled_share)}</td><td>{fmt(c.values[oversight])}</td><td>{fmt(c.score)}</td><td>{c.rankChange==null ? '—' : (c.rankChange>0 ? '+' : '')+fmt(c.rankChange)}</td></tr>)}</tbody></table></div>
         : <div className="empty" role="status">{query.trim() ? 'Компаний с таким названием не найдено.' : tab==='rank' ? 'На эту дату ни одна компания ещё не набрала пять домов.' : 'На эту дату компаний без места нет.'}</div>}
     </section>
     <div className="rating-notes">
