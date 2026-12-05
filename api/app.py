@@ -825,6 +825,12 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     from api.real_orgs import register_orgs
     register_orgs(app, J, data_dir)
 
+    from api.real_networks import register_networks
+    register_networks(app, eng, write_lock, J, meta, d_max)
+
+    from api.real_summary import register_summary
+    register_summary(app, eng, J, meta, d_max)
+
     from api.real_tasks import register_tasks
     register_tasks(app, eng, write_lock, J, meta, d_max)
 
