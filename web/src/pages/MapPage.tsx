@@ -111,7 +111,7 @@ function MapCanvas({
   const drag = useRef<{ sx: number; sy: number; vx: number; vy: number; moved: boolean } | null>(null);
   const mw = isNum(geo.width) && geo.width > 0 ? geo.width : 1000;
   const mh = isNum(geo.height) && geo.height > 0 ? geo.height : 700;
-  // снизу поверх карты лежат подсказка и кнопки масштаба — оставляем под них полосу
+  // снизу поверх карты лежат кнопки масштаба — оставляем под них полосу
   const Hfit = Math.max(1, H - 38);
   const fit = W > 0 && H > 0 ? Math.min(W / mw, Hfit / mh) : 1;
   const ox = (W - mw * fit) / 2;
@@ -327,7 +327,6 @@ function MapCanvas({
           весь город
         </button>
       </div>
-      <div className="map-help">колесо — масштаб · перетаскивание — сдвиг · щелчок по дому — карточка</div>
       {hover && hv && (
         <div className="tip map-tip" style={{ left: hover.px > W - 280 ? undefined : hover.px + 14, right: hover.px > W - 280 ? W - hover.px + 14 : undefined, top: Math.min(Math.max(8, hover.py + 12), Math.max(8, H - 120)) } as CSSProperties}>
           <div className="tip-title">{hv.address || `Дом ${hv.house_id}`}</div>
@@ -376,6 +375,9 @@ export function MapPage() {
 
   return (
     <div className="page page-map">
+      <header className="work-page-heading">
+        <h1>Карта домов</h1>
+      </header>
       <Card className="map-card" pad={false}>
         <Async q={geoQ} rows={10} isEmpty={(g) => arr(g.houses).length === 0} emptyTitle="Схема города пуста" emptyText="Сервер не вернул ни одного дома.">
           {(geo) => <MapCanvas geo={geo} day={dayMap} networks={networks} only={only} focusNet={focusNet} setFocusNet={setFocusNet} />}
@@ -398,7 +400,7 @@ export function MapPage() {
               <ul className="status-counts">
                 {STATUSES.map((s) => (
                   <li key={s}>
-                    <button className={only === s ? 'on' : ''} onClick={() => setOnly(only === s ? null : s)} title="Показать на карте только этот статус" aria-pressed={only === s}>
+                    <button className={only === s ? 'on' : ''} onClick={() => setOnly(only === s ? null : s)} aria-pressed={only === s}>
                       <i style={{ background: STATUS_COLOR[theme][s] }} />
                       <span>{s}</span>
                       <span className="sc-track">
@@ -413,7 +415,7 @@ export function MapPage() {
           </Async>
         </Card>
 
-        <Card title="Сетевые аварии" aside={<span className="hint">контур на карте · щелчок — приблизить и подписать</span>} pad={false}>
+        <Card title="Сетевые аварии" pad={false}>
           <Async q={dayQ} compact rows={3} isEmpty={(d) => arr(d.networks).length === 0} emptyTitle="Сетевых аварий нет" emptyText="На эту дату дома не объединены в сетевые инциденты.">
             {(d) => (
               <ul className="netlist clickable">

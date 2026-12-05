@@ -22,8 +22,8 @@ const STEP_NAME: Record<number, string> = {
 function useColors() {
   const { theme } = useApp();
   return theme === 'dark'
-    ? { dom: '#45b4c8', fixed: '#2f7f8f', base: '#8b9795', thr: '#5f6b69' }
-    : { dom: '#1c6f80', fixed: '#7fb3bf', base: '#8b8f8a', thr: '#b5b8b2' };
+    ? { dom: 'var(--accent)', fixed: '#bc9469', base: '#a7a29b', thr: '#777778' }
+    : { dom: 'var(--accent)', fixed: '#b69e73', base: '#79746a', thr: '#b4aea2' };
 }
 
 function Mark({ ok }: { ok: boolean }) {
@@ -326,33 +326,35 @@ function AlarmTable({ p }: { p: ProofReport }) {
   ].filter((r) => r.v);
   return (
     <Card title="Сигналы тревоги" aside={<span className="hint">без ограничения длины списка</span>} pad={false}>
-      <table className="table ptable">
-        <thead>
-          <tr>
-            <th>Кто поднимает тревогу</th>
-            <th className="r">домов в день</th>
-            <th className="r">точность</th>
-            <th className="r">найдено дефектов</th>
-            <th className="r" title="Медиана дней от начала дефекта до первой тревоги">
-              задержка
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.name} className={r.strong ? 'strong' : ''}>
-              <td>
-                {r.name}
-                <small>{r.sub}</small>
-              </td>
-              <td className="r num">{fmtNum(r.v?.houses_per_day, 1)}</td>
-              <td className="r num">{fmtPct(r.v?.precision)}</td>
-              <td className="r num">{fmtPct(r.v?.recall)}</td>
-              <td className="r num">{isNum(r.v?.median_delay_days) ? `${fmtAvg(r.v.median_delay_days, 1)} дн.` : '—'}</td>
+      <div className="table-wrap">
+        <table className="table ptable">
+          <thead>
+            <tr>
+              <th>Кто поднимает тревогу</th>
+              <th className="r">домов в день</th>
+              <th className="r">точность</th>
+              <th className="r">найдено дефектов</th>
+              <th className="r" title="Медиана дней от начала дефекта до первой тревоги">
+                задержка
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.name} className={r.strong ? 'strong' : ''}>
+                <td>
+                  {r.name}
+                  <small>{r.sub}</small>
+                </td>
+                <td className="r num">{fmtNum(r.v?.houses_per_day, 1)}</td>
+                <td className="r num">{fmtPct(r.v?.precision)}</td>
+                <td className="r num">{fmtPct(r.v?.recall)}</td>
+                <td className="r num">{isNum(r.v?.median_delay_days) ? `${fmtAvg(r.v.median_delay_days, 1)} дн.` : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }
@@ -366,32 +368,34 @@ function QueueTable({ p }: { p: ProofReport }) {
   ].filter((r) => r.v);
   return (
     <Card title="Рабочая очередь" aside={<span className="hint">{isNum(q.visits_per_week) ? `${fmtAvg(q.visits_per_week)} ${plural(q.visits_per_week, 'выезд', 'выезда', 'выездов')} в неделю · ` : ''}дом не проверяют повторно 60 дней</span>} pad={false}>
-      <table className="table ptable">
-        <thead>
-          <tr>
-            <th>Кто составляет очередь</th>
-            <th className="r">выездов</th>
-            <th className="r" title="Доля выездов в дома, где дефект действительно есть">
-              точность
-            </th>
-            <th className="r">найдено дефектов</th>
-            <th className="r" title="Медиана дней от начала дефекта до выезда">
-              задержка
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.name} className={r.strong ? 'strong' : ''}>
-              <td>{r.name}</td>
-              <td className="r num">{fmtAvg(r.v?.visits, 1)}</td>
-              <td className="r num">{fmtPct(r.v?.precision)}</td>
-              <td className="r num">{fmtPct(r.v?.recall)}</td>
-              <td className="r num">{isNum(r.v?.median_delay_days) ? `${fmtAvg(r.v.median_delay_days, 1)} дн.` : '—'}</td>
+      <div className="table-wrap">
+        <table className="table ptable">
+          <thead>
+            <tr>
+              <th>Кто составляет очередь</th>
+              <th className="r">выездов</th>
+              <th className="r" title="Доля выездов в дома, где дефект действительно есть">
+                точность
+              </th>
+              <th className="r">найдено дефектов</th>
+              <th className="r" title="Медиана дней от начала дефекта до выезда">
+                задержка
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.name} className={r.strong ? 'strong' : ''}>
+                <td>{r.name}</td>
+                <td className="r num">{fmtAvg(r.v?.visits, 1)}</td>
+                <td className="r num">{fmtPct(r.v?.precision)}</td>
+                <td className="r num">{fmtPct(r.v?.recall)}</td>
+                <td className="r num">{isNum(r.v?.median_delay_days) ? `${fmtAvg(r.v.median_delay_days, 1)} дн.` : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }
@@ -407,43 +411,45 @@ function Speed({ p }: { p: ProofReport }) {
   rows.push({ name: 'Первые 20 домов на день', sub: 'исходная метрика', l: { median_days: lead.median_days, earlier_share: null, compared: lead.compared, baseline_never: lead.baseline_never, domovoy_never: lead.domovoy_never ?? null } });
   return (
     <Card title="Скорость обнаружения" aside={<span className="hint">только дефекты, найденные обоими способами · плюс — Домовой раньше, минус — позже{arr(p.seeds).length > 1 ? ' · числа — средние по зёрнам' : ''}</span>} pad={false}>
-      <table className="table ptable">
-        <thead>
-          <tr>
-            <th>Что сравнивается</th>
-            <th className="r">медиана, дней</th>
-            <th className="r" title="Доля дефектов, которые Домовой заметил раньше подсчёта">
-              Домовой раньше
-            </th>
-            <th className="r" title="Дефекты, найденные обоими способами">
-              сравнимых
-            </th>
-            <th className="r">не нашёл подсчёт</th>
-            <th className="r">не нашёл Домовой</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.name}>
-              <td>
-                {r.name}
-                <small>{r.sub}</small>
-              </td>
-              <td className="r">
-                <span className="num">{signedDays(r.l.median_days)}</span>
-                <small>
-                  {leadWords(r.l.median_days)}
-                  {isNum(r.mean) ? ` · среднее ${signedDays(r.mean)}` : ''}
-                </small>
-              </td>
-              <td className="r num">{fmtPct(r.l.earlier_share)}</td>
-              <td className="r num">{fmtAvg(r.l.compared, 1)}</td>
-              <td className="r num">{fmtAvg(r.l.baseline_never, 1)}</td>
-              <td className="r num">{fmtAvg(r.l.domovoy_never, 1)}</td>
+      <div className="table-wrap">
+        <table className="table ptable">
+          <thead>
+            <tr>
+              <th>Что сравнивается</th>
+              <th className="r">медиана, дней</th>
+              <th className="r" title="Доля дефектов, которые Домовой заметил раньше подсчёта">
+                Домовой раньше
+              </th>
+              <th className="r" title="Дефекты, найденные обоими способами">
+                сравнимых
+              </th>
+              <th className="r">не нашёл подсчёт</th>
+              <th className="r">не нашёл Домовой</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.name}>
+                <td>
+                  {r.name}
+                  <small>{r.sub}</small>
+                </td>
+                <td className="r">
+                  <span className="num">{signedDays(r.l.median_days)}</span>
+                  <small>
+                    {leadWords(r.l.median_days)}
+                    {isNum(r.mean) ? ` · среднее ${signedDays(r.mean)}` : ''}
+                  </small>
+                </td>
+                <td className="r num">{fmtPct(r.l.earlier_share)}</td>
+                <td className="r num">{fmtAvg(r.l.compared, 1)}</td>
+                <td className="r num">{fmtAvg(r.l.baseline_never, 1)}</td>
+                <td className="r num">{fmtAvg(r.l.domovoy_never, 1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }
@@ -621,7 +627,7 @@ function ProofView({ p }: { p: ProofReport }) {
         </div>
       </div>
 
-      <WeightsView />
+      <details className="work-disclosure"><summary>Веса расчёта</summary><WeightsView /></details>
     </div>
   );
 }
@@ -637,10 +643,9 @@ export function Proof() {
   }, [pending, q.reload]);
   return (
     <div className="page page-proof">
-      <div className="toolbar">
-        <h1>Доказательство</h1>
-        <span className="hint toolbar-lead">Генератор со скрытой правдой: настройка на одних зёрнах, отчёт — на других. Числа ниже — как есть.</span>
-      </div>
+      <header className="work-page-heading">
+        <h1>Качество расчёта</h1>
+      </header>
       <Async q={q} rows={12}>
         {(p) =>
           p !== 'pending' ? (
@@ -649,17 +654,16 @@ export function Proof() {
             <div className="proof">
               <Card>
                 <div className="pending">
-                  <span className="pending-dot" aria-hidden="true" />
                   <div>
                     <b>Отчёт о качестве ещё собирается</b>
-                    <p>Город уже посчитан и все остальные экраны работают. Отчёт считается отдельно, на нескольких зёрнах, — страница сама проверяет его готовность каждые 20 секунд.</p>
+                    <p>Страница автоматически проверит, когда он будет готов.</p>
                   </div>
                   <button className="btn btn-small" onClick={q.reload}>
                     Проверить сейчас
                   </button>
                 </div>
               </Card>
-              <WeightsView />
+              <details className="work-disclosure"><summary>Веса расчёта</summary><WeightsView /></details>
             </div>
           )
         }

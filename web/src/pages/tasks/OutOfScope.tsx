@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { errorText } from './api';
 import {
-  BigButton, DaysLeft, Dialog, EmptyState, Hint, LoadingLine, Notice,
+  BigButton, DaysLeft, Dialog, EmptyState, LoadingLine, Notice,
   countTasks, dayWords,
 } from './kit';
 import type { TaskTabProps } from './kit';
@@ -124,7 +125,7 @@ function RedirectCard({ task, onClose, onChanged }: {
   };
 
   const overdue = (draft?.days_left ?? task.days_left) < 0;
-  let footer = <BigButton onClick={cancel}>Закрыть</BigButton>;
+  let footer: ReactNode;
   if (step === 'edit' && draft) {
     footer = <>
       {!overdue && <BigButton variant="primary" disabled={busy || emailChanged || (!!savedEmail && !notice.trim())} onClick={() => {
@@ -132,7 +133,6 @@ function RedirectCard({ task, onClose, onChanged }: {
         setStep('confirm');
       }}>Запрос перенаправлен</BigButton>}
       <BigButton disabled={busy} onClick={() => void moveToReview()}>Это наша тема</BigButton>
-      <BigButton disabled={busy} onClick={cancel}>Закрыть</BigButton>
     </>;
   } else if (step === 'confirm') {
     footer = <>
@@ -154,7 +154,7 @@ function RedirectCard({ task, onClose, onChanged }: {
         {savedEmail ? <>
           <p className="tk-line">Заявителю на адрес <b>{savedEmail}</b> будет отправлено такое сообщение:</p>
           <p className="tk-fulltext">{notice.trim()}</p>
-        </> : <p className="tk-why"><b>Сообщение заявителю отправлено не будет:</b> его почта не указана. Чтобы сообщение ушло, вернитесь к заявке и впишите адрес.</p>}
+        </> : <p className="tk-why"><b>Сообщение заявителю отправлено не будет:</b> его почта не указана.</p>}
         {error && <Notice kind="error">{error}</Notice>}
       </>}
       {step === 'edit' && <>
@@ -169,10 +169,9 @@ function RedirectCard({ task, onClose, onChanged }: {
           <div className="tk-field">
             <label htmlFor="redirect-letter">Письмо в компетентную организацию</label>
             <textarea id="redirect-letter" ref={letter} readOnly rows={8} value={draft.draft_text} />
-            <p className="tk-field-note">Укажите получателя и отправьте письмо через ПОС или свою почту.</p>
             <div><BigButton onClick={() => void copy()}>Скопировать письмо</BigButton></div>
-            {copied === 'done' && <span role="status">Письмо скопировано. Вставьте его в ПОС или в почту.</span>}
-            {copied === 'manual' && <span role="status">Текст выделен — нажмите Ctrl+C.</span>}
+            {copied === 'done' && <span role="status">Письмо скопировано.</span>}
+            {copied === 'manual' && <span role="status">Автокопирование недоступно. Текст выделен.</span>}
           </div>
           <div className="tk-filters">
             <label className="tk-select tk-select-wide">
@@ -226,11 +225,6 @@ export default function OutOfScope({ today, onChanged }: TaskTabProps) {
   }, [q, municipality, offset, today, reload]);
 
   return <>
-    <Hint id="out-of-scope" lines={[
-      'Откройте заявку и скопируйте письмо.',
-      'Заполните получателя и отправьте письмо через ПОС или свою почту.',
-      'Вернитесь в карточку и подтвердите перенаправление. Через семь дней заявка переходит инспектору.',
-    ]} />
     <form className="tk-filters" onSubmit={(event) => {
       event.preventDefault();
       setQ(search.trim());
@@ -249,12 +243,12 @@ export default function OutOfScope({ today, onChanged }: TaskTabProps) {
           {data?.municipalities.map((m) => <option key={m}>{m}</option>)}
         </select>
       </label>
-      {(q || municipality) && <BigButton onClick={() => {
+      {(q || municipality) && <BigButton variant="quiet" onClick={() => {
         setSearch('');
         setQ('');
         setMunicipality('');
         setOffset(0);
-      }}>Сбросить отбор</BigButton>}
+      }}>Сбросить фильтры</BigButton>}
     </form>
     {message && <Notice kind="ok" onClose={() => setMessage('')}>{message}</Notice>}
     {error && <Notice kind="error" action={<BigButton onClick={() => setReload((n) => n + 1)}>Повторить</BigButton>}>{error}</Notice>}
@@ -270,7 +264,7 @@ export default function OutOfScope({ today, onChanged }: TaskTabProps) {
               <DaysLeft days={row.days_left} prefix="До перенаправления" />
             </div>
             <div className="tk-task-actions">
-              <BigButton variant="primary" onClick={() => setOpen(row)}>Открыть заявку</BigButton>
+              <BigButton onClick={() => setOpen(row)}>Открыть заявку</BigButton>
             </div>
           </li>
         ))}
@@ -280,9 +274,7 @@ export default function OutOfScope({ today, onChanged }: TaskTabProps) {
         <span>Страница {offset / PAGE + 1} из {Math.ceil(data.total / PAGE)}</span>
         <BigButton disabled={offset + PAGE >= data.total} onClick={() => setOffset(offset + PAGE)}>Дальше</BigButton>
       </nav>}
-    </> : <EmptyState title={q || municipality ? 'По этому отбору заявок нет' : 'Заявок не по теме нет'}>
-      {q || municipality ? 'Измените поиск или выберите другой муниципалитет.' : 'Новые обращения появятся здесь после отбора.'}
-    </EmptyState>)}
+    </> : <EmptyState title={q || municipality ? 'По этому отбору заявок нет' : 'Заявок не по теме нет'} />)}
     {open && <RedirectCard key={open.task_id} task={open} onClose={() => setOpen(null)} onChanged={(text) => {
       setOpen(null);
       setMessage(text);

@@ -456,8 +456,11 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                 out["review"] = int(c.get("review", 0))
                 out["open"] = int(c.get("assigned", 0)) + int(c.get("in_work", 0)) + int(c.get("unknown", 0))
             else:
-                out["mine"] = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE assignee_id = :u AND status IN "
-                                               "('assigned', 'in_work', 'unknown')"), {"u": int(sess["user_id"])}).scalar() or 0
+                mine, visits_today = con.execute(text(
+                    "SELECT COUNT(*), COUNT(CASE WHEN status = 'in_work' AND visit_planned = :d THEN 1 END) "
+                    "FROM t_tasks WHERE assignee_id = :u AND status IN ('assigned', 'in_work', 'unknown')"
+                ), {"u": int(sess["user_id"]), "d": T.iso(today)}).one()
+                out.update(mine=mine, visits_today=visits_today)
             return J(out)
         return read(run)
 

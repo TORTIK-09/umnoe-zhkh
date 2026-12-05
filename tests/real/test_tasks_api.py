@@ -171,8 +171,11 @@ def test_filters_keep_plan_groups(c):
 
 
 def test_summary_and_next_day(c):
-    s = c.get("/api/real/tasks/summary", headers=_h(c, INSP1)).json()
+    worker = _h(c, INSP1)
+    s = c.get("/api/real/tasks/summary", headers=worker).json()
+    day = c.get("/api/real/tasks/my/calendar?days=1", headers=worker).json()["days"][0]
     assert s["mine"] > 0 and "review" not in s
+    assert s["visits_today"] == len(day["first"]) + len(day["repeat"])
     s = c.get("/api/real/tasks/summary", headers=_h(c, ADMINISTRATOR)).json()
     assert s["review"] > 0 and s["out_of_scope"] >= 0
     assert c.post("/api/real/tasks/demo/next-day", headers=_h(c, ADMINISTRATOR)).status_code == 403

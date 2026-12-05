@@ -158,6 +158,7 @@ export interface Summary {
   out_of_scope: number;
   /** только инспектору */
   mine?: number;
+  visits_today?: number;
   /** только администратору */
   review?: number;
   open?: number;

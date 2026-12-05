@@ -6,7 +6,7 @@ import { plural } from '../../lib';
 import { errorText } from './api';
 import { districtsApi } from './districtsApi';
 import type { DistrictNames, DistrictsResponse, StreetRow } from './districtsApi';
-import { BigButton, ConfirmDialog, EmptyState, Hint, LoadingLine, Mark, Notice } from './kit';
+import { BigButton, ConfirmDialog, EmptyState, LoadingLine, Mark, Notice } from './kit';
 import type { TaskTabProps } from './kit';
 
 const PAGE = 50;
@@ -58,7 +58,6 @@ function DistrictPick({ label, options, value, onChange }: { label: string; opti
             id={id}
             maxLength={120}
             value={text}
-            placeholder="например: Октябрьский район"
             onChange={(e) => {
               setText(e.target.value);
               onChange(e.target.value.trim() || null);
@@ -154,7 +153,7 @@ function AddStreet({ data, onDone }: { data: DistrictsResponse; onDone: (text: s
         )}
         <label className="tk-select tk-select-block">
           <span>Название улицы</span>
-          <input maxLength={200} value={street} placeholder="например: улица Горького" onChange={(e) => setStreet(e.target.value)} />
+          <input maxLength={200} value={street} onChange={(e) => setStreet(e.target.value)} />
         </label>
         <DistrictPick key={`${mun}:${round}`} label="Район" options={data.districts[municipality] ?? []} value={district} onChange={setDistrict} />
         {error && <Notice kind="error">{error}</Notice>}
@@ -237,16 +236,6 @@ export default function Districts(_: TaskTabProps) {
 
   return (
     <div className="tk-tab">
-      <Hint
-        id="districts"
-        title="Зачем этот справочник"
-        lines={[
-          'Справочник нужен, чтобы у заявки был район. Собран по открытой карте; улицы, которые идут через несколько районов, остались без района — укажите его сами.',
-          'Чтобы найти такие улицы, выберите в отборе «Район» строку «Без района».',
-          'Район инспектора задаётся на вкладке «Нагрузка» — кнопка «Районы инспектора».',
-        ]}
-      />
-
       <p className="tk-summary">
         Улиц: <b>{data.all}</b>, без района: <b>{data.without_district}</b>.
       </p>
@@ -263,7 +252,7 @@ export default function Districts(_: TaskTabProps) {
           <span>Поиск по названию улицы</span>
           <input type="search" maxLength={200} value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
-        <BigButton type="submit">Найти</BigButton>
+        <BigButton type="submit" variant="primary">Найти</BigButton>
         <label className="tk-select">
           <span>Муниципалитет</span>
           <select
@@ -303,7 +292,7 @@ export default function Districts(_: TaskTabProps) {
         {filtered && (
           <>
             <span className="tk-filters-count">Найдено улиц: {data.total}</span>
-            <BigButton onClick={reset}>Сбросить отбор</BigButton>
+            <BigButton onClick={reset}>Сбросить фильтры</BigButton>
           </>
         )}
         {loading && <span className="tk-filters-count">Обновляем список…</span>}
@@ -321,9 +310,7 @@ export default function Districts(_: TaskTabProps) {
       )}
 
       {data.items.length === 0 ? (
-        <EmptyState title={filtered ? 'По такому отбору улиц нет' : 'Справочник пуст'} action={filtered ? <BigButton onClick={reset}>Сбросить отбор</BigButton> : undefined}>
-          {filtered ? 'Измените поиск или отбор. Если улицы нет в справочнике, добавьте её в форме ниже.' : 'Добавьте улицы в форме ниже.'}
-        </EmptyState>
+        <EmptyState title={filtered ? 'По такому отбору улиц нет' : 'Справочник пуст'} action={filtered ? <BigButton onClick={reset}>Сбросить фильтры</BigButton> : undefined} />
       ) : (
         <>
           <ul className="tk-list">

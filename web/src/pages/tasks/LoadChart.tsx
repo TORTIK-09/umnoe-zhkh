@@ -139,8 +139,7 @@ export function LoadChart({ history }: { history: HistoryDay[] }) {
           </>
         ) : (
           <>
-            <b>Сегодня, {dayWords(last.date)}:</b> открыто — {last.points_open}, закрыто за день — {last.points_done}. Наведите мышь на график, чтобы увидеть
-            другой день, или откройте таблицу.
+            <b>Сегодня, {dayWords(last.date)}:</b> открыто — {last.points_open}, закрыто за день — {last.points_done}.
           </>
         )}
       </p>

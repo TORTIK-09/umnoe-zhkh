@@ -47,9 +47,9 @@ function VisitRow({ t, onAct }: { t: Task; onAct: (a: Act) => void }) {
         </div>
       </div>
       <div className="tk-cal-row-actions">
-        {t.can_reschedule && <BigButton onClick={() => onAct({ kind: 'move', task: t })}>Перенести</BigButton>}
+        {t.can_reschedule && <BigButton onClick={() => onAct({ kind: 'move', task: t })}>Перенести дату</BigButton>}
         <BigButton variant="quiet" onClick={() => onAct({ kind: 'card', task: t })}>
-          Открыть
+          Открыть заявку
         </BigButton>
       </div>
     </li>
@@ -164,13 +164,12 @@ function MonthGrid({ days, today, selected, onSelect }: { days: CalendarDay[]; t
                     <li key={t.task_id} className={`tk-sevline-${t.severity}`}>
                       <span>{t.address}</span>
                       <small>
-                        {t.repeat ? 'повторный выезд' : 'первый выезд'} · {t.group_name} · {t.severity_name}
+                        {t.repeat_visit ? 'повторный выезд' : 'первый выезд'} · {t.group_name} · {t.severity_name}
                       </small>
                     </li>
                   ))}
                 </ul>
                 {all.length > 5 && <small>и ещё {all.length - 5}</small>}
-                <small className="tk-grid-pop-hint">Нажмите на день, чтобы перенести дату или открыть заявку</small>
               </div>
             )}
           </div>
@@ -280,7 +279,6 @@ export default function Calendar({ onChanged }: TaskTabProps) {
           <p className="tk-grid-legend">
             <span className="tk-grid-chip first">первые выезды</span>
             <span className="tk-grid-chip repeat">повторные выезды</span>
-            <span className="tk-wide-only">Наведите на день — увидите выезды. Нажмите — день откроется ниже.</span>
           </p>
           {selectedDay && (
             <ol className="tk-cal tk-cal-picked" id="tk-cal-picked">

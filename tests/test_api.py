@@ -154,6 +154,17 @@ def test_ranking_filters(client, meta):
         assert r["total"] >= 1 and {it["top_topic"] for it in r["items"]} == {top["top_topic"]}
 
 
+def test_ranking_address_search_applies_before_paging(client):
+    top = ok(client.get("/api/ranking", params={"offset": 50, "limit": 1}))["items"][0]
+    params = {"q": top["address"].upper().replace("ё", "е").replace("Ё", "Е").replace(",", " "),
+              "district": top["district"], "limit": 500}
+    result = ok(client.get("/api/ranking", params=params))
+    assert top["house_id"] in {item["house_id"] for item in result["items"]}
+    assert all(item["district"] == top["district"] for item in result["items"])
+    assert ok(client.get("/api/ranking", params={**params, "offset": result["total"]}))["items"] == []
+    assert ok(client.get("/api/ranking", params={"q": "несуществующийадрес"}))["total"] == 0
+
+
 def test_empty_filters_give_empty_lists(client, meta):
     for params in ({"district": "Нет такого района"}, {"uk_id": "999999"}, {"topic": "no_such_topic"},
                    {"status": "нет такого"}, {"uk_id": "abc"}):
@@ -309,6 +320,16 @@ def test_appeals(client, meta):
     half = ok(client.get("/api/appeals", params={"date": mid_date(meta)}))
     assert 0 < half["total"] < r["total"]
     assert all(a["registered_at"][:10] <= mid_date(meta) for a in half["items"])
+
+
+def test_appeal_by_id_respects_snapshot_and_filters(client, meta):
+    recent = ok(client.get("/api/appeals", params={"limit": 1}))["items"][0]
+    earlier = ok(client.get("/api/appeals", params={"limit": 1, "offset": 50}))["items"][0]
+    found = ok(client.get("/api/appeals", params={"appeal_id": earlier["appeal_id"], "limit": 1}))
+    assert found == {"total": 1, "items": [earlier]}
+    assert ok(client.get("/api/appeals", params={"appeal_id": earlier["appeal_id"], "channel": "unknown"}))["total"] == 0
+    assert ok(client.get("/api/appeals", params={"appeal_id": recent["appeal_id"], "date": meta["date_min"]}))["items"] == []
+    assert client.get("/api/appeals", params={"appeal_id": 0}).status_code == 422
 
 
 def test_new_topics(client, db, meta):

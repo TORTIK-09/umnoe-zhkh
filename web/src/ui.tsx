@@ -1,6 +1,7 @@
 // Мелкие общие элементы: состояния загрузки/ошибки, метки, число риска, подсветка текста.
 import { Component, useMemo } from 'react';
 import type { CSSProperties, ErrorInfo, ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Building, DoorClosed } from 'lucide-react';
 import type { AppealFacts, Scope } from './api';
 import { fmtNum, fmtSigned, isNum, normStatus, riskColor, scopeLabel, SCOPE_HINT, STATUS_COLOR, statusOfRisk } from './lib';
 import { useApp } from './state';
@@ -137,7 +138,8 @@ export function ScopeChip({ scope, small }: { scope: Scope | string | null | und
 }
 /** Значок уровня причины: вложенность «квартира ⊂ подъезд ⊂ дом ⊂ сеть». */
 export function ScopeGlyph({ scope }: { scope: string }) {
-  const on = (k: string) => (scope === k ? 'currentColor' : 'none');
+  if (scope === 'house') return <Building className="scope-glyph" size={18} strokeWidth={1.8} aria-hidden="true" />;
+  if (scope === 'entrance') return <DoorClosed className="scope-glyph" size={18} strokeWidth={1.8} aria-hidden="true" />;
   return (
     <svg className="scope-glyph" viewBox="0 0 16 12" width="16" height="12" aria-hidden="true">
       {scope === 'network' ? (
@@ -149,8 +151,7 @@ export function ScopeGlyph({ scope }: { scope: string }) {
         </>
       ) : (
         <>
-          <rect x="2.5" y="1.5" width="11" height="9" fill={on('house')} stroke="currentColor" strokeWidth="1" />
-          {scope === 'entrance' && <rect x="3" y="2" width="4" height="8" fill="currentColor" />}
+          <rect x="2.5" y="1.5" width="11" height="9" fill="none" stroke="currentColor" strokeWidth="1" />
           {scope === 'apartment' && <rect x="4.5" y="3.5" width="3" height="3" fill="currentColor" />}
         </>
       )}
@@ -177,11 +178,10 @@ export function Delta({ value, digits = 0 }: { value: unknown; digits?: number }
   if (!isNum(value)) return <span className="delta muted">—</span>;
   const r = Number(value.toFixed(digits));
   const cls = r > 0 ? 'up' : r < 0 ? 'down' : 'flat';
+  const Arrow = r > 0 ? ArrowUp : ArrowDown;
   return (
     <span className={`delta ${cls}`} title="Изменение риска за 7 дней">
-      <svg viewBox="0 0 8 8" width="8" height="8" aria-hidden="true">
-        {r > 0 ? <path d="M4 1l3.2 5.5H0.8z" /> : r < 0 ? <path d="M4 7L0.8 1.5h6.4z" /> : null}
-      </svg>
+      {r !== 0 && <Arrow size={14} strokeWidth={2} aria-hidden="true" />}
       {fmtSigned(r, digits)}
     </span>
   );

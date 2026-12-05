@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { plural } from '../../lib';
 import { useApi } from '../../state';
 import { errorText } from './api';
-import { BigButton, ConfirmDialog, DaysLeft, Dialog, EmptyState, Hint, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
+import { BigButton, ConfirmDialog, DaysLeft, Dialog, EmptyState, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
 import type { TaskTabProps } from './kit';
 import { districtsApi } from './districtsApi';
 import { InspectorDistrictsDialog, districtGroups } from './InspectorDistricts';
@@ -131,7 +131,6 @@ function ReassignDialog({ move, inspectors, onDone, onCancel }: { move: Move; in
       textLabel="Причина переноса"
       textRequired
       textMinLength={3}
-      textPlaceholder="например: инспектор в отпуске с понедельника"
       canConfirm={targets.length > 0}
       onCancel={onCancel}
       onConfirm={async (reason) => {
@@ -205,8 +204,6 @@ function InspectorTasksDialog({ insp, onMove, onClose }: { insp: InspectorLoad; 
           <BigButton variant="primary" disabled={n === 0} onClick={() => onMove([...selected])}>
             {n === 0 ? 'Перенести выбранные' : `Перенести выбранные: ${n}`}
           </BigButton>
-          <BigButton onClick={onClose}>Закрыть</BigButton>
-          {n === 0 && items && items.length > 0 && <span className="tk-foot-note">Отметьте галочкой заявки, которые нужно перенести.</span>}
         </>
       }
     >
@@ -463,16 +460,6 @@ export default function Load({ user, onChanged }: TaskTabProps) {
 
   return (
     <div className="tk-tab">
-      <Hint
-        id="load"
-        lines={[
-          'Сначала посмотрите сигналы: кто написал «не успеваю», где срок горит или уже истёк. Такую заявку можно перенести другому инспектору.',
-          'Ниже — каждый инспектор: на сколько дней у него работы и из чего она состоит. Если человека нет на месте, нажмите «Отметить отсутствие». Район большого города задаётся кнопкой «Районы инспектора».',
-          'Если у одних работы намного больше, чем у других, нажмите «Выровнять загрузку» — система покажет, что перенесёт, и спросит подтверждение.',
-          'Сама система переносит только новые заявки: не начатые и не закреплённые. Остальные переносите руками, с причиной.',
-        ]}
-      />
-
       {error && (
         <Notice kind="error" action={<BigButton onClick={() => void load()}>Повторить</BigButton>}>
           Данные не обновились: {error} Показаны прежние.
@@ -485,10 +472,10 @@ export default function Load({ user, onChanged }: TaskTabProps) {
         </h2>
         <p className="tk-summary">
           {calm ? (
-            'Сейчас всё спокойно: никто не сообщал «не успеваю», горящих и истёкших сроков нет.'
+            'Срочных сигналов пока нет.'
           ) : (
             <>
-              Итог выезда не отмечен — <b>{counts.unknown}</b>, сообщили «не успеваю» — <b>{counts.cant}</b>, срок горит — <b>{counts.burning}</b>, срок истёк — <b>{counts.overdue}</b>.
+              Итог выезда не отмечен — <b>{counts.unknown}</b>, сообщили «не успеваю» — <b>{counts.cant}</b>, срок близко — <b>{counts.burning}</b>, срок истёк — <b>{counts.overdue}</b>.
             </>
           )}
           {loading ? ' Обновляем…' : ''}

@@ -28,7 +28,7 @@ const PORTAL_GROUP: NavEntry = {
   label: 'Портал жителя',
   items: [
     { to: '/worker', label: 'Жалобы с портала', hint: 'жалобы, поданные через портал', words: 'жалобы на исправление портал работник исправить' },
-    { to: '/portal', label: 'Подать обращение', hint: 'так портал видит житель', words: 'написать жалобу создать обращение заявление житель' },
+    { to: '/portal', label: 'Портал жителя', hint: 'обращения с портала', words: 'написать жалобу создать обращение заявление житель' },
   ],
 };
 const TASKS: NavLeaf = { to: '/tasks', label: 'Заявки', hint: 'заявки инспекторов', words: 'задачи работа инспекторы очередь' };
@@ -252,12 +252,11 @@ export function MenuSearch({ role, hidden }: { role: UserRole; hidden: Set<strin
       {open && q.trim() !== '' && (
         <div className="menu-search-list" id="menu-search-list" role="listbox">
           {found.length === 0 ? (
-            <div className="menu-search-empty">Такого раздела нет. Попробуйте другое слово: «заявки», «почта», «пароль».</div>
+            <div className="menu-search-empty">Разделы не найдены</div>
           ) : (
             found.map((t, i) => (
               <button key={t.to} type="button" role="option" aria-selected={i === at} className={i === at ? 'on' : ''} onMouseEnter={() => setAt(i)} onClick={() => go(t)}>
                 <b>{t.label}</b>
-                <small>{[t.group, t.hint].filter(Boolean).join(' · ')}</small>
               </button>
             ))
           )}

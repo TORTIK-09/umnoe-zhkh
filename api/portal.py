@@ -1101,7 +1101,6 @@ def register_portal(
         "/api/auth/logout",
         "/api/auth/me",
         "/api/auth/captcha",
-        "/api/auth/login-state",
         "/api/auth/forgot-password",
         "/api/auth/reset-password",
         "/api/auth/options",
@@ -1283,22 +1282,6 @@ def register_portal(
         if datetime.now().timestamp() > exp or (captcha_answer or "").strip().upper() != expected.upper():
             raise HTTPException(422, "Неверный код с картинки (капча). Попробуйте ещё раз")
 
-    CAPTCHA_AFTER, CAPTCHA_WINDOW = 3, 900.0     # капча — после трёх неверных паролей за 15 минут
-
-    def _captcha_keys(req: Request, email_clean: str) -> list[str]:
-        keys = [f"loginfail-ip:{_client_ip(req)}"]
-        if email_clean:
-            keys.append(f"loginfail-mail:{email_clean[:254]}")
-        return keys
-
-    def _captcha_needed(req: Request, email_clean: str) -> bool:
-        return any(not limiter.allowed(k, CAPTCHA_AFTER, CAPTCHA_WINDOW) for k in _captcha_keys(req, email_clean))
-
-    @router.post("/api/auth/login-state")
-    def login_state(req: Request, email: str = Body("", embed=True)):
-        """Нужна ли сейчас капча для входа. Не сообщает, есть ли такая учётная запись."""
-        return J_fn({"captcha": _captcha_needed(req, (email or "").strip().lower())})
-
     @router.get("/api/auth/options")
     def auth_options():
         return J_fn({"citizen_intake": citizen_intake(), "demo": demo_mode()})
@@ -1437,25 +1420,16 @@ def register_portal(
         resp: Response,
         email: str = Body(...),
         password: str = Body(...),
-        captcha_id: str = Body(""),
-        captcha_answer: str = Body(""),
     ):
         email_clean = (email or "").strip().lower()
         fail_key = f"login:{_client_ip(req)}:{email_clean}"
         if not limiter.allowed(fail_key, 8, 600.0):
             raise HTTPException(429, "Слишком много неудачных попыток входа. Подождите 10 минут.")
-        # Капча нужна не всегда: только после трёх неверных паролей подряд (с этого адреса или по этой почте)
-        if _captcha_needed(req, email_clean):
-            _verify_captcha(req, captcha_id, captcha_answer)
         user_row = q_one("SELECT * FROM portal_users WHERE lower(email) = :e", e=email_clean)
         if not user_row or not _verify_password(password or "", str(user_row["password_hash"])):
             limiter.hit(fail_key, 8, 600.0)
-            for k in _captcha_keys(req, email_clean):
-                limiter.hit(k, 1000, CAPTCHA_WINDOW)
             raise HTTPException(401, "Неверный адрес электронной почты или пароль")
         limiter.reset(fail_key)
-        for k in _captcha_keys(req, email_clean):
-            limiter.reset(k)
         if not int(user_row.get("active") or 0):
             reason = (user_row.get("block_reason") or "").strip()
             msg = (
@@ -1588,9 +1562,9 @@ def register_portal(
         role = str(sess["role"])
         p = (path or "/").strip()
         analytics_paths = ("/", "/map", "/appeals", "/topics", "/proof")
-        if p.startswith("/admin"):
+        if p.startswith(("/admin", "/settings", "/ai")):
             if role != "admin":
-                raise HTTPException(403, "Управление пользователями доступно только главному Админу. Администратору доступ к пользователям запрещён.")
+                raise HTTPException(403, "Раздел доступен только главному администратору")
         elif p in analytics_paths or p.startswith("/house/"):
             if role not in ("admin", "administrator"):
                 raise HTTPException(403, "Ссылка предназначена только для Админа и Администратора системы «Домовой»")

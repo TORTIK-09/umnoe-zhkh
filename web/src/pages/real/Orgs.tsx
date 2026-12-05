@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Brand } from '../../Brand';
 import '@fontsource/golos-text/cyrillic-400.css';
 import '@fontsource/golos-text/cyrillic-600.css';
 import './orgs.css';
@@ -58,8 +59,8 @@ function DateSelect({report, day, change}: {report: Report; day: string; change:
 
 function Method({s, report}: {s: Snapshot; report: Report}) {
   const hasRank = s.companies.some(c => c.rank !== null);
-  return <aside className="method">
-    <h2>Как считается место</h2>
+  return <details className="method">
+    <summary>Как считается место</summary>
     <p>Компании сравниваются по данным за {report.window} дней. Первое место получает УК с наименьшим итоговым баллом.</p>
     {hasRank && <>
       <div className="weight-bar" aria-hidden="true">{groups.map((g,i) => <i key={g.name} className={'g'+i} style={{width:String(100 * groupWeight(s,g.metrics))+'%'}} />)}</div>
@@ -70,13 +71,13 @@ function Method({s, report}: {s: Snapshot; report: Report}) {
     </>}
     <p>Число квартир неизвестно. В больших домах голосов на дом может быть больше из-за числа жителей.</p>
     <div className="method-note">Для места нужны хотя бы пять домов с надёжной привязкой к УК.</div>
-  </aside>;
+  </details>;
 }
 
 function QualityPanel({quality}: {quality: Quality}) {
   const {audit,holdout} = quality;
   const few=holdout?.few_complaints, many=holdout?.many_complaints;
-  return <section className="method quality"><h2>Качество справочника</h2>
+  return <details className="method quality"><summary>Качество справочника</summary>
     <p>Проверка всего набора на {dayName(quality.date)}</p>
     <div className="quality-stats">
       <div><span>Точность по выборке</span><strong>{audit?.total ? pct(audit.correct / audit.total) : 'Нет проверки'}</strong></div>
@@ -92,7 +93,7 @@ function QualityPanel({quality}: {quality: Quality}) {
     {holdout && <details className="footnote"><summary>Жалобы и последующие протоколы</summary>
       {few && many ? <p>Среди компаний с наименьшим числом голосов на дом в первом полугодии 2026 года во втором полугодии пришлось {fmt(few.protocols_per_house)} протокола на дом ({fmt(few.protocols)} на {fmt(few.houses)} домов, {fmt(few.companies)} УК). В четверти с наибольшим числом голосов — {fmt(many.protocols_per_house)} ({fmt(many.protocols)} на {fmt(many.houses)} домов, {fmt(many.companies)} УК). {holdout.last_protocol && <>Последний протокол датирован {dayName(holdout.last_protocol)}.</>}</p> :
       <p>Для сравнения четвертей данных недостаточно. Порог по размеру портфеля прошли {fmt(holdout.companies)} УК.</p>}
-    </details>}</section>;
+    </details>}</details>;
 }
 
 function UnknownReplies({values}: {values: Values}) {
@@ -228,7 +229,7 @@ function Card({selected, s, report, changeDay, close}: {selected: Company; s: Sn
   </dialog>;
 }
 
-const headers: [SortKey,string][] = [['rank','Место'],['name','Компания'],['houses','Домов'],['complaints_total','Всего жалоб'],['voices_per_house','Жалобы · голосов на дом'],['unfulfilled_share','Исполнение · доля невыполненных'],['protocols_per_house','Надзор · протоколов на дом'],['score','Балл'],['rankChange','Изменение места за 3 мес.']];
+const headers: [SortKey,string][] = [['rank','Место'],['name','Компания'],['houses','Домов'],['complaints_total','Всего жалоб'],['voices_per_house','Голосов на дом'],['unfulfilled_share','Доля невыполненных'],['protocols_per_house','Протоколов на дом'],['score','Балл'],['rankChange','Изменение места за 3 мес.']];
 function TablePage({report}: {report: Report}) {
   const [day,changeDay] = useState(report.snapshots[report.snapshots.length-1]?.date ?? '');
   const [tab,setTab] = useState<'rank'|'small'>('rank');
@@ -254,30 +255,40 @@ function TablePage({report}: {report: Report}) {
   }
   const count = (metric: string) => fmt(totals[metric]??0);
   return <main>
-    <header className="page-head"><div><div className="eyebrow">Калининградская область</div><h1>Рейтинг управляющих компаний</h1></div><DateSelect report={report} day={day} change={changeDay}/></header>
+    <header className="page-head"><div><h1>Рейтинг управляющих компаний</h1><p>Калининградская область · данные за {report.window} дней</p></div><DateSelect report={report} day={day} change={changeDay}/></header>
     <div className="summary">
       <div><strong>{fmt(ranked.length)}</strong><span>УК в рейтинге</span></div>
       <div><strong>{fmt(ranked.reduce((n,c)=>n+(c.values.houses??0),0))}</strong><span>Домов у этих УК</span></div>
       <div><strong>{fmt(s.companies.length-ranked.length)}</strong><span>Компаний без места</span></div>
     </div>
-    {s.received != null && <p className="intake"><strong>{fmt(s.received)}</strong> обращений по области за {report.window} дней ·
-      {' '}{fmt(s.assigned)} жалоб по темам МКД отнесены к УК · {fmt(s.sinceStart)} обращений с начала наблюдений.
-      <br/>По отнесённым к УК жалобам: выполнено {count('complaints_done')}, невыполнено {count('complaints_unfulfilled')},
-      {' '}отказы {count('complaints_refused')}, исход неизвестен {count('complaints_unknown')}.
-      {(totals.complaints_reviewed ?? 0) > 0 && <> По текстам проверено {count('complaints_reviewed')} из {fmt(s.assigned)} жалоб.</>}
-      </p>}
-    <UnknownReplies values={totals}/>
-    <div className="layout"><section className="listing" aria-label="Список компаний">
+    <section className="listing" aria-label="Список компаний">
       <div className="tools"><div className="segments" aria-label="Категория компаний">
         <button aria-pressed={tab==='rank'} onClick={()=>setTab('rank')}>В рейтинге</button>
         <button aria-pressed={tab==='small'} onClick={()=>setTab('small')}>Мало данных</button></div>
         <input aria-label="Поиск по названию" type="search" placeholder="Поиск по названию" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      {visible.length ? <div className="overflow"><table className="roster"><thead><tr>{headers.map(([k,label])=><th key={k} aria-sort={sort.key===k ? (sort.asc?'ascending':'descending') : undefined}>
+      {visible.length ? <div className="overflow" tabIndex={0} role="region" aria-label="Таблица рейтинга"><table className="roster"><thead><tr>{headers.map(([k,label])=><th key={k} aria-sort={sort.key===k ? (sort.asc?'ascending':'descending') : undefined}>
         <button onClick={()=>setSort({key:k,asc:k===sort.key ? !sort.asc : true})}>{label} <span aria-hidden="true">{sort.key===k?(sort.asc?'↑':'↓'):'↕'}</span></button></th>)}</tr></thead>
         <tbody>{visible.map(c=><tr key={c.id}><td>{fmt(c.rank)}</td><th scope="row"><button onClick={()=>select(c)}>{c.name}</button></th>
           <td>{fmt(c.values.houses)}</td><td>{fmt(c.values.complaints_total)}</td><td>{fmt(c.values.voices_per_house)}</td><td>{val('unfulfilled_share', c.values.unfulfilled_share)}</td><td>{fmt(c.values.protocols_per_house)}</td><td>{fmt(c.score)}</td><td>{c.rankChange==null ? '—' : (c.rankChange>0 ? '+' : '')+fmt(c.rankChange)}</td></tr>)}</tbody></table></div>
         : <div className="empty" role="status">{query.trim() ? 'Компаний с таким названием не найдено.' : tab==='rank' ? 'На эту дату ни одна компания ещё не набрала пять домов.' : 'На эту дату компаний без места нет.'}</div>}
-    </section><div className="rating-side">{report.quality && <QualityPanel quality={report.quality}/>}<Method s={s} report={report}/></div></div>
+    </section>
+    <div className="rating-notes">
+      <Method s={s} report={report}/>
+      {report.quality && <QualityPanel quality={report.quality}/>}
+      {s.received != null && (
+        <details className="method rating-intake">
+          <summary>Обращения, учтённые в расчёте</summary>
+          <p className="intake"><strong>{fmt(s.received)}</strong> обращений по области за {report.window} дней ·
+            {' '}{fmt(s.assigned)} жалоб по темам МКД отнесены к УК · {fmt(s.sinceStart)} обращений с начала наблюдений.
+            <br/>По отнесённым к УК жалобам: выполнено {count('complaints_done')}, невыполнено {count('complaints_unfulfilled')},
+            {' '}отказы {count('complaints_refused')}, исход неизвестен {count('complaints_unknown')}.
+            {(totals.complaints_reviewed ?? 0) > 0 && <> По текстам проверено {count('complaints_reviewed')} из {fmt(s.assigned)} жалоб.</>}
+          </p>
+          <UnknownReplies values={totals}/>
+        </details>
+      )}
+      {s.received == null && <UnknownReplies values={totals}/>}
+    </div>
     {selected && <Card selected={selected} s={s} report={report} changeDay={changeDay} close={()=>select(null)}/>}
   </main>;
 }
@@ -295,7 +306,8 @@ function App() {
     return raw && raw!=='null' ? readReport(raw) : null;
   });
   const [error,setError] = useState('');
-  return <><header className="brand"><div><span className="brand-icon" aria-hidden="true">Д</span>Домовой <span className="brand-divider">/</span><span className="brand-section">Управляющие компании</span></div></header>
+  const standalone = window.self === window.top;
+  return <div className={standalone ? 'rating-document' : 'rating-document rating-embedded'}>{standalone && <header className="rating-brand"><div><Brand /><span className="brand-section">Управляющие компании</span></div></header>}
     {report ? <TablePage report={report}/> : <main><h1>Рейтинг управляющих компаний</h1><section className="load"><h2>Открыть расчёт</h2><p>Выберите HTML-отчёт, собранный из базы рейтинга. Файл откроется на этом устройстве.</p>
       <input type="file" accept=".html" aria-label="Файл расчёта" onChange={async e=>{
         const file=e.target.files?.[0]; if(!file) return;
@@ -305,6 +317,13 @@ function App() {
           setReport(readReport(json??'null')); setError('');
         } catch {setError('В файле нет расчёта поддерживаемой версии. Выберите HTML-отчёт рейтинга.');}
       }}/>
-      {error && <p role="alert">{error}</p>}</section></main>}</>;
+      {error && <p role="alert">{error}</p>}</section></main>}</div>;
+}
+if (window.parent !== window) {
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent) return;
+    const theme = event.data?.domovoyTheme;
+    if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+  });
 }
 createRoot(document.getElementById('root')!).render(<App/>);

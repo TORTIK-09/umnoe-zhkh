@@ -66,9 +66,10 @@ export function isWorkday(map: Workdays, iso: string): boolean {
  * Рабочие дни на пять недель вперёд — из календаря инспектора (сервер знает праздники).
  * Пока ответа нет или он не пришёл, выходными считаются суббота и воскресенье.
  */
-export function useWorkdays(): Workdays {
+export function useWorkdays(enabled: boolean): Workdays {
   const [map, setMap] = useState<Workdays>({});
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
     tasksApi
       .calendar(35)
@@ -81,7 +82,7 @@ export function useWorkdays(): Workdays {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [enabled]);
   return map;
 }
 
@@ -142,10 +143,9 @@ function DateField({
           </button>
         ))}
       </div>
-      <span className="tk-field-note">или выберите день в календаре:</span>
       <input id={id} type="date" value={value} min={min} max={addDays(today, 120)} onChange={(e) => onChange(e.target.value)} />
       {value === '' ? (
-        <div className="tk-field-note">Дата не выбрана. Нажмите кнопку с днём или выберите день в поле.</div>
+        <div className="tk-field-note">Дата не выбрана</div>
       ) : early ? (
         <div className="tk-date-chosen tk-date-bad">{min === today ? 'Этот день уже прошёл — выберите сегодня или позже.' : 'Повторный выезд можно назначить на завтра или позже.'}</div>
       ) : full ? (
@@ -214,10 +214,10 @@ export function RescheduleDialog({ task, today, workdays, onDone, onCancel }: Di
     >
       <p className="tk-dialog-address">{task.address}</p>
       <p className="tk-line">
-        Сейчас {task.repeat ? 'повторный выезд' : 'выезд'} назначен на <b>{current ? dayFull(current, today) : 'дату, которая не указана'}</b>.
+        Сейчас {task.repeat_visit ? 'повторный выезд' : 'выезд'} назначен на <b>{current ? dayFull(current, today) : 'дату, которая не указана'}</b>.
       </p>
       <DateField label="Новая дата выезда" value={date} onChange={setDate} today={today} min={today} chips={nearChips(today, workdays)} workdays={workdays} busy={busy} />
-      {date !== '' && date === current && <p className="tk-field-note">Это та же дата. Чтобы перенести, выберите другой день.</p>}
+      {date !== '' && date === current && <p className="tk-field-note">Это текущая дата выезда</p>}
       <p className="tk-line">Заявка остаётся у вас. Перенос запишется в её историю.</p>
     </ConfirmDialog>
   );
@@ -310,7 +310,6 @@ export function NotSolvedDialog({ task, today, workdays, onDone, onCancel }: Dia
       textLabel="Что сделано и что должна исправить управляющая компания"
       textRequired
       textMinLength={5}
-      textPlaceholder="например: выдано предписание, управляющая компания должна заменить стояк"
       canConfirm={date !== '' && date >= min && !isFull(busy, date)}
       onCancel={onCancel}
       onConfirm={async (note) => {

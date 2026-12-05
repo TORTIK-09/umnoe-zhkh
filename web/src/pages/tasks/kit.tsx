@@ -2,6 +2,7 @@
 // выглядели одинаково. Правила — раздел «Требования к интерфейсу» спеки: крупно, словами,
 // цвет всегда с подписью, опасное — с подтверждением.
 import { useEffect, useId, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 import type { PortalUser } from '../../api';
@@ -210,52 +211,6 @@ export function Notice({
   return floating ? createPortal(<div className="tk tk-floating">{box}</div>, document.body) : box;
 }
 
-/**
- * Памятка «Что здесь делать»: три-четыре короткие строки, сворачивается.
- * `id` — своё имя для каждой вкладки: по нему запоминается, свёрнута ли памятка.
- */
-/** `startClosed` — памятка свёрнута, пока человек сам её не откроет (экран, где важнее список). */
-export function Hint({ id, title = 'Что здесь делать', lines, startClosed = false }: { id: string; title?: string; lines: ReactNode[]; startClosed?: boolean }) {
-  const key = `domovoy-tasks-hint:${id}`;
-  const [open, setOpen] = useState<boolean>(() => {
-    try {
-      const saved = window.localStorage.getItem(key);
-      // на телефоне памятка по умолчанию свёрнута: иначе она занимает весь первый экран
-      const phone = window.matchMedia('(max-width: 720px)').matches;
-      return saved ? saved !== 'closed' : !(startClosed || phone);
-    } catch {
-      return !startClosed;
-    }
-  });
-  const bodyId = useId();
-  const toggle = () => {
-    const next = !open;
-    setOpen(next);
-    try {
-      window.localStorage.setItem(key, next ? 'open' : 'closed');
-    } catch {
-      /* память браузера недоступна — памятка просто не запомнит состояние */
-    }
-  };
-  return (
-    <section className={`tk-hint${open ? '' : ' closed'}`}>
-      <div className="tk-hint-head">
-        <span className="tk-hint-title">{title}</span>
-        <BigButton variant="quiet" onClick={toggle} aria-expanded={open} aria-controls={bodyId}>
-          {open ? 'Свернуть памятку' : 'Показать памятку'}
-        </BigButton>
-      </div>
-      {open && (
-        <ol id={bodyId} className="tk-hint-list">
-          {lines.map((l, i) => (
-            <li key={i}>{l}</li>
-          ))}
-        </ol>
-      )}
-    </section>
-  );
-}
-
 // --- окна -----------------------------------------------------------------------
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -333,9 +288,9 @@ export function Dialog({
       >
         <div className="tk-dialog-head">
           <h2 id={titleId}>{title}</h2>
-          <BigButton variant="quiet" onClick={onClose}>
-            Закрыть окно
-          </BigButton>
+          <button type="button" className="tk-dialog-close" onClick={onClose} aria-label="Закрыть окно">
+            <X size={20} aria-hidden="true" />
+          </button>
         </div>
         <div className="tk-dialog-body">{children}</div>
         {footer && <div className="tk-dialog-foot">{footer}</div>}

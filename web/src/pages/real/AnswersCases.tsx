@@ -15,20 +15,17 @@ const EXCERPT = 420;
 
 const URGENCY_LABEL: Record<string, string> = { emergency: 'Авария', threat: 'Угроза' };
 
-/** Вкладки раздела «Контроль ответов» — общие для трёх страниц. */
-export function AnswersTabs() {
+export function AnswersHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <nav className="an-tabs" aria-label="Разделы контроля ответов">
-      <NavLink to="/answers" end className={({ isActive }) => (isActive ? 'on' : '')}>
-        Что нужно проверить
-      </NavLink>
-      <NavLink to="/answers/summary" className={({ isActive }) => (isActive ? 'on' : '')}>
-        Как отвечают ведомства
-      </NavLink>
-      <NavLink to="/answers/proof" className={({ isActive }) => (isActive ? 'on' : '')}>
-        Насколько можно верить разбору
-      </NavLink>
-    </nav>
+    <header className="an-header">
+      <h1>{title}</h1>
+      {children && <p className="an-lead">{children}</p>}
+      <nav className="an-tabs" aria-label="Разделы контроля ответов">
+        <NavLink to="/answers" end>Случаи для проверки</NavLink>
+        <NavLink to="/answers/summary">Сводка по ответам</NavLink>
+        <NavLink to="/answers/proof">Качество разбора</NavLink>
+      </nav>
+    </header>
   );
 }
 
@@ -114,6 +111,26 @@ function LongText({ text, quote, empty }: { text: string; quote?: string | null;
   );
 }
 
+function CaseAnswer({ title, outcome, text, quote, children }: {
+  title: string;
+  outcome: AnswerOutcome | string | null | undefined;
+  text: string;
+  quote?: string | null;
+  children?: ReactNode;
+}) {
+  const missing = !text?.trim();
+  return (
+    <>
+      <div className="an-side-title">
+        {!(missing && outcome === 'empty') && <span className="an-cap">{title}</span>}
+        <span className="an-outcome">{outcomeLabel(outcome)}</span>
+      </div>
+      {children}
+      {!(missing && outcome === 'empty') && <LongText text={text} quote={quote} empty="Текст ответа отсутствует" />}
+    </>
+  );
+}
+
 function CaseCard({ it }: { it: CaseItem }) {
   const urgent = it.urgency ? URGENCY_LABEL[it.urgency] : null;
   const meta = [it.district, it.group_name, it.subject && it.subject !== it.group_name ? it.subject : null]
@@ -121,47 +138,49 @@ function CaseCard({ it }: { it: CaseItem }) {
     .join(' · ');
   const dateNote = answerDateNote(it);
   return (
-    <article className={`an-case an-case-${it.kind}`}>
+    <article className="an-case">
       <header className="an-case-head">
-        <span className={`an-kind an-kind-${it.kind}`}>{CASE_KIND_LABEL[it.kind] ?? 'Случай'}</span>
-        {urgent && <span className="an-urgent">{urgent}</span>}
-        {it.serial && <span className="an-tag">Повторную жалобу подал серийный заявитель</span>}
-        <Link className="an-address" to={`/house/${it.house_id}`}>
-          {it.address || `Дом № ${it.house_id}`}
-        </Link>
+        <div>
+          <h2>
+            <Link className="an-address" to={`/house/${it.house_id}`}>
+              {it.address || `Дом № ${it.house_id}`}
+            </Link>
+          </h2>
+          {meta && <p className="an-meta">{meta}</p>}
+        </div>
+        <div className="an-case-status">
+          <span className={`an-kind an-kind-${it.kind}`}>{CASE_KIND_LABEL[it.kind] ?? 'Случай'}</span>
+          {urgent && <span className="an-urgent">{urgent}</span>}
+        </div>
       </header>
-      {meta && <div className="an-meta">{meta}</div>}
       <p className="an-verdict">{verdict(it)}</p>
+      {it.serial && <p className="an-muted">Повторную жалобу подал серийный заявитель.</p>}
 
-      <div className="an-pair">
-        <section className="an-side" aria-label="Первое обращение и ответ">
-          <h3>
-            Обращение № {it.first_appeal_id} от {fmtDateLong(it.first_date)}
-          </h3>
-          <LongText text={it.first_text} empty="Текста обращения в данных нет." />
-          <div className="an-side-title">
-            <span className="an-cap">Ответ{it.agency ? `: ${it.agency}` : ' ведомства'}</span>
-            <span className="an-outcome">{outcomeLabel(it.first_outcome)}</span>
-          </div>
-          {it.due_date && <div className="an-due">Срок обещания: до {fmtDateLong(it.due_date)}</div>}
-          {it.kind === 'open_promise' && <div className="an-due">Срок в ответе не назван</div>}
-          <LongText text={it.first_answer} quote={it.first_evidence} empty="Ответа на это обращение в данных нет." />
-          {dateNote && <p className="an-muted">{dateNote}</p>}
-        </section>
+      <details className="an-case-details">
+        <summary>Обращения и ответы</summary>
+        <div className="an-pair">
+          <section className="an-side" aria-label="Первое обращение и ответ">
+            <h3>
+              Обращение № {it.first_appeal_id} от {fmtDateLong(it.first_date)}
+            </h3>
+            <LongText text={it.first_text} empty="Текста обращения в данных нет." />
+            <CaseAnswer title={it.agency ? `Ответ: ${it.agency}` : 'Ответ ведомства'} outcome={it.first_outcome} text={it.first_answer} quote={it.first_evidence}>
+              {it.due_date && <div className="an-due">Срок обещания: до {fmtDateLong(it.due_date)}</div>}
+              {it.kind === 'open_promise' && <div className="an-due">Срок в ответе не назван</div>}
+            </CaseAnswer>
+            {dateNote && <p className="an-muted">{dateNote}</p>}
+          </section>
 
-        <section className="an-side" aria-label="Повторная жалоба">
-          <h3>
-            {it.kind === 'ping_pong' ? 'Следующее обращение' : 'Повторная жалоба'} № {it.next_appeal_id} от{' '}
-            {fmtDateLong(it.next_date)}
-          </h3>
-          <LongText text={it.next_text} empty="Текста обращения в данных нет." />
-          <div className="an-side-title">
-            <span className="an-cap">Ответ на неё</span>
-            <span className="an-outcome">{outcomeLabel(it.next_outcome)}</span>
-          </div>
-          <LongText text={it.next_answer} quote={it.next_evidence} empty="Ответа на эту жалобу в данных нет." />
-        </section>
-      </div>
+          <section className="an-side" aria-label="Повторная жалоба">
+            <h3>
+              {it.kind === 'ping_pong' ? 'Следующее обращение' : 'Повторная жалоба'} № {it.next_appeal_id} от{' '}
+              {fmtDateLong(it.next_date)}
+            </h3>
+            <LongText text={it.next_text} empty="Текста обращения в данных нет." />
+            <CaseAnswer title="Ответ" outcome={it.next_outcome} text={it.next_answer} quote={it.next_evidence} />
+          </section>
+        </div>
+      </details>
     </article>
   );
 }
@@ -216,81 +235,79 @@ export function AnswersCases() {
 
   return (
     <div className="page an">
-      <AnswersTabs />
-      <h1>Что нужно проверить</h1>
-      <p className="an-lead">
-        Здесь собраны случаи, когда ответ ведомства не закрыл вопрос: пообещали и не сделали, сообщили «устранено», а
-        жители пишут снова, обращение переадресуют по кругу или ответа по существу не было. Слева — первое обращение и
-        ответ, справа — повторная жалоба.
-      </p>
+      <AnswersHeader title="Случаи для проверки" />
 
-      <div className="an-filters">
-        <label className="an-field">
-          <span>Вид случая</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">Все виды</option>
-            {CASE_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {CASE_KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="an-field">
-          <span>Ведомство</span>
-          <select value={agency} onChange={(e) => set(setAgency)(e.target.value)}>
-            <option value="">Все ведомства</option>
-            {arr(f?.agencies).map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="an-field">
-          <span>Округ</span>
-          <select value={municipality} onChange={(e) => set(setMunicipality)(e.target.value)}>
-            <option value="">Все округа</option>
-            {arr(f?.municipalities).map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="an-field">
-          <span>Тема</span>
-          <select value={group} onChange={(e) => set(setGroup)(e.target.value)}>
-            <option value="">Все темы</option>
-            {arr(f?.groups).map((g) => (
-              <option key={g.code} value={g.code}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="an-check">
-          <input
-            type="checkbox"
-            checked={noSerial}
-            onChange={(e) => {
-              setNoSerial(e.target.checked);
-              setOffset(0);
-            }}
-          />
-          <span>Без серийных заявителей</span>
-        </label>
-        <div className="an-filters-actions">
-          <button type="button" className="btn" onClick={() => query.reload()}>
-            Обновить список
-          </button>
-          {filtered && (
-            <button type="button" className="btn" onClick={reset}>
-              Сбросить фильтры
-            </button>
-          )}
+      <section className="an-filters" aria-label="Фильтры случаев">
+        <div className="an-filter-fields">
+          <label className="an-field">
+            <span>Вид случая</span>
+            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">Все виды</option>
+              {CASE_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {CASE_KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="an-field">
+            <span>Ведомство</span>
+            <select value={agency} onChange={(e) => set(setAgency)(e.target.value)}>
+              <option value="">Все ведомства</option>
+              {arr(f?.agencies).map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="an-field">
+            <span>Округ</span>
+            <select value={municipality} onChange={(e) => set(setMunicipality)(e.target.value)}>
+              <option value="">Все округа</option>
+              {arr(f?.municipalities).map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="an-field">
+            <span>Тема</span>
+            <select value={group} onChange={(e) => set(setGroup)(e.target.value)}>
+              <option value="">Все темы</option>
+              {arr(f?.groups).map((g) => (
+                <option key={g.code} value={g.code}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      </div>
+        <div className="an-filters-footer">
+          <label className="an-check">
+            <input
+              type="checkbox"
+              checked={noSerial}
+              onChange={(e) => {
+                setNoSerial(e.target.checked);
+                setOffset(0);
+              }}
+            />
+            <span>Без серийных заявителей</span>
+          </label>
+          <div className="an-filters-actions">
+            <button type="button" className="btn" onClick={() => query.reload()}>
+              Обновить список
+            </button>
+            {filtered && (
+              <button type="button" className="btn" onClick={reset}>
+                Сбросить фильтры
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
       {filters.error && <p className="an-muted">Не удалось загрузить списки для фильтров: {filters.error}</p>}
 
       <Async q={query} rows={8}>
@@ -303,7 +320,7 @@ export function AnswersCases() {
                 title="Случаев не найдено"
                 text={
                   filtered
-                    ? 'По выбранным фильтрам случаев нет. Попробуйте сбросить фильтры.'
+                    ? 'По выбранным фильтрам случаев нет.'
                     : 'На ваших территориях таких случаев нет.'
                 }
               />

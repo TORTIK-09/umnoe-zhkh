@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { api } from './api';
 import type { Meta, Mode } from './api';
 import { addDays, clampDate, type Theme } from './lib';
+import { useTheme } from './theme';
 
 export interface AppState {
   meta: Meta;
@@ -20,7 +21,6 @@ export interface AppState {
   speed: number;
   setSpeed: (s: number) => void;
   theme: Theme;
-  toggleTheme: () => void;
   topicName: (code: string | null | undefined) => string;
 }
 
@@ -31,10 +31,6 @@ export function useApp(): AppState {
   return v;
 }
 
-function initialTheme(): Theme {
-  const t = document.documentElement.dataset.theme;
-  return t === 'dark' ? 'dark' : 'light';
-}
 function stored(key: string): string | null {
   try {
     return window.sessionStorage.getItem(key);
@@ -50,44 +46,11 @@ function store(key: string, value: string) {
   }
 }
 
-export function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(initialTheme);
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
-  useEffect(() => {
-    // следуем за системной темой, пока пользователь не выбрал сам
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => {
-      let chosen: string | null = null;
-      try {
-        chosen = window.localStorage.getItem('domovoy-theme');
-      } catch {
-        chosen = null;
-      }
-      if (chosen !== 'light' && chosen !== 'dark') setTheme(e.matches ? 'dark' : 'light');
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  const toggle = useCallback(() => {
-    setTheme((t) => {
-      const n: Theme = t === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem('domovoy-theme', n);
-      } catch {
-        /* не критично */
-      }
-      return n;
-    });
-  }, []);
-  return [theme, toggle];
-}
-
 const DEBOUNCE_MS = 220;
 const TICK_MS = 650;
 
-export function AppProvider({ meta, theme, toggleTheme, children }: { meta: Meta; theme: Theme; toggleTheme: () => void; children: ReactNode }) {
+export function AppProvider({ meta, children }: { meta: Meta; children: ReactNode }) {
+  const { theme } = useTheme();
   const min = meta.date_min;
   const max = meta.date_max;
   const [liveDate, setLive] = useState<string>(() => {
@@ -157,8 +120,8 @@ export function AppProvider({ meta, theme, toggleTheme, children }: { meta: Meta
   );
 
   const value = useMemo<AppState>(
-    () => ({ meta, date, liveDate, setDate, shift, mode, setMode, playing, setPlaying, speed, setSpeed, theme, toggleTheme, topicName }),
-    [meta, date, liveDate, setDate, shift, mode, setMode, playing, speed, theme, toggleTheme, topicName],
+    () => ({ meta, date, liveDate, setDate, shift, mode, setMode, playing, setPlaying, speed, setSpeed, theme, topicName }),
+    [meta, date, liveDate, setDate, shift, mode, setMode, playing, speed, theme, topicName],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

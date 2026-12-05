@@ -825,6 +825,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, params?: 
 
 export interface RankingQuery {
   date?: string;
+  q?: string;
   district?: string;
   uk_id?: string;
   topic?: string;
@@ -835,6 +836,7 @@ export interface RankingQuery {
 }
 export interface AppealsQuery {
   date?: string;
+  appeal_id?: number;
   channel?: string;
   topic?: string;
   uncertain?: boolean;
@@ -880,8 +882,7 @@ export const api = {
 
   // --- Авторизация, капча, восстановление пароля, профиль, портал жителя, кабинет работника и админ-панель ---
   getCaptcha: () => request<CaptchaChallenge>('GET', '/auth/captcha'),
-  loginState: (email: string) => request<{ captcha: boolean }>('POST', '/auth/login-state', undefined, { email }),
-  authLogin: (body: { email: string; password: string; captcha_id: string; captcha_answer: string }) =>
+  authLogin: (body: { email: string; password: string }) =>
     request<{ token: string; user: PortalUser }>('POST', '/auth/login', undefined, body),
   authRegister: (body: {
     email: string;

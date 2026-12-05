@@ -3,29 +3,7 @@ import type { FormEvent } from 'react';
 import { api } from '../api';
 import type { HouseDirectoryItem, PortalComplaint, PortalEmail, PortalUser } from '../api';
 import { Card } from '../ui';
-
-const EXAMPLES = [
-  {
-    label: 'Холодные батареи в подъезде',
-    topic: 'heating',
-    text: 'В первом подъезде уже четвёртый день ледяные батареи, стояк отопления завоздушен, в квартире 14 градусов. УК на звонки не реагирует.',
-  },
-  {
-    label: 'Течь кровли на верхнем этаже',
-    topic: 'roof',
-    text: 'На верхнем этаже сильно протекает крыша после дождя, мокрый потолок в подъезде и квартире, вода капает на электрощиток.',
-  },
-  {
-    label: 'Затопление подвала и запах канализации',
-    topic: 'sewer',
-    text: 'В подвале дома прорвало канализационную трубу, стоит вода и сильный запах нечистот по всему первому этажу уже три дня.',
-  },
-  {
-    label: 'Не работает лифт',
-    topic: 'elevator',
-    text: 'Лифт во 2 подъезде не работает уже вторые сутки, двери заедает, пожилые жильцы не могут подняться на верхние этажи.',
-  },
-];
+import './account-desk.css';
 
 export function CitizenPortal({
   user,
@@ -140,45 +118,14 @@ export function CitizenPortal({
   };
 
   return (
-    <div className="portal-page">
-      {activeMail && (
-        <div className="mail-banner card">
-          <div className="mail-banner-head">
-            <div>
-              <span className="chip chip-status" style={{ '--c': 'var(--ok)' } as React.CSSProperties}>
-                <i /> Письмо доставлено
-              </span>
-              <b style={{ marginLeft: '0.6rem' }}>{activeMail.subject}</b>
-            </div>
-            <button
-              type="button"
-              className="btn btn-small"
-              onClick={() => {
-                setActiveMail(null);
-                onClearInitialMail?.();
-              }}
-            >
-              Скрыть письмо
-            </button>
-          </div>
-          <div className="mail-banner-meta num">
-            <span>
-              От: <b>{activeMail.from_email}</b>
-            </span>
-            <span>
-              Кому: <b>{activeMail.to_email}</b>
-            </span>
-            <span>Время: {activeMail.created_at.replace('T', ' ')}</span>
-            <span className="muted">{activeMail.smtp_info}</span>
-          </div>
-          <pre className="mail-preview-text">{activeMail.body_text}</pre>
-        </div>
-      )}
-
-      <div className="portal-grid">
-        {intake ? (
+    <div className="portal-page citizen-desk">
+      <header className="staff-profile-heading">
+        <h1>Мои обращения</h1>
+        {!intake && <p>Новые обращения принимают диспетчерская, электронная почта и портал обратной связи.</p>}
+      </header>
+      {intake && (
         <Card
-          title="Подать запрос / жалобу в систему «Домовой»"
+          title="Подать обращение"
           aside={<span className="hint">Уведомления с <b>anisim@anisim-site.ru</b></span>}
         >
           <form onSubmit={handleSubmit} className="portal-form">
@@ -193,7 +140,7 @@ export function CitizenPortal({
               <div className="form-row-2">
                 <input
                   type="text"
-                  placeholder="Поиск улицы или дома..."
+                  aria-label="Поиск по улице или дому"
                   value={houseQuery}
                   onChange={(e) => setHouseQuery(e.target.value)}
                 />
@@ -222,7 +169,6 @@ export function CitizenPortal({
                 <input
                   type="text"
                   required
-                  placeholder="Например: ул. Ленина, д. 12"
                   value={rawAddress}
                   onChange={(e) => setRawAddress(e.target.value)}
                 />
@@ -241,7 +187,7 @@ export function CitizenPortal({
               <div className="field">
                 <label>Категория обращения</label>
                 <select value={topic} onChange={(e) => setTopic(e.target.value)}>
-                  <option value="">Определить автоматически (NLP-классификатор «Домовой»)</option>
+                  <option value="">Определить автоматически</option>
                   <option value="heating">Отопление</option>
                   <option value="hot_water">Горячая вода</option>
                   <option value="cold_water">Холодная вода</option>
@@ -260,7 +206,6 @@ export function CitizenPortal({
                 <label>Контактный телефон</label>
                 <input
                   type="text"
-                  placeholder="+7 (900) 000-00-00"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
@@ -272,26 +217,9 @@ export function CitizenPortal({
               <textarea
                 rows={4}
                 required
-                placeholder="Подробно опишите проблему, где она находится и как давно продолжается..."
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
-              <div className="example-pills">
-                <span className="hint">Быстрый пример:</span>
-                {EXAMPLES.map((ex) => (
-                  <button
-                    key={ex.label}
-                    type="button"
-                    className="pill-btn"
-                    onClick={() => {
-                      setText(ex.text);
-                      setTopic('');
-                    }}
-                  >
-                    {ex.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             <div className="form-actions">
@@ -305,75 +233,28 @@ export function CitizenPortal({
             </div>
           </form>
         </Card>
-        ) : (
-          <Card title="Приём жалоб через портал отключён">
-            <p className="hint" style={{ margin: 0 }}>
-              Система собирает обращения из существующих каналов — портала обратной связи, диспетчерской, почты — и
-              не принимает их сама. Подайте обращение через один из этих каналов; ранее поданные жалобы и ответы на
-              них остаются ниже.
-            </p>
-          </Card>
-        )}
-
-        <Card
-          title={`Письма на почту (${user.email})`}
-          aside={<span className="num muted">От: anisim@anisim-site.ru</span>}
-        >
-          {emails.length === 0 ? (
-            <div className="muted" style={{ padding: '1rem 0' }}>
-              Писем пока нет. При регистрации, подаче жалобы и после её исправления работником письма появляются здесь и
-              отправляются на вашу почту.
-            </div>
-          ) : (
-            <div className="email-list">
-              {emails.map((m) => (
-                <div
-                  key={m.email_id}
-                  className={`email-item${activeMail?.email_id === m.email_id ? ' active' : ''}`}
-                  onClick={() => setActiveMail(m)}
-                >
-                  <div className="email-item-top">
-                    <span className={`mail-kind kind-${m.kind}`}>
-                      {m.kind === 'registration'
-                        ? 'Регистрация'
-                        : m.kind === 'complaint_resolved'
-                          ? 'Исправлено'
-                          : 'Жалоба принята'}
-                    </span>
-                    <span className="num muted">{m.created_at.replace('T', ' ')}</span>
-                  </div>
-                  <div className="email-item-subj">{m.subject}</div>
-                  <div className="email-item-from num">
-                    От: {m.from_email} → {m.to_email}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      </div>
+      )}
 
       <Card
-        title={`Мои поданные жалобы (${complaints.length})`}
+        title={`Список обращений (${complaints.length})`}
         aside={
           <button type="button" className="btn btn-small" onClick={() => loadData(false)}>
-            Обновить статус
+            Обновить список
           </button>
         }
       >
         {loading ? (
           <div className="muted">Загрузка ваших обращений…</div>
         ) : complaints.length === 0 ? (
-          <div className="muted">Вы ещё не подавали жалоб. Заполните форму выше, чтобы отправить обращение в систему.</div>
+          <div className="muted">У вас пока нет обращений.</div>
         ) : (
           <div className="complaints-list">
             {complaints.map((c) => (
-              <div key={c.complaint_id} className={`complaint-card status-${c.status}`}>
+              <article key={c.complaint_id} className={`complaint-card status-${c.status}`}>
                 <div className="complaint-head">
                   <div className="complaint-ids">
-                    <span className="num strong">Жалоба №{c.complaint_id}</span>
-                    <span className="num muted">Реестр Домового #{c.appeal_id}</span>
-                    <span className="chip chip-plain small">{c.topic_name}</span>
+                    <h3>{c.topic_name || 'Обращение'}</h3>
+                    <span className="num muted">№ {c.complaint_id} · В реестре № {c.appeal_id}</span>
                   </div>
                   <span
                     className="chip chip-status"
@@ -393,7 +274,7 @@ export function CitizenPortal({
                   {c.entrance ? ` · подъезд ${c.entrance}` : ''}
                   {c.apartment ? ` · кв. ${c.apartment}` : ''}
                   <span className="num muted" style={{ marginLeft: '0.8rem' }}>
-                    Подана: {c.created_at.replace('T', ' ')}
+                    Подано {c.created_at.replace('T', ' ')}
                   </span>
                 </div>
                 <div className="complaint-text">{c.text}</div>
@@ -410,11 +291,79 @@ export function CitizenPortal({
                     <div>{c.resolution_note}</div>
                   </div>
                 )}
-              </div>
+              </article>
             ))}
           </div>
         )}
       </Card>
+
+      <details className="staff-profile-panel staff-security citizen-inbox" open={activeMail ? true : undefined}>
+        <summary>Письма и уведомления ({emails.length})</summary>
+        {activeMail && (
+          <div className="mail-banner card">
+            <div className="mail-banner-head">
+              <div>
+                <span className="chip chip-status" style={{ '--c': 'var(--ok)' } as React.CSSProperties}>
+                  <i /> Письмо
+                </span>
+                <b style={{ marginLeft: '0.6rem' }}>{activeMail.subject}</b>
+              </div>
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => {
+                  setActiveMail(null);
+                  onClearInitialMail?.();
+                }}
+              >
+                Скрыть письмо
+              </button>
+            </div>
+            <div className="mail-banner-meta num">
+              <span>
+                От: <b>{activeMail.from_email}</b>
+              </span>
+              <span>
+                Кому: <b>{activeMail.to_email}</b>
+              </span>
+              <span>Время: {activeMail.created_at.replace('T', ' ')}</span>
+              <span className="muted">{activeMail.smtp_info}</span>
+            </div>
+            <pre className="mail-preview-text">{activeMail.body_text}</pre>
+          </div>
+        )}
+          {emails.length === 0 ? (
+            <div className="muted" style={{ padding: '1rem 0' }}>
+              Писем пока нет.
+            </div>
+          ) : (
+            <div className="email-list">
+              {emails.map((m) => (
+                <button
+                  type="button"
+                  key={m.email_id}
+                  className={`email-item${activeMail?.email_id === m.email_id ? ' active' : ''}`}
+                  onClick={() => setActiveMail(m)}
+                >
+                  <span className="email-item-top">
+                    <span className={`mail-kind kind-${m.kind}`}>
+                      {m.kind === 'registration'
+                        ? 'Регистрация'
+                        : m.kind === 'complaint_resolved'
+                          ? 'Исправлено'
+                          : 'Жалоба принята'}
+                    </span>
+                    <span className="num muted">{m.created_at.replace('T', ' ')}</span>
+                  </span>
+                  <span className="email-item-subj">{m.subject}</span>
+                  <span className="email-item-from num">
+                    От: {m.from_email} → {m.to_email}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+      </details>
     </div>
   );
 }

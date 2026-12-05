@@ -34,7 +34,7 @@ function Cluster({ c }: { c: NewTopic }) {
     <article className="cluster card">
       <header className="cluster-head">
         <div>
-          <div className="cluster-cap">{shown ? 'Тема названа оператором' : 'Возможная новая тема'}</div>
+          <div className="cluster-cap">{shown ? 'Названная тема' : 'Возможная новая тема'}</div>
           <h2 className={shown ? '' : 'unnamed'}>{shown || 'Без названия'}</h2>
         </div>
         <div className="cluster-nums">
@@ -85,21 +85,21 @@ function Cluster({ c }: { c: NewTopic }) {
               void submit();
             }}
           >
-            <input className="input" placeholder="Название темы, например «Умные домофоны»" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label="Название темы" />
+            <input className="input" placeholder="Название темы" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} aria-label="Название темы" />
             <button className="btn btn-primary" type="submit" disabled={!name.trim() || busy}>
               {busy ? 'Сохраняем…' : 'Назвать тему'}
             </button>
             {shown && (
               <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)}>
-                отмена
+                Отмена
               </button>
             )}
           </form>
         ) : (
           <div className="named">
-            <span className="msg-ok">Название сохранено — группа будет показываться под этим именем.</span>
+            <span className="msg-ok">Название сохранено</span>
             <button className="btn btn-ghost btn-small" onClick={() => setEditing(true)}>
-              переименовать
+              Переименовать
             </button>
           </div>
         )}
@@ -131,7 +131,7 @@ function Clusters({ list }: { list: NewTopic[] }) {
     <>
       {rest.length > 0 && (
         <div className="clusters-cap hint">
-          Показаны названные и самые крупные растущие группы: от {BIG_SIZE} обращений и рост от {BIG_GROWTH} за 30 дней. Всего групп на эту дату: <b className="num">{fmtNum(list.length)}</b>.
+          Всего групп <b className="num">{fmtNum(list.length)}</b>. Сначала названные и крупные.
         </div>
       )}
       <div className="clusters">
@@ -164,11 +164,10 @@ export function NewTopics() {
   const q = useApi<NewTopic[]>(() => api.newTopics(date), [date]);
   return (
     <div className="page page-topics">
-      <div className="toolbar">
+      <header className="work-page-heading">
         <h1>Новые темы</h1>
-        <span className="hint toolbar-lead">Обращения, в которых классификатор не уверен, группируются по сходству. Устойчивая растущая группа — кандидат в новую тему словаря.</span>
-      </div>
-      <Async q={q} rows={8} isEmpty={(d) => arr(d).length === 0} emptyTitle="Новых тем не найдено" emptyText="На эту дату нет устойчивых групп обращений вне словаря. Сдвиньте дату вперёд — группы появляются по мере накопления обращений.">
+      </header>
+      <Async q={q} rows={8} isEmpty={(d) => arr(d).length === 0} emptyTitle="Новых тем не найдено" emptyText="На эту дату нет устойчивых групп обращений вне словаря.">
         {(list) => <Clusters list={arr(list)} />}
       </Async>
     </div>

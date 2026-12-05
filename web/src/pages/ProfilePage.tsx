@@ -3,7 +3,9 @@ import type { FormEvent } from 'react';
 import { api } from '../api';
 import type { HouseDirectoryItem, PortalUser } from '../api';
 import { PasswordInput } from '../LegalDocs';
-import { Card } from '../ui';
+import { useTheme } from '../theme';
+import { Segmented } from '../ui';
+import './account-desk.css';
 
 export function ProfilePage({
   user,
@@ -12,6 +14,8 @@ export function ProfilePage({
   user: PortalUser;
   onUserUpdated: (updated: PortalUser) => void;
 }) {
+  const { theme, setTheme } = useTheme();
+  const staff = user.role === 'worker';
   const [fullName, setFullName] = useState(user.full_name || '');
   const [email, setEmail] = useState(user.email || '');
   const [phone, setPhone] = useState(user.phone || '');
@@ -38,6 +42,7 @@ export function ProfilePage({
   const [pwSaving, setPwSaving] = useState(false);
 
   useEffect(() => {
+    if (staff) return;
     let active = true;
     api
       .housesDirectory(houseQuery, 50)
@@ -48,7 +53,7 @@ export function ProfilePage({
     return () => {
       active = false;
     };
-  }, [houseQuery]);
+  }, [houseQuery, staff]);
 
   useEffect(() => {
     if (!savedToast) return;
@@ -77,7 +82,7 @@ export function ProfilePage({
       });
       setEmailPassword('');
       onUserUpdated(res.user);
-      setSavedToast('Настройки профиля успешно сохранены.');
+      setSavedToast('Профиль сохранён.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось сохранить профиль');
     } finally {
@@ -102,7 +107,7 @@ export function ProfilePage({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setSavedToast('Пароль вашей учётной записи успешно изменён.');
+      setSavedToast('Пароль изменён.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка при смене пароля');
     } finally {
@@ -110,220 +115,146 @@ export function ProfilePage({
     }
   };
 
+  const passwordForm = (
+    <form onSubmit={handleChangePassword} className="portal-form">
+      <div className="field">
+        <label htmlFor="profile-current-password">Текущий пароль</label>
+        <PasswordInput id="profile-current-password" required autoComplete="current-password" value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="profile-new-password">Новый пароль (минимум 8 символов)</label>
+        <PasswordInput id="profile-new-password" required minLength={8} autoComplete="new-password" value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="profile-confirm-password">Повторите новый пароль</label>
+        <PasswordInput id="profile-confirm-password" required minLength={8} autoComplete="new-password" value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)} />
+      </div>
+      <div className="form-actions">
+        <button type="submit" className="btn btn-primary" disabled={pwSaving}>
+          {pwSaving ? 'Сохранение…' : 'Сохранить новый пароль'}
+        </button>
+      </div>
+    </form>
+  );
+
+  const territories = staff ? user.district?.split(';').map((part) => part.trim()).filter(Boolean).join(', ') : undefined;
+
   return (
-    <div className="portal-page">
-      {error && (
-        <div className="auth-error" role="alert">
-          {error}
-        </div>
-      )}
-      {savedToast && (
-        <div className="mail-banner card" style={{ padding: '0.85rem 1.15rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <b style={{ color: 'var(--ok)' }}>✓ {savedToast}</b>
-            <button type="button" className="btn btn-small" onClick={() => setSavedToast(null)}>
-              Закрыть
+    <section className={staff ? 'staff-profile' : 'staff-profile workspace-profile'}>
+      <header className="staff-profile-heading">
+        <h1>Профиль</h1>
+        <p>{user.role_label}{territories && ` · ${territories}`}</p>
+      </header>
+      {error && <div className="auth-error" role="alert">{error}</div>}
+      {savedToast && <p className="staff-profile-success" role="status">{savedToast}</p>}
+
+      <section className="staff-profile-panel">
+        <h2>Контактные данные</h2>
+        <form onSubmit={handleSaveProfile} className="portal-form">
+          <label className="field">
+            <span>ФИО</span>
+            <input required autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          </label>
+          <div className="form-row-2">
+            <label className="field">
+              <span>Электронная почта</span>
+              <input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Телефон</span>
+              <input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </label>
+          </div>
+          {emailChanged && (
+            <div className="field">
+              <label htmlFor="profile-email-password">Текущий пароль для смены почты</label>
+              <PasswordInput id="profile-email-password" required autoComplete="current-password" value={emailPassword}
+                onChange={(e) => setEmailPassword(e.target.value)} />
+            </div>
+          )}
+
+          {!staff && (
+            <details className="profile-extra">
+              <summary>Дополнительные данные</summary>
+              <div className="portal-form">
+                <div className="form-row-2">
+                  <label className="field">
+                    <span>Район или подразделение</span>
+                    <input value={district} onChange={(e) => setDistrict(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>О себе</span>
+                    <input value={bio} onChange={(e) => setBio(e.target.value)} />
+                  </label>
+                </div>
+                <div className="form-row-2">
+                  <label className="field">
+                    <span>Поиск по улице</span>
+                    <input type="search" value={houseQuery} onChange={(e) => setHouseQuery(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Дом из справочника</span>
+                    <select value={houseId ?? ''} onChange={(e) => {
+                      const id = e.target.value ? Number(e.target.value) : null;
+                      setHouseId(id);
+                      const found = houses.find((house) => house.house_id === id);
+                      if (found) setAddress(found.address);
+                    }}>
+                      <option value="">Выберите дом</option>
+                      {houses.map((house) => (
+                        <option key={house.house_id} value={house.house_id}>
+                          {house.address} ({house.district})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="form-row-3">
+                  <label className="field">
+                    <span>Адрес</span>
+                    <input value={address} onChange={(e) => setAddress(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Подъезд</span>
+                    <input type="number" min={1} max={30} value={entrance} onChange={(e) => setEntrance(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Квартира</span>
+                    <input type="number" min={1} max={1000} value={apartment} onChange={(e) => setApartment(e.target.value)} />
+                  </label>
+                </div>
+              </div>
+            </details>
+          )}
+
+          {!staff && (
+            <label className="checkbox-line profile-notify">
+              <input type="checkbox" checked={notifyEmail} onChange={(e) => setNotifyEmail(e.target.checked)} />
+              <span>Получать на почту уведомления об обращениях</span>
+            </label>
+          )}
+
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Сохранение…' : 'Сохранить профиль'}
             </button>
           </div>
-        </div>
-      )}
-
-      <div className="portal-grid">
-        <Card
-          title="Личный профиль и настройка данных"
-          aside={
-            <span className="chip chip-status small" style={{ '--c': 'var(--accent)' } as React.CSSProperties}>
-              <i /> {user.role_label} · ID #{user.user_id}
-            </span>
-          }
-        >
-          <form onSubmit={handleSaveProfile} className="portal-form">
-            <div className="form-row-2">
-              <div className="field">
-                <label>ФИО / Имя пользователя *</label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Иванов Иван Иванович"
-                />
-              </div>
-              <div className="field">
-                <label>Электронная почта (E-mail / Логин) *</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="user@anisim-site.ru"
-                />
-              </div>
-              {emailChanged && (
-                <div className="field">
-                  <label>Текущий пароль (нужен для смены почты) *</label>
-                  <input
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={emailPassword}
-                    onChange={(e) => setEmailPassword(e.target.value)}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="form-row-2">
-              <div className="field">
-                <label>Контактный телефон</label>
-                <input
-                  type="text"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+7 (900) 000-00-00"
-                />
-              </div>
-              <div className="field">
-                <label>Район / подразделение (г. Калининград)</label>
-                <input
-                  type="text"
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  placeholder="Например: Центральный район"
-                />
-              </div>
-            </div>
-
-            <div className="field">
-              <label>Должность / О себе / Примечание</label>
-              <input
-                type="text"
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                placeholder="Например: Собственник квартиры / Инженер аварийной службы"
-              />
-            </div>
-
-            <div className="field">
-              <label>Мой дом в г. Калининград (подставляется по умолчанию при подаче жалоб)</label>
-              <div className="form-row-2">
-                <input
-                  type="text"
-                  placeholder="Поиск дома по улице в Калининграде..."
-                  value={houseQuery}
-                  onChange={(e) => setHouseQuery(e.target.value)}
-                />
-                <select
-                  value={houseId ?? ''}
-                  onChange={(e) => {
-                    const id = e.target.value ? Number(e.target.value) : null;
-                    setHouseId(id);
-                    const found = houses.find((h) => h.house_id === id);
-                    if (found) setAddress(found.address);
-                  }}
-                >
-                  <option value="">Выберите дом из справочника</option>
-                  {houses.map((h) => (
-                    <option key={h.house_id} value={h.house_id}>
-                      {h.address} ({h.district})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="form-row-3">
-              <div className="field">
-                <label>Адрес</label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="ул. Ленина, д. 10"
-                />
-              </div>
-              <div className="field">
-                <label>Подъезд</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={entrance}
-                  onChange={(e) => setEntrance(e.target.value)}
-                  placeholder="1"
-                />
-              </div>
-              <div className="field">
-                <label>Квартира</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  value={apartment}
-                  onChange={(e) => setApartment(e.target.value)}
-                  placeholder="14"
-                />
-              </div>
-            </div>
-
-            <div className="complaint-reg-box">
-              <label className="checkbox-line">
-                <input
-                  type="checkbox"
-                  checked={notifyEmail}
-                  onChange={(e) => setNotifyEmail(e.target.checked)}
-                />
-                <span>Получать почтовые уведомления о статусе заявок с anisim@anisim-site.ru</span>
-              </label>
-            </div>
-
-            <div className="form-actions">
-              <button type="submit" className="btn btn-primary" disabled={saving}>
-                {saving ? 'Сохранение…' : 'Сохранить настройки профиля'}
-              </button>
-            </div>
-          </form>
-        </Card>
-
-        <Card title="Безопасность и смена пароля" aside={<span className="hint">Защита учётной записи</span>}>
-          <form onSubmit={handleChangePassword} className="portal-form">
-            <div className="field">
-              <label>Текущий пароль *</label>
-              <PasswordInput
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Введите текущий пароль"
-              />
-            </div>
-            <div className="field">
-              <label>Новый пароль (минимум 8 символов) *</label>
-              <PasswordInput
-                required
-                minLength={8}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Введите новый пароль"
-              />
-            </div>
-            <div className="field">
-              <label>Повторите новый пароль *</label>
-              <PasswordInput
-                required
-                minLength={8}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Повторите новый пароль"
-              />
-            </div>
-            <div className="form-actions">
-              <button type="submit" className="btn btn-primary" disabled={pwSaving}>
-                {pwSaving ? 'Обновление пароля…' : 'Сохранить новый пароль'}
-              </button>
-            </div>
-          </form>
-        </Card>
-      </div>
-    </div>
+        </form>
+      </section>
+      <details className="staff-profile-panel staff-security">
+        <summary>Сменить пароль</summary>
+        {passwordForm}
+      </details>
+      <section className="staff-profile-panel staff-profile-appearance">
+        <h2>Оформление</h2>
+        <Segmented label="Тема оформления" value={theme} onChange={setTheme} options={[
+          { value: 'light', label: 'Светлая' },
+          { value: 'dark', label: 'Тёмная' },
+        ]} />
+      </section>
+    </section>
   );
 }

@@ -7,6 +7,7 @@ import { Card, Segmented } from '../ui';
 import { useApp } from '../state';
 import { DistrictChecks, UserDistrictEditor, districtGroups, useInspectorDistricts } from './tasks/InspectorDistricts';
 import { loadApi } from './tasks/loadApi';
+import './account-desk.css';
 
 /** Закрепление территорий за инспектором или работником. Пусто — вся область. */
 function TerritoryEditor({ user, all, onSaved }: { user: PortalUser; all: string[]; onSaved: (u: PortalUser) => void }) {
@@ -43,10 +44,12 @@ function TerritoryEditor({ user, all, onSaved }: { user: PortalUser; all: string
   );
 }
 
-/** part: 'users' — учётные записи; 'mail' — настройки почты и журнал писем (страница «Настройки системы»). */
-export function AdminUsersPage({ part = 'users' }: { part?: 'users' | 'mail' }) {
+export function AdminUsersPage({ part }: { part?: 'users' | 'mail' } = {}) {
   const { meta } = useApp();
   const allDistricts = meta.all_districts ?? meta.districts ?? [];
+  const [selectedSection, setSection] = useState<'users' | 'mail'>('users');
+  const section = part ?? selectedSection;
+  const [showCreate, setShowCreate] = useState(false);
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
   const [users, setUsers] = useState<PortalUser[]>([]);
   const [emails, setEmails] = useState<PortalEmail[]>([]);
@@ -183,6 +186,19 @@ export function AdminUsersPage({ part = 'users' }: { part?: 'users' | 'mail' }) 
 
   return (
     <div className="admin-page">
+      {!part && <header className="staff-profile-heading account-desk-header">
+        <h1>Пользователи и почта</h1>
+        {section === 'users' && (
+          <button type="button" className={showCreate ? 'btn' : 'btn btn-primary'} aria-expanded={showCreate}
+            aria-controls="admin-new-user" onClick={() => setShowCreate(!showCreate)}>
+            {showCreate ? 'Свернуть форму' : 'Добавить пользователя'}
+          </button>
+        )}
+      </header>}
+      {!part && <div className="account-desk-tabs">
+        <Segmented label="Разделы управления" value={section} onChange={setSection}
+          options={[{ value: 'users', label: 'Пользователи' }, { value: 'mail', label: 'Почта' }]} />
+      </div>}
       {error && (
         <div className="auth-error" role="alert">
           {error}
@@ -194,116 +210,285 @@ export function AdminUsersPage({ part = 'users' }: { part?: 'users' | 'mail' }) 
         </div>
       )}
 
-      <div className={part === 'users' ? '' : 'admin-part-mail'}>
-        {part === 'users' && (
+      <section className="account-desk-panel" hidden={section !== 'users'} aria-label="Пользователи">
+        <div id="admin-new-user" className="account-desk-form" hidden={!showCreate}>
+          <Card
+            title="Новая учётная запись"
+          >
+            <form onSubmit={handleCreateUser} className="portal-form">
+              <div className="form-row-2">
+                <div className="field">
+                  <label htmlFor="create-user-name">Имя и должность</label>
+                  <input id="create-user-name"
+                    type="text"
+                    required
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="create-user-role">Роль</label>
+                  <select id="create-user-role" value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)}>
+                    <option value="worker">Работник ЖКХ (исправление жалоб)</option>
+                    <option value="administrator">Администратор (аналитика «Домовой» без доступа к пользователям)</option>
+                    <option value="admin">Админ (полный доступ: аналитика + управление пользователями)</option>
+                    <option value="user">Пользователь / Житель (подача жалоб)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="form-row-2">
+                <div className="field">
+                  <label htmlFor="create-user-email">Электронная почта</label>
+                  <input id="create-user-email"
+                    type="email"
+                    required
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="create-user-password">Пароль</label>
+                  <PasswordInput id="create-user-password"
+                    required
+                    minLength={8}
+                    placeholder="Минимум 8 символов"
+                    value={newPass}
+                    onChange={(e) => setNewPass(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-row-2">
+                <div className="field">
+                  <label htmlFor="create-user-phone">Телефон</label>
+                  <input id="create-user-phone"
+                    type="text"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="create-user-district">Закреплённая территория</label>
+                  <select id="create-user-district" value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}>
+                    <option value="">Вся область</option>
+                    {allDistricts.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {newDistrictGroups.length > 0 && (
+                <div className="field">
+                  <label>Район (необязательно)</label>
+                  <DistrictChecks groups={newDistrictGroups} value={newCityDistricts} onChange={setNewCityDistricts} className="territory-list" />
+                </div>
+              )}
+
+              <div className="form-actions">
+                <button type="submit" className="btn btn-primary" disabled={creating}>
+                  {creating ? 'Создание учётной записи…' : 'Создать пользователя и отправить письмо'}
+                </button>
+              </div>
+            </form>
+          </Card>
+        </div>
         <Card
-          title="Создать пользователя или работника ЖКХ"
-          aside={<span className="hint">Разделение прав: Админ · Администратор · Работник · Житель</span>}
+          title={`Учётные записи (${users.length})`}
+          aside={
+            <Segmented
+              value={roleFilter}
+              onChange={setRoleFilter}
+              options={[
+                { value: 'all', label: 'Все роли' },
+                { value: 'admin', label: 'Админы' },
+                { value: 'administrator', label: 'Администраторы' },
+                { value: 'worker', label: 'Работники ЖКХ' },
+                { value: 'user', label: 'Жители' },
+              ]}
+            />
+          }
+          pad={false}
         >
-          <form onSubmit={handleCreateUser} className="portal-form">
-            <div className="form-row-2">
-              <div className="field">
-                <label>ФИО / Должность *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Например: Кузнецов Павел Игоревич (Слесарь АВР)"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label>Роль в системе *</label>
-                <select value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)}>
-                  <option value="worker">Работник ЖКХ (исправление жалоб)</option>
-                  <option value="administrator">Администратор (аналитика «Домовой» без доступа к пользователям)</option>
-                  <option value="admin">Админ (полный доступ: аналитика + управление пользователями)</option>
-                  <option value="user">Пользователь / Житель (подача жалоб)</option>
-                </select>
-              </div>
-            </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Имя</th>
+                  <th>Электронная почта</th>
+                  <th>Роль</th>
+                  <th>Контакты и участки</th>
+                  <th>Статус</th>
+                  <th>Управление правами</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => {
+                  const isBlocking = blockingUserId === u.user_id;
+                  return (
+                    <tr key={u.user_id}>
+                      <td className="num">#{u.user_id}</td>
+                      <td className="strong">{u.full_name}</td>
+                      <td className="admin-user-email">{u.email}</td>
+                      <td>
+                        <span
+                          className="chip chip-status small"
+                          style={
+                            {
+                              '--c':
+                                u.role === 'admin'
+                                  ? 'var(--crit)'
+                                  : u.role === 'administrator'
+                                    ? 'var(--risk)'
+                                    : u.role === 'worker'
+                                      ? 'var(--accent)'
+                                      : 'var(--ok)',
+                            } as React.CSSProperties
+                          }
+                        >
+                          <i />
+                          {u.role_label}
+                        </span>
+                      </td>
+                      <td className="muted">
+                        {[u.phone, u.role === 'administrator' || u.role === 'worker' ? null : u.district, u.address].filter(Boolean).join(' · ') || '—'}
+                        {(u.role === 'administrator' || u.role === 'worker') && (
+                          <TerritoryEditor
+                            key={`${u.user_id}:${(u.territories ?? []).join(';')}`}
+                            user={u}
+                            all={allDistricts}
+                            onSaved={(nu) => setUsers((list) => list.map((x) => (x.user_id === nu.user_id ? { ...x, ...nu } : x)))}
+                          />
+                        )}
+                        {u.role === 'worker' &&
+                          (() => {
+                            const saved = cityDistricts.saved[u.user_id] ?? [];
+                            const groups = districtGroups(cityDistricts.names, u.territories ?? [], saved);
+                            return groups.length > 0 ? (
+                              <UserDistrictEditor
+                                key={`d:${u.user_id}:${saved.join(';')}:${(u.territories ?? []).join(';')}`}
+                                userId={u.user_id}
+                                saved={saved}
+                                groups={groups}
+                                onSaved={(d) => {
+                                  cityDistricts.remember(u.user_id, d);
+                                  setSuccessMsg(`Район пользователя ${u.email} сохранён: ${d.length ? d.join(', ') : 'не указан'}.`);
+                                }}
+                              />
+                            ) : null;
+                          })()}
+                      </td>
+                      <td>
+                        {u.active !== false ? (
+                          <span style={{ color: 'var(--ok)', fontWeight: 600 }}>Активен</span>
+                        ) : (
+                          <div>
+                            <div style={{ color: 'var(--crit)', fontWeight: 700 }}>Заблокирован</div>
+                            {u.block_reason && (
+                              <div className="hint" style={{ maxWidth: 240 }}>
+                                Причина: <b>{u.block_reason}</b>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                          <div className="admin-user-actions">
+                            <select
+                              value={u.role}
+                              aria-label={`Роль: ${u.full_name}`}
+                              onChange={(e) => handleRoleChange(u, e.target.value as UserRole, u.active !== false, u.block_reason || '')}
+                            >
+                              <option value="admin">Админ (полный доступ)</option>
+                              <option value="administrator">Администратор (без пользователей)</option>
+                              <option value="worker">Работник ЖКХ</option>
+                              <option value="user">Житель</option>
+                            </select>
+                            {u.active === false ? (
+                              <button
+                                type="button"
+                                className="btn btn-small"
+                                onClick={() => handleRoleChange(u, u.role, true, '')}
+                              >
+                                Разблокировать
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-small"
+                                onClick={() => {
+                                  if (isBlocking) {
+                                    setBlockingUserId(null);
+                                  } else {
+                                    setBlockingUserId(u.user_id);
+                                    setBlockComment('');
+                                  }
+                                }}
+                              >
+                                {isBlocking ? 'Отмена' : 'Заблокировать'}
+                              </button>
+                            )}
+                          </div>
 
-            <div className="form-row-2">
-              <div className="field">
-                <label>E-mail (Логин) *</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="worker3@anisim-site.ru"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label>Пароль *</label>
-                <PasswordInput
-                  required
-                  minLength={8}
-                  placeholder="Минимум 8 символов"
-                  value={newPass}
-                  onChange={(e) => setNewPass(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="form-row-2">
-              <div className="field">
-                <label>Телефон</label>
-                <input
-                  type="text"
-                  placeholder="+7 (900) 000-00-00"
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label>Закреплённая территория (для администратора и работника)</label>
-                <select value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}>
-                  <option value="">Вся область</option>
-                  {allDistricts.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {newDistrictGroups.length > 0 && (
-              <div className="field">
-                <label>Район (необязательно)</label>
-                <DistrictChecks groups={newDistrictGroups} value={newCityDistricts} onChange={setNewCityDistricts} className="territory-list" />
-              </div>
-            )}
-
-            <div className="form-actions">
-              <button type="submit" className="btn btn-primary" disabled={creating}>
-                {creating ? 'Создание учётной записи…' : 'Создать пользователя и отправить письмо'}
-              </button>
-            </div>
-          </form>
+                          {isBlocking && (
+                            <div className="block-comment-box">
+                              <input
+                                type="text"
+                                placeholder="Комментарий к блокировке (причина)..."
+                                value={blockComment}
+                                onChange={(e) => setBlockComment(e.target.value)}
+                                autoFocus
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-small"
+                                onClick={() =>
+                                  handleRoleChange(
+                                    u,
+                                    u.role,
+                                    false,
+                                    blockComment.trim() || 'Заблокирован администратором портала',
+                                  )
+                                }
+                              >
+                                Подтвердить блокировку
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </Card>
-        )}
+      </section>
 
-        {part === 'mail' && (
+      <section className="account-desk-panel" hidden={section !== 'mail'} aria-label="Почта">
         <Card
-          title="Почта, с которой система отправляет письма"
-          aside={<span className="hint">адрес отправителя и почтовый сервер</span>}
+          title="Настройки отправки писем"
         >
           {smtp && (
             <form onSubmit={handleSaveSmtp} className="portal-form">
               <div className="form-row-2">
                 <div className="field">
-                  <label>Адрес отправителя (Доменная почта)</label>
-                  <input
+                  <label htmlFor="mail-from">Адрес отправителя</label>
+                  <input id="mail-from"
                     type="email"
                     value={smtp.smtp_from}
                     onChange={(e) => setSmtp({ ...smtp, smtp_from: e.target.value })}
                   />
                 </div>
                 <div className="field">
-                  <label>SMTP-сервер</label>
-                  <input
+                  <label htmlFor="mail-host">SMTP-сервер</label>
+                  <input id="mail-host"
                     type="text"
                     value={smtp.smtp_host}
                     onChange={(e) => setSmtp({ ...smtp, smtp_host: e.target.value })}
@@ -312,25 +497,24 @@ export function AdminUsersPage({ part = 'users' }: { part?: 'users' | 'mail' }) 
               </div>
               <div className="form-row-3">
                 <div className="field">
-                  <label>Порт</label>
-                  <input
+                  <label htmlFor="mail-port">Порт</label>
+                  <input id="mail-port"
                     type="number"
                     value={smtp.smtp_port}
                     onChange={(e) => setSmtp({ ...smtp, smtp_port: Number(e.target.value) })}
                   />
                 </div>
                 <div className="field">
-                  <label>Логин SMTP</label>
-                  <input
+                  <label htmlFor="mail-login">Логин SMTP</label>
+                  <input id="mail-login"
                     type="text"
                     value={smtp.smtp_user}
                     onChange={(e) => setSmtp({ ...smtp, smtp_user: e.target.value })}
                   />
                 </div>
                 <div className="field">
-                  <label>Пароль SMTP {smtp.has_password ? '(задан)' : '(не задан)'}</label>
-                  <PasswordInput
-                    placeholder="Пароль ящика anisim@anisim-site.ru"
+                  <label htmlFor="mail-password">Пароль SMTP {smtp.has_password ? '(задан)' : '(не задан)'}</label>
+                  <PasswordInput id="mail-password"
                     value={smtpPass}
                     onChange={(e) => setSmtpPass(e.target.value)}
                   />
@@ -341,250 +525,61 @@ export function AdminUsersPage({ part = 'users' }: { part?: 'users' | 'mail' }) 
                   Сохранить настройки почты
                 </button>
                 {smtpSaved && <span style={{ color: 'var(--ok)', fontWeight: 600 }}>Сохранено</span>}
-                <span className="hint">
-                  Все письма формируются от <b>anisim@anisim-site.ru</b>, отправляются по SMTP и сохраняются в реестре писем ниже.
-                </span>
               </div>
             </form>
           )}
         </Card>
-        )}
-      </div>
-
-      {part === 'users' && (
-      <Card
-        title={`Пользователи и работники системы (${users.length})`}
-        aside={
-          <Segmented
-            value={roleFilter}
-            onChange={setRoleFilter}
-            options={[
-              { value: 'all', label: 'Все роли' },
-              { value: 'admin', label: 'Админы' },
-              { value: 'administrator', label: 'Администраторы' },
-              { value: 'worker', label: 'Работники ЖКХ' },
-              { value: 'user', label: 'Жители' },
-            ]}
-          />
-        }
-        pad={false}
-      >
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>ФИО / Имя</th>
-                <th>E-mail (Логин)</th>
-                <th>Роль</th>
-                <th>Телефон / Адрес / Участок</th>
-                <th>Статус</th>
-                <th>Управление правами</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => {
-                const isBlocking = blockingUserId === u.user_id;
-                return (
-                  <tr key={u.user_id}>
-                    <td className="num">#{u.user_id}</td>
-                    <td className="strong">{u.full_name}</td>
-                    <td className="num">{u.email}</td>
-                    <td>
-                      <span
-                        className="chip chip-status small"
-                        style={
-                          {
-                            '--c':
-                              u.role === 'admin'
-                                ? 'var(--crit)'
-                                : u.role === 'administrator'
-                                  ? 'var(--risk)'
-                                  : u.role === 'worker'
-                                    ? 'var(--accent)'
-                                    : 'var(--ok)',
-                          } as React.CSSProperties
-                        }
-                      >
-                        <i />
-                        {u.role_label}
-                      </span>
-                    </td>
-                    <td className="muted">
-                      {[u.phone, u.role === 'administrator' || u.role === 'worker' ? null : u.district, u.address].filter(Boolean).join(' · ') || '—'}
-                      {(u.role === 'administrator' || u.role === 'worker') && (
-                        <TerritoryEditor
-                          key={`${u.user_id}:${(u.territories ?? []).join(';')}`}
-                          user={u}
-                          all={allDistricts}
-                          onSaved={(nu) => setUsers((list) => list.map((x) => (x.user_id === nu.user_id ? { ...x, ...nu } : x)))}
-                        />
-                      )}
-                      {u.role === 'worker' &&
-                        (() => {
-                          const saved = cityDistricts.saved[u.user_id] ?? [];
-                          const groups = districtGroups(cityDistricts.names, u.territories ?? [], saved);
-                          return groups.length > 0 ? (
-                            <UserDistrictEditor
-                              key={`d:${u.user_id}:${saved.join(';')}:${(u.territories ?? []).join(';')}`}
-                              userId={u.user_id}
-                              saved={saved}
-                              groups={groups}
-                              onSaved={(d) => {
-                                cityDistricts.remember(u.user_id, d);
-                                setSuccessMsg(`Район пользователя ${u.email} сохранён: ${d.length ? d.join(', ') : 'не указан'}.`);
-                              }}
-                            />
-                          ) : null;
-                        })()}
-                    </td>
-                    <td>
-                      {u.active !== false ? (
-                        <span style={{ color: 'var(--ok)', fontWeight: 600 }}>Активен</span>
-                      ) : (
-                        <div>
-                          <div style={{ color: 'var(--crit)', fontWeight: 700 }}>Заблокирован</div>
-                          {u.block_reason && (
-                            <div className="hint" style={{ maxWidth: 240 }}>
-                              Причина: <b>{u.block_reason}</b>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                        <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-                          <select
-                            value={u.role}
-                            onChange={(e) => handleRoleChange(u, e.target.value as UserRole, u.active !== false, u.block_reason || '')}
-                            style={{
-                              padding: '0.25rem 0.45rem',
-                              borderRadius: 4,
-                              border: '1px solid var(--line)',
-                              background: 'var(--surface)',
-                            }}
-                          >
-                            <option value="admin">Админ (полный доступ)</option>
-                            <option value="administrator">Администратор (без пользователей)</option>
-                            <option value="worker">Работник ЖКХ</option>
-                            <option value="user">Житель</option>
-                          </select>
-                          {u.active === false ? (
-                            <button
-                              type="button"
-                              className="btn btn-small"
-                              onClick={() => handleRoleChange(u, u.role, true, '')}
-                            >
-                              Разблокировать
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn btn-small"
-                              onClick={() => {
-                                if (isBlocking) {
-                                  setBlockingUserId(null);
-                                } else {
-                                  setBlockingUserId(u.user_id);
-                                  setBlockComment('');
-                                }
-                              }}
-                            >
-                              {isBlocking ? 'Отмена' : 'Блок.'}
-                            </button>
-                          )}
-                        </div>
-
-                        {isBlocking && (
-                          <div className="block-comment-box">
-                            <input
-                              type="text"
-                              placeholder="Комментарий к блокировке (причина)..."
-                              value={blockComment}
-                              onChange={(e) => setBlockComment(e.target.value)}
-                              autoFocus
-                            />
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-small"
-                              onClick={() =>
-                                handleRoleChange(
-                                  u,
-                                  u.role,
-                                  false,
-                                  blockComment.trim() || 'Заблокирован администратором портала',
-                                )
-                              }
-                            >
-                              Подтвердить блокировку
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-      )}
-
-      {part === 'mail' && (
-      <Card
-        title={`Журнал отправленных писем (${emails.length})`}
-        aside={<span className="hint">Нажмите на письмо для просмотра полного текста</span>}
-      >
-        {selectedMail && (
-          <div className="mail-banner" style={{ marginBottom: '1rem' }}>
-            <div className="mail-banner-head">
-              <b>{selectedMail.subject}</b>
-              <button type="button" className="btn btn-small" onClick={() => setSelectedMail(null)}>
-                Закрыть просмотр
-              </button>
+        <Card
+          title={`Отправленные письма (${emails.length})`}
+        >
+          {selectedMail && (
+            <div className="mail-banner" style={{ marginBottom: '1rem' }}>
+              <div className="mail-banner-head">
+                <b>{selectedMail.subject}</b>
+                <button type="button" className="btn btn-small" onClick={() => setSelectedMail(null)}>
+                  Закрыть просмотр
+                </button>
+              </div>
+              <div className="mail-banner-meta num">
+                <span>От: {selectedMail.from_email}</span>
+                <span>Кому: {selectedMail.to_email}</span>
+                <span>Дата: {selectedMail.created_at.replace('T', ' ')}</span>
+                <span>{selectedMail.smtp_info}</span>
+              </div>
+              <pre className="mail-preview-text">{selectedMail.body_text}</pre>
             </div>
-            <div className="mail-banner-meta num">
-              <span>От: {selectedMail.from_email}</span>
-              <span>Кому: {selectedMail.to_email}</span>
-              <span>Дата: {selectedMail.created_at.replace('T', ' ')}</span>
-              <span>{selectedMail.smtp_info}</span>
-            </div>
-            <pre className="mail-preview-text">{selectedMail.body_text}</pre>
+          )}
+
+          <div className="email-list">
+            {emails.map((m) => (
+              <div
+                key={m.email_id}
+                className={`email-item${selectedMail?.email_id === m.email_id ? ' active' : ''}`}
+                onClick={() => setSelectedMail(m)}
+              >
+                <div className="email-item-top">
+                  <span className={`mail-kind kind-${m.kind}`}>
+                    {m.kind === 'registration'
+                      ? 'Регистрация'
+                      : m.kind === 'complaint_resolved'
+                        ? 'Жалоба исправлена'
+                        : m.kind === 'account_blocked'
+                          ? 'Блокировка аккаунта'
+                          : m.kind === 'password_reset'
+                            ? 'Восстановление пароля'
+                            : 'Жалоба подана'}
+                  </span>
+                  <span className="num muted">{m.created_at.replace('T', ' ')}</span>
+                </div>
+                <div className="email-item-subj">{m.subject}</div>
+                <div className="email-item-from num">
+                  От: <b>{m.from_email}</b> → Кому: <b>{m.to_email}</b> · <span className="muted">{m.smtp_info}</span>
+                </div>
+              </div>
+            ))}
           </div>
-        )}
-
-        <div className="email-list">
-          {emails.map((m) => (
-            <div
-              key={m.email_id}
-              className={`email-item${selectedMail?.email_id === m.email_id ? ' active' : ''}`}
-              onClick={() => setSelectedMail(m)}
-            >
-              <div className="email-item-top">
-                <span className={`mail-kind kind-${m.kind}`}>
-                  {m.kind === 'registration'
-                    ? 'Регистрация'
-                    : m.kind === 'complaint_resolved'
-                      ? 'Жалоба исправлена'
-                      : m.kind === 'account_blocked'
-                        ? 'Блокировка аккаунта'
-                        : m.kind === 'password_reset'
-                          ? 'Восстановление пароля'
-                          : 'Жалоба подана'}
-                </span>
-                <span className="num muted">{m.created_at.replace('T', ' ')}</span>
-              </div>
-              <div className="email-item-subj">{m.subject}</div>
-              <div className="email-item-from num">
-                От: <b>{m.from_email}</b> → Кому: <b>{m.to_email}</b> · <span className="muted">{m.smtp_info}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-      )}
+        </Card>
+      </section>
     </div>
   );
 }

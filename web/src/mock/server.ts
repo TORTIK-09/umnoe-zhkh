@@ -21,6 +21,7 @@ import type {
   Weights,
 } from '../api';
 import * as W from './world';
+import { searchTerms } from '../lib';
 
 type Params = Record<string, string | number | boolean | null | undefined>;
 
@@ -98,6 +99,11 @@ function ranking(p: Params): Ranking {
   if (ukId) list = list.filter((h) => String(W.UKS[h.uk].uk_id) === ukId);
   if (p.topic) list = list.filter((h) => W.topTopicOf(h, t) === str(p.topic));
   if (p.status) list = list.filter((h) => W.statusOf(s.risk[h.id - 1]) === str(p.status));
+  const terms = searchTerms(str(p.q));
+  if (terms.length) list = list.filter((h) => {
+    const address = searchTerms(h.address).join(' ');
+    return terms.every((term) => address.includes(term));
+  });
   const limit = Math.max(1, Math.min(500, num(p.limit, 50)));
   const offset = Math.max(0, num(p.offset, 0));
   return {
@@ -374,6 +380,7 @@ function houseAppeals(idRaw: string, p: Params): Appeal[] {
 function appeals(p: Params): AppealsPage {
   const t = day(p);
   const all = W.appealsAll();
+  const appealId = num(p.appeal_id, 0);
   const channel = str(p.channel);
   const topic = str(p.topic);
   const unc = str(p.uncertain) === 'true' || str(p.uncertain) === '1';
@@ -381,6 +388,7 @@ function appeals(p: Params): AppealsPage {
   const offset = Math.max(0, num(p.offset, 0));
   const hit: number[] = [];
   for (let i = all.length - 1; i >= 0; i--) {
+    if (appealId && i + 1 !== appealId) continue;
     const a = all[i];
     if (a.day > t) continue;
     if (channel && a.channel !== channel) continue;

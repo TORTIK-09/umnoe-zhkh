@@ -1,8 +1,7 @@
-// «Настройки системы → Интеграции»: внешние системы, которые отдают нам обращения (ПОС, ГИС ЖКХ, ОНФ, СЭД «Дело»).
-// Здесь главный админ включает источник и выпускает для него ключ. Сам приём — api/real_intake.py.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { call, errorText } from './tasks/api';
-import { BigButton, ConfirmDialog, Hint, LoadingLine, Mark, Notice, dayWords } from './tasks/kit';
+import { BigButton, ConfirmDialog, LoadingLine, Mark, Notice, dayWords } from './tasks/kit';
+import './integrations.css';
 
 interface Source {
   code: string;
@@ -14,180 +13,171 @@ interface Source {
   received: number;
   last_at: string | null;
 }
-interface Field {
-  key: string;
-  title: string;
-  required: boolean;
-  also_accepted: string[];
-}
+
 interface Overview {
   sources: Source[];
   batch_max: number;
-  fields: Field[];
+  fields: { key: string; title: string; required: boolean; also_accepted: string[] }[];
 }
-
-const CARD = { padding: 18, marginTop: 14, borderRadius: 12, border: '1px solid var(--border, #c9c9c9)', fontSize: 16 } as const;
-const CODE = { margin: '8px 0 0', padding: 12, borderRadius: 8, border: '1px solid var(--border, #c9c9c9)', overflowX: 'auto', fontSize: 14, whiteSpace: 'pre' } as const;
 
 function example(code: string): string {
   return [
     `curl -X POST ${window.location.origin}/api/integrations/${code}/appeals \\`,
-    `  -H "X-Api-Key: ВАШ_КЛЮЧ" -H "Content-Type: application/json" \\`,
-    `  -d '{"external_id": "123", "text": "Третий день нет отопления", "address": "ул. Мира, д. 5", "registered_at": "2026-12-04"}'`,
+    '  -H "X-Api-Key: ВАШ_КЛЮЧ" -H "Content-Type: application/json" \\',
+    '  -d \'{"external_id": "123", "text": "Нет отопления", "address": "ул. Мира, д. 5"}\'',
   ].join('\n');
 }
 
 export default function Integrations() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [fresh, setFresh] = useState<{ code: string; key: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [copied, setCopied] = useState<string | null>(null);
   const [ask, setAsk] = useState<Source | null>(null);
 
-  const load = () =>
-    call<Overview>('GET', '/admin/integrations')
-      .then(setData)
-      .catch((e) => setError(errorText(e)));
-  useEffect(() => {
-    void load();
+  const load = useCallback(async () => {
+    try {
+      setData(await call<Overview>('GET', '/admin/integrations'));
+      setError(null);
+    } catch (e) {
+      setError(errorText(e));
+    }
   }, []);
 
-  async function issue(s: Source) {
-    const r = await call<{ key: string }>('POST', `/admin/integrations/${s.code}/key`);
-    setFresh({ code: s.code, key: r.key });
-    setCopied(false);
-    setAsk(null);
-    await load();
+  useEffect(() => { void load(); }, [load]);
+
+  function updateSource(code: string, patch: Partial<Source>) {
+    setData((current) => current && ({ ...current, sources: current.sources.map((s) => s.code === code ? { ...s, ...patch } : s) }));
   }
 
-  async function toggle(s: Source) {
-    setBusy(true);
+  async function issue(source: Source) {
+    setError(null);
+    setBusy(source.code);
+    try {
+      const { key } = await call<{ key: string }>('POST', `/admin/integrations/${source.code}/key`);
+      setKeys((current) => ({ ...current, [source.code]: key }));
+      setCopied(null);
+      updateSource(source.code, { has_key: true, enabled: true });
+      setAsk(null);
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function toggle(source: Source) {
+    setBusy(source.code);
     setError(null);
     try {
-      await call('POST', `/admin/integrations/${s.code}/enabled`, undefined, { on: !s.enabled });
-      await load();
+      const { enabled } = await call<{ enabled: boolean }>('POST', `/admin/integrations/${source.code}/enabled`, undefined, { on: !source.enabled });
+      updateSource(source.code, { enabled });
     } catch (e) {
       setError(errorText(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  async function copy(text: string) {
+  async function copy(code: string) {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
+      await navigator.clipboard.writeText(keys[code]);
+      setCopied(code);
     } catch {
-      setCopied(false);
+      setError('Не удалось скопировать ключ. Его можно выделить в поле и скопировать вручную.');
+      setCopied(null);
     }
+  }
+
+  function hide(code: string) {
+    setKeys(({ [code]: _removed, ...remaining }) => remaining);
+    if (copied === code) setCopied(null);
   }
 
   return (
-    <div>
-      <Hint
-        id="integrations"
-        title="Как это работает"
-        lines={[
-          'Внешняя система отправляет обращение на наш адрес и подписывает запрос ключом. Обращение сразу становится заявкой «На рассмотрении».',
-          'Ключ показывается один раз — сразу передайте его тем, кто настраивает подключение. Новый ключ отменяет прежний.',
-          'Одно и то же обращение, присланное дважды, заявку не дублирует.',
-        ]}
-      />
+    <div className="integration-desk">
       {error && (
-        <Notice kind="error" onClose={() => setError(null)}>
+        <Notice kind="error" onClose={data ? () => setError(null) : undefined}
+          action={!data && <BigButton onClick={() => void load()}>Повторить</BigButton>}>
           {error}
         </Notice>
       )}
       {!data && !error && <LoadingLine>Загружаем источники…</LoadingLine>}
-
-      {data?.sources.map((s) => (
-        <section key={s.code} style={CARD}>
-          <h2 style={{ marginTop: 0, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            {s.name}
-            {s.enabled ? <Mark tone="ok">принимаем</Mark> : s.has_key ? <Mark tone="warn">выключен</Mark> : <Mark tone="info">не подключён</Mark>}
-          </h2>
-          <p style={{ marginTop: 0 }}>{s.full}</p>
-          <p>
-            Принято обращений: <b>{s.received}</b>
-            {s.last_at ? `, последнее — ${dayWords(s.last_at.slice(0, 10), true)}` : ''}.
-            {s.key_issued_at ? ` Ключ выпущен ${dayWords(s.key_issued_at.slice(0, 10), true)}.` : ' Ключ не выпускался.'}
-          </p>
-
-          {fresh?.code === s.code && (
-            <div role="status" style={{ ...CARD, marginTop: 0 }}>
-              <label htmlFor={`key-${s.code}`} style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
-                Ключ для «{s.name}». Сохраните его сейчас — второй раз он не показывается
-              </label>
-              <input id={`key-${s.code}`} readOnly value={fresh.key} onFocus={(e) => e.currentTarget.select()} style={{ width: '100%', fontSize: 16, padding: '10px 12px', minHeight: 44 }} />
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
-                <BigButton onClick={() => copy(fresh.key)}>Скопировать ключ</BigButton>
-                <BigButton onClick={() => setFresh(null)}>Я сохранил, скрыть</BigButton>
-                {copied && <Mark tone="ok">скопировано</Mark>}
-              </div>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
-            <BigButton variant={s.has_key ? 'secondary' : 'primary'} disabled={busy} onClick={() => (s.has_key ? setAsk(s) : void issue(s).catch((e) => setError(errorText(e))))}>
-              {s.has_key ? 'Выпустить новый ключ' : 'Выпустить ключ и включить'}
-            </BigButton>
-            {s.has_key && (
-              <BigButton disabled={busy} onClick={() => toggle(s)}>
-                {s.enabled ? 'Выключить приём' : 'Включить приём'}
-              </BigButton>
-            )}
-          </div>
-
-          <details style={{ marginTop: 14 }}>
-            <summary style={{ cursor: 'pointer', fontWeight: 600, minHeight: 32 }}>Пример запроса</summary>
-            <pre style={CODE}>{example(s.code)}</pre>
-            <p>
-              Пачкой — до {data.batch_max} обращений: {'{"items": [ … ]}'}. Узнать, что стало с обращением: GET /api/integrations/{s.code}/appeals/номер.
-            </p>
-          </details>
-        </section>
-      ))}
-
       {data && (
-        <section style={CARD}>
-          <h2 style={{ marginTop: 0 }}>Какие поля принимаем</h2>
-          <p>Поле можно назвать по-своему — система узнаёт привычные названия. Лишние поля отбрасываются и не сохраняются.</p>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
-              <thead>
-                <tr>
-                  <th style={{ textAlign: 'left', padding: '6px 10px 6px 0' }}>Поле</th>
-                  <th style={{ textAlign: 'left', padding: '6px 10px 6px 0' }}>Название в запросе</th>
-                  <th style={{ textAlign: 'left', padding: '6px 0' }}>Также узнаём</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.fields.map((f) => (
-                  <tr key={f.key} style={{ borderTop: '1px solid var(--border, #c9c9c9)', verticalAlign: 'top' }}>
-                    <td style={{ padding: '8px 10px 8px 0', minWidth: 150 }}>
-                      {f.title}
-                      {f.required && (
-                        <>
-                          {' '}
-                          <Mark tone="warn">обязательно</Mark>
-                        </>
-                      )}
-                    </td>
-                    <td style={{ padding: '8px 10px 8px 0' }}>{f.key}</td>
-                    <td style={{ padding: '8px 0', minWidth: 220 }}>{f.also_accepted.filter((n) => n !== f.key).slice(0, 8).join(', ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p>Полное описание для подключающихся: GET /api/integrations/schema.</p>
-        </section>
-      )}
+        <>
+          <div className="integration-grid">
+            {data.sources.map((source) => (
+              <section key={source.code} className="integration-sheet" aria-label={source.name}>
+                <header className="integration-heading">
+                  <h2>{source.name}</h2>
+                  {source.enabled ? <Mark tone="ok">Принимаем</Mark> : source.has_key ? <Mark tone="warn">Выключен</Mark> : <Mark>Не подключён</Mark>}
+                </header>
+                {source.full !== source.name && <p className="integration-muted">{source.full}</p>}
+                <dl className="integration-facts">
+                  <div><dt>Принято обращений</dt><dd>{source.received}</dd></div>
+                  {source.last_at && <div><dt>Последнее обращение</dt><dd>{dayWords(source.last_at.slice(0, 10), true)}</dd></div>}
+                  <div><dt>Ключ</dt><dd>{source.key_issued_at ? dayWords(source.key_issued_at.slice(0, 10), true) : 'Не выпущен'}</dd></div>
+                </dl>
 
+                {keys[source.code] && (
+                  <div className="integration-key">
+                    <label htmlFor={`key-${source.code}`}>Ключ для «{source.name}»</label>
+                    <p>Сохраните ключ. После закрытия он больше не откроется.</p>
+                    <input id={`key-${source.code}`} readOnly value={keys[source.code]} onFocus={(event) => event.currentTarget.select()} />
+                    <div className="integration-actions">
+                      <BigButton variant="primary" onClick={() => void copy(source.code)}>Скопировать ключ</BigButton>
+                      <BigButton onClick={() => hide(source.code)}>Скрыть ключ</BigButton>
+                      {copied === source.code && <span role="status">Ключ скопирован</span>}
+                    </div>
+                  </div>
+                )}
+
+                <div className="integration-actions">
+                  <BigButton variant={source.has_key ? 'secondary' : 'primary'} disabled={busy !== null}
+                    onClick={() => {
+                      if (source.has_key) setAsk(source);
+                      else void issue(source).catch((e) => setError(errorText(e)));
+                    }}>
+                    {source.has_key ? 'Выпустить новый ключ' : 'Выпустить ключ и включить'}
+                  </BigButton>
+                  {source.has_key && (
+                    <BigButton disabled={busy !== null} onClick={() => void toggle(source)}>
+                      {source.enabled ? 'Выключить приём' : 'Включить приём'}
+                    </BigButton>
+                  )}
+                </div>
+                <details className="integration-docs">
+                  <summary>Пример запроса</summary>
+                  <pre>{example(source.code)}</pre>
+                  <p>До {data.batch_max} обращений в одном запросе через <code>{'{"items": [...]}'}</code>.</p>
+                  <p>Статус обращения можно проверить по <code>GET /api/integrations/{source.code}/appeals/номер</code>.</p>
+                </details>
+              </section>
+            ))}
+          </div>
+          <details className="integration-sheet integration-schema">
+            <summary>Какие поля принимаем</summary>
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>Поле</th><th>Название в запросе</th><th>Другие названия</th></tr></thead>
+                <tbody>
+                  {data.fields.map((field) => (
+                    <tr key={field.key}>
+                      <td>{field.title}{field.required && <Mark tone="warn">Обязательно</Mark>}</td>
+                      <td><code>{field.key}</code></td>
+                      <td>{field.also_accepted.filter((name) => name !== field.key).slice(0, 8).join(', ') || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>Полная схема доступна по <code>GET /api/integrations/schema</code>.</p>
+          </details>
+        </>
+      )}
       {ask && (
         <ConfirmDialog title={`Выпустить новый ключ для «${ask.name}»?`} confirmLabel="Выпустить новый ключ" danger onConfirm={() => issue(ask)} onCancel={() => setAsk(null)}>
-          Прежний ключ сразу перестанет работать. Пока новый не передадут в «{ask.name}», обращения оттуда приходить не будут.
+          <p>Старый ключ сразу перестанет работать. Источник будет включён, а для отправки обращений понадобится новый ключ.</p>
         </ConfirmDialog>
       )}
     </div>

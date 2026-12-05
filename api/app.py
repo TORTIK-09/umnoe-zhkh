@@ -34,6 +34,7 @@ CHANNELS = [
     {"code": "uk_journal", "name": "Журнал УК"},
 ]
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ADDRESS_WORDS = re.compile(r"[^\W_]+")
 # обращение по имени в начале ответа: в наборе это псевдоним заявителя, показывать его незачем
 GREETING = re.compile(r"^\s*Уважаем\w+(?:\s*\(ая\))?\s+[^!,.\n]{0,90}[!,]\s*")
 # Индексы, без которых запросы «на дату» читают таблицы целиком. Те же — в store.save;
@@ -223,6 +224,8 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
 
     house_info = {int(r.Index): (r.address, r.district, r.uk_name, str(r.uk_id))
                   for r in houses[["address", "district", "uk_name", "uk_id"]].itertuples()}
+    house_addresses = {hid: " ".join(ADDRESS_WORDS.findall(str(info[0]).casefold().replace("ё", "е")))
+                       for hid, info in house_info.items()}
     weights_cache: dict = {}
 
     def weights_table() -> dict:
@@ -343,9 +346,13 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     @app.get("/api/ranking")
     def get_ranking(request: Request, date: str | None = None, district: str | None = None, uk_id: str | None = None,
                     topic: str | None = None, status: str | None = None, mode: str = "learned",
-                    limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
+                    limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+                    q: str = Query("", max_length=160)):
         d, sfx = the_date(date), the_mode(mode)
         allr = ranking_rows(d, sfx, district, uk_id, topic, status, own=territories(request))
+        terms = ADDRESS_WORDS.findall(q.casefold().replace("ё", "е"))
+        if terms:
+            allr = [r for r in allr if all(term in house_addresses[r[0]] for term in terms)]
         return J({"date": d, "total": len(allr), "items": rank_items(allr[offset:offset + limit], d, sfx, mode)})
 
     @app.get("/api/plan")
@@ -672,7 +679,8 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     # --------------------------------------------------------------- appeals
     @app.get("/api/appeals")
     def get_appeals(request: Request, date: str | None = None, channel: str | None = None, topic: str | None = None,
-                    uncertain: bool = False, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)):
+                    uncertain: bool = False, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+                    appeal_id: int | None = Query(None, ge=1, le=9_007_199_254_740_991)):
         d = the_date(date)
         where = "registered_at <= :e"
         if channel:
@@ -682,6 +690,9 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
         if uncertain:
             where += " AND (uncertain = 1 OR confident_address = 0)"
         p = dict(e=d + "T23:59:59", c=channel, t=topic)
+        if appeal_id is not None:
+            where += " AND appeal_id = :appeal_id"
+            p["appeal_id"] = appeal_id
         own = territories(request)
         if own is not None:
             # обращения домов своих территорий; без дома — только если территория известна из источника
