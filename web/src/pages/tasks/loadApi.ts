@@ -9,6 +9,8 @@ export interface InspectorLoad {
   /** норма: сколько условных единиц работы в день */
   capacity: number;
   absent: boolean;
+  /** отсутствие со сроком; active — идёт ли оно сегодня (может быть назначено на будущее) */
+  away: { kind: AbsenceKind; kind_name: string; from: string; until: string; reason: string; active: boolean } | null;
   /** вся открытая работа в условных единицах */
   points: number;
   /** на сколько рабочих дней этой работы */
@@ -88,6 +90,22 @@ export interface RebalanceResult {
   gap_after: number;
 }
 
+export type AbsenceKind = 'valid' | 'sick';
+
+export interface AbsenceResult {
+  kind: AbsenceKind;
+  kind_name: string;
+  from: string;
+  until: string;
+  active: boolean;
+  /** отменённые выезды, пришедшиеся на дни отсутствия */
+  cancelled: { task_id: number; address: string | null; date: string; repeat: boolean }[];
+  /** сколько открытых заявок остаётся за инспектором */
+  left: number;
+  /** сколько других инспекторов на месте */
+  others: number;
+}
+
 export interface InspectorChange {
   capacity: number;
   absent: boolean;
@@ -109,6 +127,8 @@ export const loadApi = {
   rebalance: (dryRun: boolean) => call<RebalanceResult>('POST', `${BASE}/rebalance`, undefined, { dry_run: dryRun }),
   inspector: (userId: number, body: { capacity?: number; absent?: boolean; districts?: string[] }) =>
     call<InspectorChange>('POST', `/real/inspectors/${userId}`, undefined, body),
+  absence: (userId: number, body: { kind: AbsenceKind; date_from: string; date_until: string; reason: string; dry_run?: boolean }) =>
+    call<AbsenceResult>('POST', `/real/inspectors/${userId}/absence`, undefined, body),
   /** Только главный администратор и только в режиме показа. */
   flood: (n: number) => call<{ created: number; in_scope: number }>('POST', `${BASE}/demo/flood`, undefined, { n }),
 };

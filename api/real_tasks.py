@@ -27,7 +27,7 @@ EVENT_NAMES = {
     "moved": "Передана другому инспектору", "postponed": "Сдвинута более срочной", "pinned": "Закреплена",
     "started": "Взята в работу", "visited": "Инспектор прибыл на место", "unknown": "Итог выезда не отмечен",
     "no_visit": "Выезда не было, назначена новая дата", "cant": "Инспектор сообщил «не успеваю»",
-    "rescheduled": "Перенесена дата выезда", "not_solved": "Проблема не решена, назначен повторный выезд",
+    "rescheduled": "Перенесена дата выезда", "visit_cancelled": "Выезд отменён: инспектор отсутствует", "not_solved": "Проблема не решена, назначен повторный выезд",
     "done": "Закрыта инспектором", "points_changed": "Изменён объём работы", "withdrawn": "Отозвана",
     "rejected": "Отклонена", "redirected": "Запрос перенаправлен", "resolved_reply": "Закрыта: ответили «решено»",
     "accepted": "Закрыта: исполнитель принял в работу", "scope": "Перенесена между списками",
@@ -512,7 +512,8 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             } for e in con.execute(text("SELECT * FROM t_events WHERE task_id = :t ORDER BY event_id"), {"t": task_id}).mappings()]
             out["visits"] = [{"no": v["no"], "planned_for": v["planned_for"], "arrived_at": v["arrived_at"], "outcome": v["outcome"],
                               "outcome_name": {"solved": "проблема решена", "not_solved": "не решена, назначен повторный выезд",
-                                               "unknown": "итог не отмечен в день выезда", "missed": "выезда не было"}.get(v["outcome"]),
+                                               "unknown": "итог не отмечен в день выезда", "missed": "выезда не было",
+                                               "cancelled": "отменён: инспектор отсутствует"}.get(v["outcome"]),
                               "note": v["note"]} for v in T.visits_of(con, task_id)]
             out["letters"] = [{
                 "to_kind": r["to_kind"], "to_name": {"municipality": "Муниципалитет", "uk": "Управляющая компания",

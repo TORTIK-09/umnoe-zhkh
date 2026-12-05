@@ -7,6 +7,7 @@ import { useApi } from '../../state';
 import { errorText } from './api';
 import { BigButton, ConfirmDialog, DaysLeft, Dialog, EmptyState, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
 import type { TaskTabProps } from './kit';
+import { AbsenceDialog, absenceSummary } from './AbsenceDialog';
 import { districtsApi } from './districtsApi';
 import { InspectorDistrictsDialog, districtGroups } from './InspectorDistricts';
 import { loadApi } from './loadApi';
@@ -302,7 +303,12 @@ function InspectorCard({
           </div>
         )}
         <div className="tk-badges">
-          {i.absent ? <Mark tone="warn">Отсутствует</Mark> : <Mark>На месте</Mark>}
+          {i.absent ? (
+            <Mark tone="warn">{i.away ? `${i.away.kind_name} по ${dayWords(i.away.until)}` : 'Отсутствует'}</Mark>
+          ) : (
+            <Mark>На месте</Mark>
+          )}
+          {!i.absent && i.away && <Mark tone="warn">{i.away.kind_name}: с {dayWords(i.away.from)} по {dayWords(i.away.until)}</Mark>}
           {i.overloaded && <Mark tone="alert">Перегруз на сегодня</Mark>}
           {i.cant > 0 && <Mark tone="warn">Сообщил «не успеваю»: {i.cant}</Mark>}
           {i.unknown > 0 && <Mark tone="alert">Неизвестно: {i.unknown}</Mark>}
@@ -354,7 +360,7 @@ function InspectorCard({
         <BigButton onClick={onTasks} disabled={i.tasks === 0}>
           Заявки инспектора
         </BigButton>
-        <BigButton onClick={onAbsent}>{i.absent ? 'Вернулся' : 'Отметить отсутствие'}</BigButton>
+        <BigButton onClick={onAbsent}>{i.absent ? 'Вернулся' : i.away ? 'Отменить отсутствие' : 'Отметить отсутствие'}</BigButton>
         <BigButton onClick={onNorm}>Изменить норму</BigButton>
         {onDistricts && <BigButton onClick={onDistricts}>Районы инспектора</BigButton>}
       </div>
@@ -615,52 +621,40 @@ export default function Load({ user, onChanged }: TaskTabProps) {
 
       {norm && <NormDialog insp={norm} onCancel={() => setNorm(null)} onDone={(text) => after(text)} />}
 
-      {absence && !absence.absent && (
-        <ConfirmDialog
-          title={`Отметить отсутствие: ${absence.name}`}
-          confirmLabel="Отметить отсутствие"
+      {absence && !absence.absent && !absence.away && (
+        <AbsenceDialog
+          insp={absence}
+          today={data.today}
           onCancel={() => setAbsence(null)}
-          onConfirm={async () => {
+          onDone={(res) => {
             const who = absence;
-            const res = await loadApi.inspector(who.user_id, { absent: true });
-            const left = res.left.length;
             after(
-              `${who.name} отмечен отсутствующим. Другим инспекторам передано: ${countTasks(res.moved)}. У него осталось: ${countTasks(left)}` +
-                (left > 0 ? ' — начатые, закреплённые и старые. Посмотрите их и решите, что перенести руками.' : '.'),
-              left > 0 ? <BigButton onClick={() => { setMsg(null); setTasksOf({ ...who, absent: true }); }}>Показать оставшиеся заявки</BigButton> : undefined,
+              absenceSummary(who.name, res),
+              res.left > 0 ? <BigButton onClick={() => { setMsg(null); setTasksOf({ ...who, absent: res.active }); }}>Проверить заявки инспектора</BigButton> : undefined,
             );
           }}
-        >
-          <p className="tk-line">
-            Сейчас у инспектора <b>{countTasks(absence.tasks)}</b>.
-          </p>
-          <p className="tk-line">
-            <b>Что произойдёт:</b> новые заявки перестанут к нему приходить. Свежие заявки, которые он ещё не начал (их {absence.movable}), система сразу
-            разделит между остальными инспекторами на месте.
-          </p>
-          <p className="tk-line">
-            Начатые, закреплённые и старые заявки <b>останутся у него</b> — система чужую начатую работу не забирает. После подтверждения вы увидите, сколько
-            их осталось, и сможете открыть их список, чтобы перенести руками.
-          </p>
-          {present.filter((i) => i.user_id !== absence.user_id).length === 0 && (
-            <p className="tk-why"><b>Обратите внимание:</b> на месте нет других инспекторов. Передать заявки некому — все они останутся у него.</p>
-          )}
-        </ConfirmDialog>
+        />
       )}
 
-      {absence && absence.absent && (
+      {absence && (absence.absent || absence.away) && (
         <ConfirmDialog
-          title={`Инспектор вернулся: ${absence.name}`}
-          confirmLabel="Отметить, что вернулся"
+          title={absence.absent ? `Инспектор вернулся: ${absence.name}` : `Отменить отсутствие: ${absence.name}`}
+          confirmLabel={absence.absent ? 'Отметить, что вернулся' : 'Отменить отсутствие'}
           onCancel={() => setAbsence(null)}
           onConfirm={async () => {
             const who = absence;
             await loadApi.inspector(who.user_id, { absent: false });
-            after(`${who.name} снова на месте. Новые заявки будут приходить и к нему.`);
+            after(who.absent ? `${who.name} снова на месте. Новые заявки будут приходить и к нему.` : `Отсутствие отменено: ${who.name}.`);
           }}
         >
+          {absence.away && (
+            <p className="tk-line">
+              {absence.away.kind_name}: с {dayWords(absence.away.from)} по {dayWords(absence.away.until)}. Причина: {absence.away.reason || 'не указана'}.
+            </p>
+          )}
           <p className="tk-line">
-            <b>Что произойдёт:</b> инспектор снова будет получать новые заявки наравне с остальными. Заявки, которые перенесли на время его отсутствия, сами
+            <b>Что произойдёт:</b> инспектор снова будет получать новые заявки наравне с остальными. Отменённые выезды сами не вернутся — даты назначит
+            инспектор. Заявки, которые перенесли на время его отсутствия, сами
             обратно не вернутся — если нужно, перенесите их руками.
           </p>
         </ConfirmDialog>

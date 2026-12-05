@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, timedelta
 
 import pytest
 
@@ -264,3 +265,22 @@ def test_demo_inspectors_start_without_overdue_tasks(tmp_path, monkeypatch):
             if x["status"] == "in_work":
                 per_day[x["visit_planned"]] = per_day.get(x["visit_planned"], 0) + 1
         assert max(per_day.values()) <= 3, (n, per_day)
+
+
+def test_absence_with_term_api(c):
+    admin = _h(c, ADMINISTRATOR)
+    load = c.get("/api/real/tasks/load", headers=admin).json()
+    who = next(i for i in load["inspectors"] if i["tasks"] > 0 and not i["absent"])
+    until = (date.fromisoformat(load["today"]) + timedelta(days=5)).isoformat()
+    url = f"/api/real/inspectors/{who['user_id']}/absence"
+    assert c.post(url, json={"kind": "sick", "date_until": until, "reason": "Больничный лист"}, headers=_h(c, INSP1)).status_code == 403
+    assert c.post(url, json={"kind": "sick", "date_until": until, "reason": ""}, headers=admin).status_code == 422
+    look = c.post(url, json={"kind": "sick", "date_until": until, "dry_run": True}, headers=admin).json()
+    assert look["dry_run"] and look["left"] == who["tasks"]
+    res = c.post(url, json={"kind": "sick", "date_until": until, "reason": "Больничный лист"}, headers=admin).json()
+    assert res["ok"] and res["active"] and len(res["cancelled"]) == len(look["cancelled"])
+    row = next(i for i in c.get("/api/real/tasks/load", headers=admin).json()["inspectors"] if i["user_id"] == who["user_id"])
+    assert row["absent"] and row["away"]["kind_name"] == "Больничный" and row["tasks"] == who["tasks"]
+    assert c.post(f"/api/real/inspectors/{who['user_id']}", json={"absent": False}, headers=admin).status_code == 200
+    row = next(i for i in c.get("/api/real/tasks/load", headers=admin).json()["inspectors"] if i["user_id"] == who["user_id"])
+    assert not row["absent"] and row["away"] is None
