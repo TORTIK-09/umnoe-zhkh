@@ -376,9 +376,12 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
 
     @app.post("/api/real/tasks/{task_id}/resolve")
     def resolve(request: Request, task_id: int, solved: bool = Body(...), note: str = Body(""),
-                next_date: str | None = Body(None), effort_mark: str | None = Body(None)):
-        """Итог выезда: решено — заявка закрыта; не решено — нужна дата повторного выезда."""
-        return act(request, lambda con, uid, today: T.resolve(con, task_id, uid, today, solved, note, next_date, effort_mark))
+                next_date: str | None = Body(None), effort_mark: str | None = Body(None),
+                file_ids: list[int] | None = Body(None)):
+        """Итог выезда: решено — заявка закрыта; не решено — нужна дата повторного выезда.
+        file_ids — файлы, прикреплённые к выезду (пункт 11)."""
+        return act(request, lambda con, uid, today: T.resolve(con, task_id, uid, today, solved, note,
+                                                              next_date, effort_mark, file_ids))
 
     @app.post("/api/real/tasks/{task_id}/cant")
     def cant(request: Request, task_id: int, comment: str = Body("", embed=True)):

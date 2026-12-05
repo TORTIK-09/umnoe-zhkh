@@ -734,9 +734,10 @@ def _close_visit(con, task_id: int, no: int, outcome: str, note: str | None, tod
 
 
 def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: str = "", next_date=None,
-            effort_mark: str | None = None) -> dict:
+            effort_mark: str | None = None, file_ids: list[int] | None = None) -> dict:
     """Итог выезда. Решено — заявка закрыта. Не решено — назначается повторный выезд, и так до решения.
-    Из «Неизвестно» итог отмечается так же, но с обязательным пояснением и пометкой «отмечено позже»."""
+    Из «Неизвестно» итог отмечается так же, но с обязательным пояснением и пометкой «отмечено позже».
+    file_ids — файлы, прикреплённые к этому выезду (пункт 11)."""
     t = _own(con, task_id, user_id, VISITING)
     note = (note or "").strip()
     no = int(t["visit_no"] or 1)
@@ -748,6 +749,10 @@ def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: st
     stamp = f"Отмечено позже, {today.strftime('%d.%m.%Y')}. " if late else ""
     if solved:
         _close_visit(con, task_id, no, "solved", (stamp + note)[:2000], today)
+        if file_ids:
+            con.execute(text(
+                "UPDATE t_files SET visit_no = :n WHERE file_id = :f AND task_id = :t AND visit_no IS NULL"),
+                [{"n": no, "f": fid, "t": task_id} for fid in file_ids])
         return set_status(con, task_id, "done", today, user_id, "manual", done_at=iso(today), result="solved",
                           visited_at=t["visited_at"] or iso(today),
                           result_text=note[:2000], effort_mark=effort_mark or None, cant_comment=None, cant_at=None,
@@ -758,6 +763,10 @@ def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: st
     _free_day(con, user_id, planned, today, t)
     _close_visit(con, task_id, no, "not_solved", (stamp + note)[:2000], today)
     _visit(con, task_id, no + 1, planned, today)
+    if file_ids:
+        con.execute(text(
+            "UPDATE t_files SET visit_no = :n WHERE file_id = :f AND task_id = :t AND visit_no IS NULL"),
+            [{"n": no, "f": fid, "t": task_id} for fid in file_ids])
     return set_status(con, task_id, "in_work", today, user_id, "manual", kind="not_solved", visit_no=no + 1,
                       visit_planned=iso(planned), visited_at=t["visited_at"] or iso(today), result_text=note[:2000],
                       reason=f"{stamp}не решено: {note[:300]}. Повторный выезд {planned.strftime('%d.%m.%Y')}")
