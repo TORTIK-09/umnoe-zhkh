@@ -42,11 +42,12 @@ TOP_REST = 59            # потолок очков для заявок ниж�
 
 OPEN = ("assigned", "in_work", "unknown")
 VISITING = ("in_work", "unknown")          # выезд назначен: ждём итог
-CLOSED = ("resolved_reply", "accepted", "withdrawn", "rejected", "redirected", "done")
+CLOSED = ("resolved_reply", "accepted", "withdrawn", "rejected", "redirected", "done", "accident")
 STATUS_NAMES = {
     "review": "На рассмотрении", "resolved_reply": "Решено по ответу", "accepted": "Принята исполнителем",
     "withdrawn": "Отозвана", "rejected": "Отклонена", "redirected": "Перенаправлена",
     "assigned": "У инспектора", "in_work": "В работе", "unknown": "Неизвестно", "done": "Закрыта",
+    "accident": "Ответ дан: авария на сетях",
 }
 ABSENCE_KINDS = {"valid": "Уважительная причина", "sick": "Больничный"}
 ABSENCE_MAX_DAYS = 365   # отсутствие дольше не отмечают: это уже не отсутствие

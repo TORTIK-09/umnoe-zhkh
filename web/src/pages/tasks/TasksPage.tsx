@@ -17,6 +17,8 @@ import Calendar from './Calendar';
 import Districts from './Districts';
 import OutOfScope from './OutOfScope';
 import Load from './Load';
+import Accidents from './Accidents';
+import Checks from './Checks';
 
 interface Tab {
   /** часть адреса после /tasks/ */
@@ -37,6 +39,8 @@ const ADMIN_TABS: Tab[] = [
   { slug: 'out-of-scope', label: 'Не по теме', count: (s) => s.out_of_scope, view: OutOfScope },
   { slug: 'load', label: 'Нагрузка', count: () => undefined, view: Load },
   { slug: 'districts', label: 'Районы', count: () => undefined, view: Districts },
+  { slug: 'accidents', label: 'Сетевые аварии', count: () => undefined, view: Accidents },
+  { slug: 'checks', label: 'Проверка', count: (s) => s.checks || undefined, countOf: 'расхождений с нейросетью', view: Checks },
 ];
 
 export default function TasksPage({ user }: { user: PortalUser }) {

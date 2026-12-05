@@ -6,6 +6,7 @@ import { useApi } from '../../state';
 import { tasksApi } from './api';
 import type { Task, TaskCard, TaskVisit } from './api';
 import { BigButton, DaysLeft, Dialog, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countDays, dayWords, weekdayWords } from './kit';
+import { LetterTemplateBlock } from './LetterTemplate';
 import './request-journal.css';
 
 /** Пометки заявки словами — одинаковые в списке и в карточке. */
@@ -171,7 +172,9 @@ function RequestHistory({ c }: { c: TaskCard }) {
 }
 
 /** Окно с карточкой заявки. */
-export function TaskCardDialog({ taskId, title, onClose, actions }: {
+export function TaskCardDialog({ taskId, title, onClose, actions, templates }: {
+  /** показать «Шаблон сообщения» (только администратору и только пока заявка на рассмотрении) */
+  templates?: boolean;
   taskId: number;
   title?: string;
   onClose: () => void;
@@ -226,6 +229,14 @@ export function TaskCardDialog({ taskId, title, onClose, actions }: {
                 </section>
               )}
             </div>
+            {templates && task.status === 'review' && (
+              <details className="request-sheet-details">
+                <summary tabIndex={0}>
+                  Шаблон сообщения <ChevronDown size={20} aria-hidden="true" />
+                </summary>
+                <LetterTemplateBlock taskId={task.task_id} />
+              </details>
+            )}
             <details className="request-sheet-details" open={!taskActions}>
               <summary tabIndex={0}>
                 Подробности и история <ChevronDown size={20} aria-hidden="true" />

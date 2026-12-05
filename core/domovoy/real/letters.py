@@ -1,6 +1,7 @@
-"""Письма (спека 4, часть 2): письмо муниципалитету по новой заявке, разбор ответов, очередь отправки.
+"""Письма (спека 4, часть 2; спека 5, пункт 4): письма муниципалитету и управляющей компании, шаблон для карточки,
+разбор ответов, очередь отправки.
 
-Управляющей компании не пишем — она о заявке уже знает; её ответ принимаем так же, как ответ муниципалитета.
+Настоящих адресов исполнителей пока нет: письма уходят на наш ящик, а кому они написаны — в первой строке «Кому: …».
 Отправляет письма почта портала; здесь — только текст, очередь и разбор.
 """
 from __future__ import annotations
@@ -44,18 +45,44 @@ def email_for(municipality: str | None) -> str | None:
     return known[municipality] or common_box()
 
 
-def compose(task: dict, appeal_text: str = "") -> tuple[str, str]:
-    """Тема и текст письма муниципалитету. Метка в теме привязывает ответ к заявке."""
+def uk_name_for(con, house_id) -> str | None:
+    """Управляющая компания дома — по данным о домах. Нет данных — None."""
+    if house_id is None or "uk_name" not in T._columns(con, "houses"):
+        return None
+    name = con.execute(text("SELECT uk_name FROM houses WHERE house_id = :h"), {"h": int(house_id)}).scalar()
+    name = str(name or "").strip()
+    return None if not name or "не определен" in name.lower().replace("ё", "е") else name
+
+
+def to_line(to_kind: str, task: dict, uk_name: str | None = None) -> str:
+    """Первая строка письма: кому оно написано. Письма идут на наш ящик, адресат виден из текста."""
+    if to_kind == "uk":
+        return f"Кому: {uk_name or 'управляющая компания дома'}"
+    mun = task.get("municipality")
+    return f"Кому: администрация — {mun}" if mun else "Кому: администрация муниципалитета"
+
+
+def compose(task: dict, appeal_text: str = "", to_kind: str = "municipality", uk_name: str | None = None,
+            label: bool = True) -> tuple[str, str]:
+    """Тема и текст письма муниципалитету или управляющей компании. Метка в теме привязывает ответ к заявке.
+
+    label=False — шаблон для карточки: тот же текст без метки, его отправляют вручную."""
     tid = int(task["task_id"])
     until = T.day(task.get("answer_until"))
     body = " ".join((appeal_text or "").split())
     if len(body) > 1500:
         body = body[:1500] + "…"
-    subject = f"[Домовой #{tid} mun] Обращение жителя: {task.get('address') or 'адрес не указан'}"
+    address = task.get("address") or "адрес не указан"
+    mark = "uk" if to_kind == "uk" else "mun"
+    subject = (f"[Домовой #{tid} {mark}] " if label else "") + f"Обращение жителя: {address}"
+    reply_how = "Просим ответить на это письмо" if label else "Просим ответить"
     lines = [
+        to_line(to_kind, task, uk_name),
+        "",
         "Здравствуйте!",
         "",
-        "В министерство регионального контроля (надзора) поступило обращение жителя.",
+        "В министерство регионального контроля (надзора) поступило обращение жителя"
+        + (" дома, которым вы управляете." if to_kind == "uk" else "."),
         f"Адрес: {task.get('address') or 'не указан'}",
         f"Тема: {T.group_name(task.get('group_code'))}",
         f"Номер заявки: {tid}",
@@ -63,8 +90,8 @@ def compose(task: dict, appeal_text: str = "") -> tuple[str, str]:
         "Текст обращения:",
         body or "(текст не приложен)",
         "",
-        "Просим ответить на это письмо" + (f" до {until.strftime('%d.%m.%Y')}" if until else " в течение трёх рабочих дней")
-        + ", не меняя тему. В первой строке ответа напишите одно из трёх:",
+        reply_how + (f" до {until.strftime('%d.%m.%Y')}" if until else " в течение трёх рабочих дней")
+        + (", не меняя тему." if label else ".") + " В первой строке ответа напишите одно из трёх:",
         "«принято» — вы взяли вопрос в работу;",
         "«решено» — проблема устранена;",
         "«не решено» — устранить не удалось или вопрос не в вашем ведении.",
@@ -72,19 +99,38 @@ def compose(task: dict, appeal_text: str = "") -> tuple[str, str]:
     return subject, "\n".join(lines)
 
 
+def template(con, task: dict, to_kind: str) -> dict:
+    """Шаблон сообщения для карточки заявки «На рассмотрении»: готовый текст, который копируют и отправляют сами."""
+    if to_kind not in ("municipality", "uk"):
+        raise T.TaskError("Адресат — муниципалитет или управляющая компания", 422)
+    txt = con.execute(text("SELECT text FROM appeals WHERE appeal_id = :a"), {"a": int(task["appeal_id"])}).scalar() or ""
+    uk = uk_name_for(con, task.get("house_id"))
+    subject, body = compose(task, txt, to_kind, uk, label=False)
+    return {"to_kind": to_kind, "subject": subject, "body": body,
+            "to_name": (uk if to_kind == "uk" else task.get("municipality")) or None}
+
+
 def on_task_created(con, task: dict) -> int | None:
-    """Точка входа из api/real_tasks.py: новая заявка по нашей теме → письмо муниципалитету в очередь."""
+    """Точка входа из api/real_tasks.py: новая заявка по нашей теме → письма муниципалитету и управляющей компании.
+
+    Настоящих адресов компаний нет, поэтому письмо для УК уходит на наш общий ящик — с первой строкой «Кому: …».
+    Компания дома неизвестна или общего ящика нет — письма для УК нет, и в историю об этом не пишем."""
     if task.get("out_of_scope"):
         return None
+    tid = int(task["task_id"])
     created = T.day(task.get("created_at"))
+    until = T.day(task.get("answer_until"))
+    txt = con.execute(text("SELECT text FROM appeals WHERE appeal_id = :a"), {"a": int(task["appeal_id"])}).scalar() or ""
+    uk, box = uk_name_for(con, task.get("house_id")), common_box()
+    if uk and box:
+        subject, body = compose(task, txt, "uk", uk)
+        T.queue_letter(con, tid, "uk", box, subject, body, today=created, answer_until=until)
     to = email_for(task.get("municipality"))
     if not to:
-        T.log_event(con, int(task["task_id"]), "letter_skipped", reason="адрес муниципалитета неизвестен", today=created)
+        T.log_event(con, tid, "letter_skipped", reason="адрес муниципалитета неизвестен", today=created)
         return None
-    txt = con.execute(text("SELECT text FROM appeals WHERE appeal_id = :a"), {"a": int(task["appeal_id"])}).scalar() or ""
     subject, body = compose(task, txt)
-    return T.queue_letter(con, int(task["task_id"]), "municipality", to, subject, body, today=created,
-                          answer_until=T.day(task.get("answer_until")))
+    return T.queue_letter(con, tid, "municipality", to, subject, body, today=created, answer_until=until)
 
 
 def own_text(body: str) -> str:

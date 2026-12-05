@@ -1775,3 +1775,47 @@ button.tk-grid-cell:hover {
   margin-top: 4px;
   font-size: 14px;
 }
+
+/* Спека 5: шаблон сообщения, загрузка файла, сетевые аварии */
+.tk-template {
+  padding: 4px 0 8px;
+}
+.tk-template-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tk-template-text {
+  margin: 8px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 340px;
+  overflow: auto;
+}
+.tk-table-wrap {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.tk-table-wrap select {
+  max-width: 100%;
+  min-height: 40px;
+}
+.tk-import-problems {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+  font-size: 15px;
+}
+.tk-accident-head .tk-select-bar {
+  margin-top: 10px;
+}
+.tk-path {
+  overflow-wrap: anywhere;
+}

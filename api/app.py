@@ -862,6 +862,7 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
         require_user=lambda request, roles: app.state.require_user(request, allowed_roles=roles),
         STAFF=("worker", "administrator", "admin")))
 
+    app.state.data_dir = str(data_dir)
     from api.real_tasks import register_tasks
     register_tasks(app, eng, write_lock, J, meta, d_max)
 

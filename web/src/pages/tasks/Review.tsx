@@ -8,6 +8,7 @@ import type { PromoteResult, Reply, ReviewResponse, Task, WithdrawBy } from './a
 import { BigButton, ConfirmDialog, EmptyState, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
 import type { TaskTabProps } from './kit';
 import { TaskCardDialog } from './TaskCard';
+import { ImportDialog } from './ImportDialog';
 import { redirectApi } from './redirectApi';
 import { lettersApi } from './lettersApi';
 import type { ReplyAnswer, ReplyFrom, UnparsedLetter } from './lettersApi';
@@ -64,11 +65,13 @@ function ReviewRow({ t, checked, onToggle, onOpen, onReply }: { t: Task; checked
           <SeverityBadge level={t.severity} name={t.severity_name} />
           <PointsBadge points={t.points} kind={t.class} />
           {t.repeat_appeal && <Mark tone="warn">Повторное обращение</Mark>}
+          {t.check_note && <Mark tone="warn">Проверить: нейросеть не согласна</Mark>}
           {wait && <Mark tone={(t.workdays_left ?? 1) <= 0 ? 'warn' : 'info'}>{wait}</Mark>}
         </div>
         <p className="tk-line">
           Ответ муниципалитета: <b>{t.reply_mun_name ?? 'нет ответа'}</b> · Ответ УК: <b>{t.reply_uk_name ?? 'нет ответа'}</b>
         </p>
+        {t.check_note && <p className="tk-line tk-soft">{t.check_note} Решение — во вкладке «Проверка».</p>}
         {t.excerpt && <p className="tk-excerpt">«{t.excerpt}»</p>}
       </div>
       <div className="tk-task-actions">
@@ -196,6 +199,7 @@ export default function Review({ onChanged }: TaskTabProps) {
   const [msg, setMsg] = useState<Msg | null>(null);
   const [act, setAct] = useState<Act | null>(null);
   const [cardId, setCardId] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [by, setBy] = useState<WithdrawBy | null>(null);
   const [replyFrom, setReplyFrom] = useState<ReplyFrom | null>(null);
@@ -334,6 +338,9 @@ export default function Review({ onChanged }: TaskTabProps) {
         Всего на рассмотрении — <b>{countTasks(data.counts.review)}</b>. {filtered ? 'Среди отобранных: ' : 'Из них: '}серьёзных (4 и 5) —{' '}
         <b>{filtered ? data.counts.shown_urgent : data.counts.urgent}</b>, повторных обращений — <b>{filtered ? data.counts.shown_returned : data.counts.returned}</b>.
       </p>
+      <div className="tk-select-bar">
+        <BigButton onClick={() => setImporting(true)}>Загрузить заявки из файла</BigButton>
+      </div>
 
       <div className="tk-filters" role="group" aria-label="Фильтры заявок">
         <label className="tk-select tk-select-wide">
@@ -476,7 +483,16 @@ export default function Review({ onChanged }: TaskTabProps) {
         </Notice>
       )}
 
-      {cardId !== null && <TaskCardDialog taskId={cardId} onClose={() => setCardId(null)} />}
+      {cardId !== null && <TaskCardDialog taskId={cardId} onClose={() => setCardId(null)} templates />}
+      {importing && (
+        <ImportDialog
+          onClose={() => setImporting(false)}
+          onDone={() => {
+            void load();
+            onChanged();
+          }}
+        />
+      )}
 
       {act?.kind === 'out-of-scope' && (
         <ConfirmDialog

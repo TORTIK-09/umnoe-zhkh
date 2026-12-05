@@ -37,9 +37,10 @@ SCHEMA = (
 # наше состояние заявки → простое состояние для источника
 STATES = {"review": "received", "assigned": "in_progress", "in_work": "in_progress", "unknown": "in_progress", "resolved_reply": "done",
           "accepted": "in_progress", "done": "done", "withdrawn": "withdrawn", "rejected": "rejected",
-          "redirected": "redirected"}
+          "redirected": "redirected", "accident": "answered"}
 STATE_NAMES = {"received": "принято, на рассмотрении", "in_progress": "в работе", "done": "решено",
-               "withdrawn": "отозвано заявителем", "rejected": "отклонено", "redirected": "перенаправлено по принадлежности"}
+               "withdrawn": "отозвано заявителем", "rejected": "отклонено", "redirected": "перенаправлено по принадлежности",
+               "answered": "дан ответ: авария на сетях, сроки сообщены заявителю"}
 
 
 class IntakeError(Exception):
@@ -71,6 +72,11 @@ def sources() -> dict[str, dict]:
     return {s["code"]: s for s in json.loads((HERE / "sources.json").read_text(encoding="utf-8"))["sources"]}
 
 
+def outer_sources() -> dict[str, dict]:
+    """Источники, которые подключаются снаружи по ключу. Внутренние (загрузка файла) сюда не входят."""
+    return {c: s for c, s in sources().items() if not s.get("internal")}
+
+
 @lru_cache(maxsize=16)
 def aliases(source: str = "") -> dict[str, str]:
     """Название поля у источника → наше поле. Особые названия источника сильнее общих."""
@@ -99,7 +105,7 @@ def schema() -> dict:
     return {
         "fields": [{"key": f["key"], "title": f["title"], "required": bool(f.get("required")), "max_length": f.get("max"),
                     "also_accepted": f.get("names", [])} for f in fields()],
-        "sources": [{"code": s["code"], "name": s["name"], "full": s["full"]} for s in sources().values()],
+        "sources": [{"code": s["code"], "name": s["name"], "full": s["full"]} for s in outer_sources().values()],
         "groups": T.rules()["group_names"],
         "batch_max": BATCH_MAX,
         "states": STATE_NAMES,
@@ -295,7 +301,7 @@ def _digest(raw: str) -> str:
 
 def issue_key(con, source: str) -> str:
     """Новый ключ источника. Хранится только отпечаток: показать ключ второй раз нельзя, прежний перестаёт работать."""
-    if source not in sources():
+    if source not in outer_sources():
         raise IntakeError("Источник не известен", 404)
     raw = f"dmv_{source}_{secrets.token_urlsafe(32)}"
     _put(con, f"intake_key:{source}", _digest(raw))
@@ -305,7 +311,7 @@ def issue_key(con, source: str) -> str:
 
 
 def set_enabled(con, source: str, on: bool) -> None:
-    if source not in sources():
+    if source not in outer_sources():
         raise IntakeError("Источник не известен", 404)
     if on and not _setting(con, f"intake_key:{source}"):
         raise IntakeError("Сначала выпустите ключ для этого источника")
@@ -314,7 +320,7 @@ def set_enabled(con, source: str, on: bool) -> None:
 
 def check_key(con, source: str, raw: str) -> bool:
     """Верен ли ключ и включён ли источник. Сравнение за постоянное время."""
-    if source not in sources() or not raw or _setting(con, f"intake_on:{source}") != "1":
+    if source not in outer_sources() or not raw or _setting(con, f"intake_on:{source}") != "1":
         return False
     saved = _setting(con, f"intake_key:{source}") or ""
     return bool(saved) and hmac.compare_digest(saved, _digest(raw))
@@ -328,4 +334,4 @@ def overview(con) -> list[dict]:
              "has_key": bool(_setting(con, f"intake_key:{s['code']}")), "key_issued_at": _setting(con, f"intake_key_at:{s['code']}"),
              "enabled": _setting(con, f"intake_on:{s['code']}") == "1",
              "received": stat.get(s["code"], (0, None))[0], "last_at": stat.get(s["code"], (0, None))[1]}
-            for s in sources().values()]
+            for s in outer_sources().values()]

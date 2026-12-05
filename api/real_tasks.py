@@ -39,7 +39,8 @@ EVENT_NAMES = {
     "file_added": "Добавлен файл", "file_removed": "Удалён файл",
     "rescheduled": "Перенесена дата выезда", "visit_cancelled": "Выезд отменён: инспектор отсутствует", "not_solved": "Проблема не решена, назначен повторный выезд",
     "done": "Закрыта инспектором", "points_changed": "Изменён объём работы", "withdrawn": "Отозвана",
-    "rejected": "Отклонена", "redirected": "Запрос перенаправлен", "resolved_reply": "Закрыта: ответили «решено»",
+    "rejected": "Отклонена", "redirected": "Запрос перенаправлен", "accident": "Закрыта: ответ по аварии на сетях",
+    "check_decided": "Проверка нейросетью: решение", "resolved_reply": "Закрыта: ответили «решено»",
     "accepted": "Закрыта: исполнитель принял в работу", "scope": "Перенесена между списками",
     "applicant_email_changed": "Изменена почта заявителя",
 }
@@ -121,6 +122,9 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                 return
             with eng.begin() as con:
                 T.ensure_schema(con)
+                from domovoy.real import accidents, checks, importer      # noqa: PLC0415 — таблицы частей спеки 5
+                for part in (accidents, checks, importer):
+                    part.ensure_schema(con)
                 empty = not (con.execute(text("SELECT COUNT(*) FROM t_tasks")).scalar() or 0)
                 today = today_of(con)
                 if empty and demo:
@@ -393,6 +397,10 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
         t, today = pair
         return read(lambda con, _: decorate(con, [t], today)[0])
 
+    def checks_of(con) -> dict:
+        from domovoy.real import checks                               # noqa: PLC0415
+        return checks.open_flags(con)
+
     # ------------------------------------------------------------- администратор: «На рассмотрении»
     @app.get("/api/real/tasks/review")
     def review(request: Request, municipality: str = Query(""), severity: int = Query(0, ge=0, le=5),
@@ -422,6 +430,9 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                 items = [i for i in items if i["channel"] == channel]
             if needle:
                 items = [i for i in items if needle in (i["address"] or "").lower() or needle in i["excerpt"].lower()]
+            flags = checks_of(con)
+            for i in items:
+                i["check_note"] = flags.get(i["task_id"])
             # сверху — серьёзные и «возврат», затем те, у кого срок ответа ближе
             items.sort(key=lambda i: (-(i["severity"] if i["severity"] >= 4 else 0), not i["returned"],
                                       i["answer_until"] or "", i["task_id"]))
@@ -492,6 +503,7 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             if sess["role"] in ADMINS:
                 out["review"] = int(c.get("review", 0))
                 out["open"] = int(c.get("assigned", 0)) + int(c.get("in_work", 0)) + int(c.get("unknown", 0))
+                out["checks"] = len(checks_of(con))
             else:
                 mine, visits_today = con.execute(text(
                     "SELECT COUNT(*), COUNT(CASE WHEN status = 'in_work' AND visit_planned = :d THEN 1 END) "
@@ -524,8 +536,9 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                           today_of=today_of, now=lambda: read(lambda con, today: today), ensure_ready=ensure_ready,
                           decorate=decorate, on_created=on_created, setting=setting, put_setting=put_setting, letters_to=letters_to,
                           send_email=lambda *a, **k: app.state.send_portal_email(*a, **k))
-    from api import real_districts, real_intake, real_letters, real_load, real_redirect      # noqa: PLC0415
-    for part in (real_letters, real_redirect, real_load, real_districts, real_intake):
+    from api import (real_accidents, real_checks, real_districts, real_import, real_intake, real_letters,   # noqa: PLC0415
+                     real_load, real_redirect)
+    for part in (real_letters, real_redirect, real_load, real_districts, real_intake, real_import, real_accidents, real_checks):
         part.register(app, ctx)
 
     # карточка — последней: её адрес «/{номер}» иначе перехватит адреса частей 2–4

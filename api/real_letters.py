@@ -12,6 +12,22 @@ from domovoy.real import letters as L
 from domovoy.real import tasks as T
 
 def register(app, ctx) -> None:
+    @app.get("/api/real/tasks/{task_id}/letter-template")
+    def letter_template(request: Request, task_id: int, to: str = "municipality"):
+        """Шаблон сообщения в карточке: пока заявка «На рассмотрении», готовый текст для УК или муниципалитета."""
+        ctx.require(request, ctx.ADMINS)
+        if to not in ("municipality", "uk"):
+            raise HTTPException(422, "Адресат — municipality или uk")
+
+        def run(con, today):
+            t = T.task_row(con, task_id)
+            if not t:
+                raise HTTPException(404, "Заявка не найдена")
+            if t["status"] != "review":
+                raise HTTPException(409, "Шаблон есть только у заявок на рассмотрении")
+            return ctx.J({"ok": True, **L.template(con, t, to)})
+        return ctx.read(run)
+
     @app.post("/api/real/tasks/letters/reply")
     def reply(request: Request, task_id: int = Body(...), to_kind: str = Body(...), reply: str = Body(...)):
         """Отметить ответ вручную — если письмо не попало в систему."""

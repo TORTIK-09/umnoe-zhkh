@@ -55,6 +55,8 @@ export interface Task {
   channel: string | null;
   status: string;
   status_name: string;
+  /** нейросеть не согласна с правилами: что именно не сошлось (только «На рассмотрении») */
+  check_note?: string | null;
   severity: number;
   severity_name: string;
   /** была авария, но прошло больше трёх дней — стоит проверить, актуально ли */
@@ -151,6 +153,8 @@ export interface TaskCard extends Task {
 }
 
 export interface Summary {
+  /** расхождения правил и нейросети, ждущие решения (только администратору) */
+  checks?: number;
   today: string;
   weekday: string;
   role: string;
