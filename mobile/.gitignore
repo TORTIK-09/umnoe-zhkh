@@ -4,5 +4,7 @@ build/
 .flutter-plugins-dependencies
 .packages
 pubspec.lock
-android/
-ios/
+
+
+.idea/
+*.iml

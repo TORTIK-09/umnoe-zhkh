@@ -27,7 +27,17 @@ CERT_DIR = ROOT / "data" / "cert"
 
 
 def lan_ip() -> str:
-    """Адрес в локальной сети: тот, с которого компьютер ходит наружу. Пакеты при этом не отправляются."""
+    """Адрес компьютера в сети Wi-Fi или проводной сети. Адреса VPN, Docker и виртуальных интерфейсов пропускаются:
+    телефон в той же сети Wi-Fi до них не достучится."""
+    skip = ("lo", "docker", "br-", "veth", "ppp", "tun", "tap", "wg", "virbr", "vmnet", "zt", "tailscale")
+    try:
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show"], capture_output=True, text=True, timeout=5).stdout
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 4 and not parts[1].startswith(skip) and "/" in parts[3]:
+                return parts[3].split("/")[0]                      # у адреса сети есть маска; у VPN (точка-точка) её нет
+    except (OSError, subprocess.SubprocessError):
+        pass
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("10.255.255.255", 1))
@@ -59,9 +69,10 @@ def ensure_cert(ip: str) -> tuple[Path, Path]:
 def main() -> None:
     ap = argparse.ArgumentParser(description="«Домовой» для телефона в локальной сети, по HTTPS")
     ap.add_argument("--port", type=int, default=8443)
+    ap.add_argument("--ip", default="", help="адрес этого компьютера в нужной сети, если он определился неверно")
     ap.add_argument("--check", action="store_true", help="только показать адрес и выпустить сертификат, сервер не запускать")
     args = ap.parse_args()
-    ip = lan_ip()
+    ip = args.ip.strip() or lan_ip()
     key, crt = ensure_cert(ip)
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(["core", "."])
