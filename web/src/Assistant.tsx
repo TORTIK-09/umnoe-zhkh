@@ -19,6 +19,10 @@ interface Answer {
   ctx?: Record<string, string | number> | null;
   /** что можно скачать в Excel по этому ответу — отдаётся серверу как есть */
   export?: Record<string, unknown>;
+  /** имя главного файла сборки на сервере: не совпало с нашим — вкладка устарела */
+  build?: string | null;
+  /** вкладка открыта на старой версии сайта: часть ответа (кнопки, выгрузка) может не показаться */
+  stale?: boolean;
 }
 type Message = { from: 'me'; text: string } | ({ from: 'bot' } & Answer);
 
@@ -28,6 +32,11 @@ const THINK_MS = 1500;
 /** Ответ допечатывается не дольше этого времени, каким бы длинным он ни был. */
 const TYPE_MAX_MS = 2600;
 const TICK_MS = 24;
+
+/** Главный файл сборки, с которой открыта эта вкладка (в режиме разработки его нет). */
+const OWN_BUILD = Array.from(document.scripts)
+  .map((sc) => /assets\/(index-[\w-]+\.js)/.exec(sc.src)?.[1])
+  .find(Boolean);
 
 const calm = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
@@ -113,14 +122,16 @@ export function Assistant({ user }: { user: PortalUser }) {
   const opener = useRef<HTMLButtonElement>(null);
   const thread = useRef<Record<string, string | number> | null>(null);
   /** номер ответа, по которому сейчас собирается файл, и что вышло */
+  const auto = useRef<number | null>(null);
   const [saving, setSaving] = useState<number | null>(null);
   const [saved, setSaved] = useState<{ at: number; text: string; bad?: boolean } | null>(null);
   const save = async (i: number, spec: Record<string, unknown>) => {
     setSaving(i);
     setSaved(null);
     try {
-      const name = await download('/real/assistant/export', { export: spec }, 'domovoy.xlsx');
-      setSaved({ at: i, text: `Файл ${name} сохранён в загрузки.` });
+      // файл собирается быстро; держим строку «Собираю файл…» около секунды, чтобы было видно, что работа идёт
+      const [name] = await Promise.all([download('/real/assistant/export', { export: spec }, 'domovoy.xlsx'), pause(calm() ? 0 : 900)]);
+      setSaved({ at: i, text: `Файл ${name} готов — он в загрузках браузера.` });
     } catch (e) {
       setSaved({ at: i, text: e instanceof Error && e.message ? e.message : 'Файл не удалось собрать.', bad: true });
     } finally {
@@ -135,12 +146,20 @@ export function Assistant({ user }: { user: PortalUser }) {
       /* хранилище недоступно — разговор просто не переживёт обновление страницы */
     }
     toEnd();
-  }, [items, key, open, busy, typing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items, key, open, busy, typing, saving, saved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toEnd = () => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
   };
+
+  useEffect(() => {
+    const i = auto.current;
+    if (i === null || typing !== null || busy) return;
+    const m = items[i];
+    auto.current = null;
+    if (m && m.from === 'bot' && m.export) void save(i, m.export);
+  }, [typing, busy, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ask = async (question: string, silent = false) => {
     const q = question.trim();
@@ -150,6 +169,7 @@ export function Assistant({ user }: { user: PortalUser }) {
     const say = (a: Answer) =>
       setItems((m) => {
         if (!calm()) setTyping(m.length);
+        if (a.export?.auto) auto.current = m.length; // файл просили словами — начнём собирать сразу, без лишнего нажатия
         return [...m, { from: 'bot', ...a }];
       });
     if (!silent) setItems((m) => [...m, { from: 'me', text: q }]);
@@ -159,7 +179,8 @@ export function Assistant({ user }: { user: PortalUser }) {
       const a = await request<Answer>('POST', '/real/assistant/ask', undefined, { question: q, path: loc.pathname, ctx: thread.current });
       thread.current = a.ctx ?? null;
       await settle();
-      say({ text: a.text, links: a.links, chips: a.chips, by: a.by, export: a.export });
+      const stale = Boolean(a.build && OWN_BUILD && a.build !== OWN_BUILD);
+      say({ text: a.text, links: a.links, chips: a.chips, by: a.by, export: a.export, stale });
     } catch (e) {
       const why = e instanceof Error && e.message ? e.message : 'Сервер не ответил.';
       await settle();
@@ -241,10 +262,28 @@ export function Assistant({ user }: { user: PortalUser }) {
                     m.text.map((t, j) => <p key={j}>{t}</p>)
                   )}
                   {typing !== i && m.by === 'ai' && <span className="assistant-by">Вопрос помогла понять нейросеть · цифры из системы</span>}
-                  {typing !== i && m.export && (
+                  {typing !== i && m.stale && (
+                    <div className="assistant-stale" role="status">
+                      Сайт обновился, а эта вкладка открыта на старой версии — часть ответа может не показаться.
+                      <button type="button" onClick={() => window.location.reload()}>
+                        Обновить страницу
+                      </button>
+                    </div>
+                  )}
+                  {typing !== i && m.export && saving === i && (
+                    <p className="assistant-making" role="status">
+                      Собираю файл Excel
+                      <span className="assistant-dots" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    </p>
+                  )}
+                  {typing !== i && m.export && saving !== i && (
                     <div className="assistant-links">
-                      <button type="button" className="assistant-export" disabled={saving === i} onClick={() => void save(i, m.export!)}>
-                        <Download size={16} aria-hidden="true" /> {saving === i ? 'Собираю файл…' : 'Скачать в Excel'}
+                      <button type="button" className="assistant-export" onClick={() => void save(i, m.export!)}>
+                        <Download size={16} aria-hidden="true" /> {saved?.at === i && !saved.bad ? 'Скачать ещё раз' : 'Скачать в Excel'}
                       </button>
                     </div>
                   )}

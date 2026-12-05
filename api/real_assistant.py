@@ -7,7 +7,9 @@
 """
 from __future__ import annotations
 
+import re
 import time
+from pathlib import Path
 
 from fastapi import Body, HTTPException, Request
 from fastapi.responses import Response
@@ -23,6 +25,22 @@ EXPORTS_PER_MINUTE = 10
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 AI_TIMEOUT = 3.0          # разговор не ждёт: дольше — отвечаем без нейросети
 AI_PAUSE = 60.0           # после сбоя минуту к службе не ходим, чтобы каждый вопрос не висел
+
+
+INDEX = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
+_build = {"at": 0.0, "name": None}
+
+
+def build_name() -> str | None:
+    """Имя главного файла текущей сборки сайта. По нему открытая вкладка узнаёт, что она устарела."""
+    try:
+        at = INDEX.stat().st_mtime
+        if at != _build["at"]:
+            m = re.search(r"assets/(index-[A-Za-z0-9_-]+\.js)", INDEX.read_text(encoding="utf-8"))
+            _build.update(at=at, name=m.group(1) if m else None)
+    except OSError:
+        return None
+    return _build["name"]
 
 
 class AiHelp:
@@ -81,7 +99,7 @@ def register(app, ctx) -> None:
         if not limiter.allowed(who, PER_MINUTE, 60):
             raise HTTPException(429, "Слишком много вопросов подряд. Подождите минуту")
         limiter.hit(who, PER_MINUTE, 60)
-        return ctx.J({"ok": True, **ctx.read(lambda con, today: AS.ask(
+        return ctx.J({"ok": True, "build": build_name(), **ctx.read(lambda con, today: AS.ask(
             con, sess["role"], int(sess["user_id"]), today, question, path, topic_of, ai if ai.on() else None,
             thread if isinstance(thread, dict) and len(thread) <= 6 else None))})
 

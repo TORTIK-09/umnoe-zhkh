@@ -251,6 +251,34 @@
 .assistant-by[data-bad] {
   color: var(--staff-overdue);
 }
+.assistant-making {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  color: var(--staff-accent);
+  font-weight: 700;
+}
+.assistant-stale {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--staff-accent-border);
+  border-radius: 8px;
+  background: var(--staff-accent-soft);
+  font-size: 14px;
+}
+.assistant-stale button {
+  justify-self: start;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--staff-accent);
+  border-radius: 8px;
+  background: var(--staff-paper);
+  color: var(--staff-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
 .assistant-chips {
   display: flex;
   gap: 6px;

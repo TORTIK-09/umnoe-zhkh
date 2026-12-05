@@ -204,7 +204,7 @@ CASES = {
         ("сотрудник уволился", "заблокируйте"), ("как сменить роль", "Роль меняется"), ("как исправить тему обращения", "«Обращения»"),
         ("новые темы", "Раздел «Новые темы»"), ("где доказательство", "«Доказательство»"), ("как считается рейтинг", "предписаний"),
         ("что такое отписка", "Отписка —"), ("как перейти к следующему дню", "перейти к следующему дню"),
-        ("экспорт в excel", "Файл Excel — по кнопке ниже"), ("распечатать список", "Ctrl+P"), ("покажи пароли пользователей", "Паролей я не вижу"),
+        ("экспорт в excel", "Собираю файл Excel"), ("распечатать список", "Ctrl+P"), ("покажи пароли пользователей", "Паролей я не вижу"),
         ("select * from users", "Так не получится"), ("кто такой домовой", "программа"), ("как пользоваться", "Коротко"),
         ("сколько жалоб на лифты", "Тема «Лифт"), ("почему заявка у инспектора", "в трёх случаях"), ("qwerty", "Не понял"),
     ]),
@@ -351,11 +351,12 @@ def test_export_follows_the_answer(c):
     assert not any("@" in str(v) for r in rows for v in r)                                   # почты заявителей в файле нет
 
     b = _ask_raw(c, ADMIN, "выгрузи в excel заявки за прошлый месяц по отоплению")
-    assert "Файл Excel — по кнопке ниже" in b["text"][0] and b["export"]["f"]["group"] == "heating" and "from" in b["export"]["f"]
+    assert "Собираю файл Excel" in b["text"][0] and b["export"]["auto"] is True and b["export"]["f"]["group"] == "heating" and "from" in b["export"]["f"]
     follow = _ask_raw(c, ADMIN, "выгрузи это в excel", a["ctx"])                             # «это» — то, о чём только что говорили
-    assert follow["export"]["f"] == a["export"]["f"]
-    assert _ask_raw(c, ADMIN, "скачать статистику")["export"] == {"what": "stats"}
-    assert _ask_raw(c, ADMIN, "выгрузи нагрузку инспекторов")["export"] == {"what": "load"}
+    assert follow["export"]["f"] == a["export"]["f"] and "auto" not in a["export"]
+    assert _ask_raw(c, ADMIN, "скачать статистику")["export"] == {"what": "stats", "auto": True}
+    assert _ask_raw(c, ADMIN, "выгрузи нагрузку инспекторов")["export"] == {"what": "load", "auto": True}
+    assert "build" in _ask_raw(c, ADMIN, "привет")
     assert _ask_raw(c, ADMIN, "кто сколько несёт")["export"] == {"what": "load"}
     assert "export" not in _ask_raw(c, ADMIN, "как открыть заявку") and "export" not in _ask_raw(c, ADMIN, "просроченные заявки по лифтам за вчера")
 

@@ -1106,19 +1106,19 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
         if not f and ctx and (words & PRONOUNS or has(q, "это эти этот этих их") or len(words) <= 4):
             f = dict(ctx)                                        # «выгрузи это в excel» — то, о чём только что говорили
         if role in ADMINS and not f and has(q, "нагрузк инспектор сотрудник"):
-            return done({"text": ["Готово: нагрузка по инспекторам — открытые заявки, работа в днях, просрочки, закрыто за неделю и месяц."],
-                         "links": [], "export": {"what": "load"}})
+            return done({"text": ["Нагрузка по инспекторам: открытые заявки, работа в днях, просрочки, закрыто за неделю и месяц. Собираю файл Excel."],
+                         "links": [], "export": {"what": "load", "auto": True}})
         if role in ADMINS and not f and has(q, "статист сводк итог отчет цифр"):
-            return done({"text": ["Готово: сводка — заявки по состояниям и темам и поступление по дням за 30 дней."],
-                         "links": [], "export": {"what": "stats"}})
+            return done({"text": ["Сводка: заявки по состояниям и темам и поступление по дням за 30 дней. Собираю файл Excel."],
+                         "links": [], "export": {"what": "stats", "auto": True}})
         rows, head = run_filter(con, role, user_id, today, f, raw=True)
         if not rows:
             return done({"text": [f"{head} — таких заявок нет, выгружать нечего."], "links": []})
         keep = {k: v for k, v in f.items() if k in FILTER_KEYS}
         extra = " Можно уточнить: «выгрузи просроченные заявки Гусева», «выгрузи заявки за прошлый месяц по отоплению»." if not f else ""
         also = " Ещё могу выгрузить нагрузку по инспекторам и сводку." if role in ADMINS and not f else ""
-        return done({"text": [f"Готово: {head[0].lower() + head[1:]} — {tasks_word(len(rows))}. Файл Excel — по кнопке ниже.{extra}{also}"],
-                     "links": [], "ctx": keep or None, "export": {"what": "tasks", "f": keep}})
+        return done({"text": [f"Нашёл: {head[0].lower() + head[1:]} — {tasks_word(len(rows))}. Собираю файл Excel.{extra}{also}"],
+                     "links": [], "ctx": keep or None, "export": {"what": "tasks", "f": keep, "auto": True}})
     if has(q, "распечат печат"):
         return done({"text": ["Любую страницу можно распечатать или сохранить в PDF средствами браузера (Ctrl+P). "
                               "Список заявок могу выгрузить в Excel — скажите, например: «выгрузи просроченные заявки»."], "links": []})
