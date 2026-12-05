@@ -234,6 +234,23 @@
 .assistant-links button:hover {
   background: var(--staff-accent-soft);
 }
+.assistant-links .assistant-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--staff-accent);
+  color: var(--staff-on-accent);
+}
+.assistant-links .assistant-export:hover {
+  background: var(--staff-accent-hover);
+}
+.assistant-links .assistant-export:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.assistant-by[data-bad] {
+  color: var(--staff-overdue);
+}
 .assistant-chips {
   display: flex;
   gap: 6px;

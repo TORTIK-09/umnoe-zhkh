@@ -421,7 +421,8 @@ def admin_stats(con, today: date) -> dict:
         f"За семь дней: пришло — {new}, инспекторы закрыли — {done}, закрыто по ответам исполнителей — {closed}.",
         "Подробные графики — в «Нагрузке»; по домам и компаниям — в «Приоритетах» и «Рейтинге компаний».",
     ]
-    return {"text": out, "links": [link("/tasks/load", "Нагрузка"), link("/", "Приоритеты проверок"), link("/orgs", "Рейтинг компаний")]}
+    return {"text": out, "links": [link("/tasks/load", "Нагрузка"), link("/", "Приоритеты проверок"), link("/orgs", "Рейтинг компаний")],
+            "export": {"what": "stats"}}
 
 
 def find_inspector(con, today: date, q: set[str], user_id: int | None = None) -> dict | None:
@@ -482,7 +483,7 @@ def admin_everyone(con, today: date, best: bool = False) -> dict:
         out = ["Нагрузка по инспекторам:"] + [
             f"{r['name'].rstrip('. ')} — {tasks_word(r['tasks'])}, работы на {r['days']} дн." + (" Отсутствует." if r["absent"] else "")
             for r in rows[:10]]
-    return {"text": out, "links": [link("/tasks/load", "Открыть «Нагрузку»")]}
+    return {"text": out, "links": [link("/tasks/load", "Открыть «Нагрузку»")], "export": {"what": "load"}}
 
 
 def admin_overdue(con, today: date) -> dict:
@@ -852,8 +853,8 @@ def parse_filter(con, role: str, user_id: int, today: date, question: str, topic
     return f
 
 
-def run_filter(con, role: str, user_id: int, today: date, f: dict) -> dict:
-    """Заявки, подходящие под все условия сразу: сколько их и первые четыре."""
+def run_filter(con, role: str, user_id: int, today: date, f: dict, raw: bool = False):
+    """Заявки, подходящие под все условия сразу: сколько их и первые четыре. raw — вернуть (все строки, заголовок) для выгрузки."""
     where, args, said = [], {}, []
     if f.get("kind") == "review" and role in ADMINS:
         f = {k: v for k, v in f.items() if k != "insp"}          # на рассмотрении заявка ещё ничья
@@ -935,6 +936,8 @@ def run_filter(con, role: str, user_id: int, today: date, f: dict) -> dict:
         rows = [t for t in rows if at(t)]
     head = "; ".join(said) if said else "все незакрытые"
     head = head[0].upper() + head[1:]
+    if raw:
+        return rows, head
     if not rows:
         out = [f"{head} — таких заявок нет."]
     else:
@@ -948,7 +951,8 @@ def run_filter(con, role: str, user_id: int, today: date, f: dict) -> dict:
             out.append(f"И ещё {len(rows) - 4}.")
     to = link("/tasks/my", "Открыть мои заявки") if role == "worker" else \
         link("/tasks/review", "Открыть «На рассмотрении»") if kind == "review" else link("/tasks/load", "Открыть «Нагрузку»")
-    return {"text": out, "links": [to], "ctx": {k: v for k, v in f.items() if k in FILTER_KEYS}}
+    keep = {k: v for k, v in f.items() if k in FILTER_KEYS}
+    return {"text": out, "links": [to], "ctx": keep, **({"export": {"what": "tasks", "f": keep}} if rows else {})}
 
 
 # ------------------------------------------------------------------ намерения: из чего нейросеть выбирает по смыслу
@@ -1041,8 +1045,11 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
 
     def done(res: dict, more: list[str] | None = None) -> dict:
         # о чём шла речь, помним до следующего предметного ответа: «а у неё?», «а просроченные?»
-        return {"text": res["text"], "links": res.get("links", []), "chips": [c for c in (more or chips) if norm(c) != norm(question)][:4],
-                "ctx": res.get("ctx") or ctx or None}
+        out = {"text": res["text"], "links": res.get("links", []), "chips": [c for c in (more or chips) if norm(c) != norm(question)][:4],
+               "ctx": res.get("ctx") or ctx or None}
+        if res.get("export") and role != "user":
+            out["export"] = res["export"]                       # под ответом появится кнопка «Скачать в Excel»
+        return out
 
     words = set(norm(question).split())
     raw = question.lower()
@@ -1056,7 +1063,8 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
     label = next((s_ for s_ in allowed(role) if norm(s_[1]) == norm(question)), None)
     if label:                                                             # человек назвал раздел его именем
         return done({"text": [f"Раздел «{label[1]}». {label[4]}"], "links": [link(label[0], f"Открыть «{label[1]}»")]})
-    if role != "user" and (not has(q, HOW) or "дела" in words) and not re.search(r"\d{3,}", question):
+    wants_file = has(q, "экспорт выгруз выгрузи скачат excel эксел xlsx таблиц отчет") and not has(q, "загруз залит импорт")
+    if role != "user" and not wants_file and (not has(q, HOW) or "дела" in words) and not re.search(r"\d{3,}", question):
         f = parse_filter(con, role, user_id, today, question, topic_of)
         starts = norm(question).startswith(("а ", "и "))
         follow = bool(ctx) and (starts and len(words) <= 6 or bool(words & PRONOUNS))
@@ -1093,10 +1101,27 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
         res = admin_inspector(con, today, q)
         if res:
             return done(res)
-    if has(q, "экспорт выгруз скачат распечат печат отчет") and not has(q, "загруз"):
-        return done({"text": ["Выгрузки в файл и готовых отчётов в системе нет: цифры — на страницах. Любую страницу можно распечатать "
-                              "или сохранить в PDF средствами браузера (Ctrl+P). Сводку за неделю могу назвать прямо здесь."],
-                     "links": [link("/tasks/load", "Нагрузка")] if role in ADMINS else []})
+    if wants_file and role != "user":
+        f = parse_filter(con, role, user_id, today, question, topic_of)
+        if not f and ctx and (words & PRONOUNS or has(q, "это эти этот этих их") or len(words) <= 4):
+            f = dict(ctx)                                        # «выгрузи это в excel» — то, о чём только что говорили
+        if role in ADMINS and not f and has(q, "нагрузк инспектор сотрудник"):
+            return done({"text": ["Готово: нагрузка по инспекторам — открытые заявки, работа в днях, просрочки, закрыто за неделю и месяц."],
+                         "links": [], "export": {"what": "load"}})
+        if role in ADMINS and not f and has(q, "статист сводк итог отчет цифр"):
+            return done({"text": ["Готово: сводка — заявки по состояниям и темам и поступление по дням за 30 дней."],
+                         "links": [], "export": {"what": "stats"}})
+        rows, head = run_filter(con, role, user_id, today, f, raw=True)
+        if not rows:
+            return done({"text": [f"{head} — таких заявок нет, выгружать нечего."], "links": []})
+        keep = {k: v for k, v in f.items() if k in FILTER_KEYS}
+        extra = " Можно уточнить: «выгрузи просроченные заявки Гусева», «выгрузи заявки за прошлый месяц по отоплению»." if not f else ""
+        also = " Ещё могу выгрузить нагрузку по инспекторам и сводку." if role in ADMINS and not f else ""
+        return done({"text": [f"Готово: {head[0].lower() + head[1:]} — {tasks_word(len(rows))}. Файл Excel — по кнопке ниже.{extra}{also}"],
+                     "links": [], "ctx": keep or None, "export": {"what": "tasks", "f": keep}})
+    if has(q, "распечат печат"):
+        return done({"text": ["Любую страницу можно распечатать или сохранить в PDF средствами браузера (Ctrl+P). "
+                              "Список заявок могу выгрузить в Excel — скажите, например: «выгрузи просроченные заявки»."], "links": []})
     if has(q, "умеешь можешь") or ((words & {"пользоваться", "пользоватся", "разобраться", "научи", "инструкция", "инструкцию", "обучение"}) and len(q) <= 5) or norm(question) in ("ничего не понимаю", "я запутался", "я запуталась"):
         return done(tour(role))
     term = glossary(q, role)

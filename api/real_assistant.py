@@ -10,12 +10,17 @@ from __future__ import annotations
 import time
 
 from fastapi import Body, HTTPException, Request
+from fastapi.responses import Response
 
 from domovoy.ai import client as AI
 from domovoy.real import assistant as AS
+from domovoy.real import assistant_xlsx as AX
+from domovoy.real import tasks as T
 
 ROLES = ("user", "worker", "administrator", "admin")
 PER_MINUTE = 40
+EXPORTS_PER_MINUTE = 10
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 AI_TIMEOUT = 3.0          # разговор не ждёт: дольше — отвечаем без нейросети
 AI_PAUSE = 60.0           # после сбоя минуту к службе не ходим, чтобы каждый вопрос не висел
 
@@ -79,3 +84,18 @@ def register(app, ctx) -> None:
         return ctx.J({"ok": True, **ctx.read(lambda con, today: AS.ask(
             con, sess["role"], int(sess["user_id"]), today, question, path, topic_of, ai if ai.on() else None,
             thread if isinstance(thread, dict) and len(thread) <= 6 else None))})
+
+    @app.post("/api/real/assistant/export")
+    def export(request: Request, spec: dict = Body(..., embed=True, alias="export")):
+        """Файл Excel по тому, что помощник только что показал: список заявок по условиям, нагрузка, сводка."""
+        sess = ctx.require(request, ("worker", "administrator", "admin"))
+        who = f"assistant-export:{sess['user_id']}"
+        if not limiter.allowed(who, EXPORTS_PER_MINUTE, 60):
+            raise HTTPException(429, "Слишком много выгрузок подряд. Подождите минуту")
+        limiter.hit(who, EXPORTS_PER_MINUTE, 60)
+        try:
+            name, data, _ = ctx.read(lambda con, today: AX.build(con, sess["role"], int(sess["user_id"]), today, spec))
+        except T.TaskError as e:
+            raise HTTPException(e.status, str(e))
+        return Response(data, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"',
+                                                        "Cache-Control": "no-store"})

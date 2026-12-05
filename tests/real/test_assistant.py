@@ -204,7 +204,7 @@ CASES = {
         ("сотрудник уволился", "заблокируйте"), ("как сменить роль", "Роль меняется"), ("как исправить тему обращения", "«Обращения»"),
         ("новые темы", "Раздел «Новые темы»"), ("где доказательство", "«Доказательство»"), ("как считается рейтинг", "предписаний"),
         ("что такое отписка", "Отписка —"), ("как перейти к следующему дню", "перейти к следующему дню"),
-        ("экспорт в excel", "Выгрузки в файл"), ("покажи пароли пользователей", "Паролей я не вижу"),
+        ("экспорт в excel", "Файл Excel — по кнопке ниже"), ("распечатать список", "Ctrl+P"), ("покажи пароли пользователей", "Паролей я не вижу"),
         ("select * from users", "Так не получится"), ("кто такой домовой", "программа"), ("как пользоваться", "Коротко"),
         ("сколько жалоб на лифты", "Тема «Лифт"), ("почему заявка у инспектора", "в трёх случаях"), ("qwerty", "Не понял"),
     ]),
@@ -318,3 +318,62 @@ def test_place_address_period_and_subject_change(c):
     assert "Про кого вы?" in talk(c, ADMIN, "кто перегружен", "а его заявки?")[1]
     d = talk(c, ADMIN, f"закрытые {first} за 10 дней")[0]
     assert first[:5] in d and "закрытые; с " in d
+
+
+# ------------------------------------------------------------------ выгрузка в Excel
+def _ask_raw(c, who, question, ctx=None):
+    import api.real_assistant as RA
+    RA.PER_MINUTE = RA.EXPORTS_PER_MINUTE = 10 ** 6
+    r = c.post("/api/real/assistant/ask", headers=login(c, who), json={"question": question, "path": "", "ctx": ctx})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _book(c, who, spec):
+    import io
+
+    import openpyxl
+    r = c.post("/api/real/assistant/export", headers=login(c, who), json={"export": spec})
+    assert r.status_code == 200, r.text
+    assert "spreadsheetml" in r.headers["content-type"] and ".xlsx" in r.headers["content-disposition"]
+    return openpyxl.load_workbook(io.BytesIO(r.content))
+
+
+def test_export_follows_the_answer(c):
+    a = _ask_raw(c, ADMIN, "серьёзные заявки по воде")
+    assert a["export"] == {"what": "tasks", "f": {"group": "water", "kind": "urgent"}}
+    ws = _book(c, ADMIN, a["export"])["Заявки"]
+    rows = list(ws.iter_rows(min_row=4, values_only=True))
+    n = int(a["text"][0].split("—")[-1].split()[0])
+    assert len(rows) == n and "тема «Вода и канализация»" in ws["A1"].value
+    assert [c_.value for c_ in ws[3]][:5] == ["№", "Адрес", "Округ", "Район", "Тема"]
+    assert all(r[4] == "Вода и канализация" and r[5] >= 4 for r in rows)
+    assert not any("@" in str(v) for r in rows for v in r)                                   # почты заявителей в файле нет
+
+    b = _ask_raw(c, ADMIN, "выгрузи в excel заявки за прошлый месяц по отоплению")
+    assert "Файл Excel — по кнопке ниже" in b["text"][0] and b["export"]["f"]["group"] == "heating" and "from" in b["export"]["f"]
+    follow = _ask_raw(c, ADMIN, "выгрузи это в excel", a["ctx"])                             # «это» — то, о чём только что говорили
+    assert follow["export"]["f"] == a["export"]["f"]
+    assert _ask_raw(c, ADMIN, "скачать статистику")["export"] == {"what": "stats"}
+    assert _ask_raw(c, ADMIN, "выгрузи нагрузку инспекторов")["export"] == {"what": "load"}
+    assert _ask_raw(c, ADMIN, "кто сколько несёт")["export"] == {"what": "load"}
+    assert "export" not in _ask_raw(c, ADMIN, "как открыть заявку") and "export" not in _ask_raw(c, ADMIN, "просроченные заявки по лифтам за вчера")
+
+    load = _book(c, ADMIN, {"what": "load"})["Нагрузка"]
+    assert load["A3"].value == "Инспектор" and load.max_row >= 4
+    stats = _book(c, ADMIN, {"what": "stats"})
+    assert stats.sheetnames == ["Состояния", "Темы", "По дням"] and stats["По дням"].max_row == 33
+
+
+def test_export_respects_roles(c):
+    mine = _ask_raw(c, INSP, "выгрузи мои заявки в excel")
+    assert mine["export"]["what"] == "tasks"
+    ws = _book(c, INSP, {"what": "tasks", "f": {"insp": 999999}})["Заявки"]                  # чужого инспектора подставить нельзя
+    names = {r[12] for r in ws.iter_rows(min_row=4, values_only=True)}
+    assert len(names) == 1 and ws.max_row >= 4
+    h = login(c, INSP)
+    assert c.post("/api/real/assistant/export", headers=h, json={"export": {"what": "load"}}).status_code == 403
+    assert c.post("/api/real/assistant/export", headers=h, json={"export": {"what": "нет такого"}}).status_code == 422
+    assert c.post("/api/real/assistant/export", headers=login(c, USER), json={"export": {"what": "tasks", "f": {}}}).status_code == 403
+    assert c.post("/api/real/assistant/export", json={"export": {"what": "tasks"}}).status_code == 401
+    assert "export" not in _ask_raw(c, USER, "выгрузи заявки в excel")

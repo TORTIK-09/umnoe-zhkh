@@ -758,6 +758,37 @@ export function clearAuthSession(): void {
   }
 }
 
+/** Скачать файл, который сервер собирает по запросу (выгрузка в Excel). Возвращает имя файла из ответа. */
+export async function download(path: string, body: unknown, fallbackName: string): Promise<string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = getAuthToken();
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const vk = getViewKey();
+  if (vk) headers['X-Domovoy-View-Key'] = vk;
+  const city = getCity();
+  if (city) headers['X-Domovoy-City'] = city;
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin' });
+  } catch {
+    throw new ApiError('Нет связи с сервером.', 0);
+  }
+  if (!res.ok) {
+    const parsed: unknown = await res.json().catch(() => null);
+    throw new ApiError(detailOf(parsed) || 'Файл не удалось собрать.', res.status);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return name;
+}
+
 export async function request<T>(method: 'GET' | 'POST', path: string, params?: Params, body?: unknown): Promise<T> {
   if (import.meta.env.VITE_MOCK === '1') {
     const mock = await import('./mock/server');

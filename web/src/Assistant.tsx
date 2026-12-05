@@ -3,9 +3,9 @@
 // Маскот — временная заглушка: рисунок заменится, когда будет готов настоящий.
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Send, X } from 'lucide-react';
+import { Download, Send, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { request } from './api';
+import { download, request } from './api';
 import type { PortalUser } from './api';
 import './assistant.css';
 
@@ -17,6 +17,8 @@ interface Answer {
   by?: 'ai';
   /** о чём шла речь — возвращается серверу со следующим вопросом, чтобы понять «а у неё?» */
   ctx?: Record<string, string | number> | null;
+  /** что можно скачать в Excel по этому ответу — отдаётся серверу как есть */
+  export?: Record<string, unknown>;
 }
 type Message = { from: 'me'; text: string } | ({ from: 'bot' } & Answer);
 
@@ -110,6 +112,21 @@ export function Assistant({ user }: { user: PortalUser }) {
   const field = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const thread = useRef<Record<string, string | number> | null>(null);
+  /** номер ответа, по которому сейчас собирается файл, и что вышло */
+  const [saving, setSaving] = useState<number | null>(null);
+  const [saved, setSaved] = useState<{ at: number; text: string; bad?: boolean } | null>(null);
+  const save = async (i: number, spec: Record<string, unknown>) => {
+    setSaving(i);
+    setSaved(null);
+    try {
+      const name = await download('/real/assistant/export', { export: spec }, 'domovoy.xlsx');
+      setSaved({ at: i, text: `Файл ${name} сохранён в загрузки.` });
+    } catch (e) {
+      setSaved({ at: i, text: e instanceof Error && e.message ? e.message : 'Файл не удалось собрать.', bad: true });
+    } finally {
+      setSaving(null);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -142,7 +159,7 @@ export function Assistant({ user }: { user: PortalUser }) {
       const a = await request<Answer>('POST', '/real/assistant/ask', undefined, { question: q, path: loc.pathname, ctx: thread.current });
       thread.current = a.ctx ?? null;
       await settle();
-      say({ text: a.text, links: a.links, chips: a.chips, by: a.by });
+      say({ text: a.text, links: a.links, chips: a.chips, by: a.by, export: a.export });
     } catch (e) {
       const why = e instanceof Error && e.message ? e.message : 'Сервер не ответил.';
       await settle();
@@ -224,6 +241,18 @@ export function Assistant({ user }: { user: PortalUser }) {
                     m.text.map((t, j) => <p key={j}>{t}</p>)
                   )}
                   {typing !== i && m.by === 'ai' && <span className="assistant-by">Вопрос помогла понять нейросеть · цифры из системы</span>}
+                  {typing !== i && m.export && (
+                    <div className="assistant-links">
+                      <button type="button" className="assistant-export" disabled={saving === i} onClick={() => void save(i, m.export!)}>
+                        <Download size={16} aria-hidden="true" /> {saving === i ? 'Собираю файл…' : 'Скачать в Excel'}
+                      </button>
+                    </div>
+                  )}
+                  {saved?.at === i && (
+                    <span className="assistant-by" role="status" data-bad={saved.bad || undefined}>
+                      {saved.text}
+                    </span>
+                  )}
                   {typing !== i && m.links.length > 0 && (
                     <div className="assistant-links">
                       {m.links.map((l) => (
