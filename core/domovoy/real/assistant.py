@@ -709,7 +709,109 @@ KINDS = (
     ("in_work", "работе", "в работе"),
     ("done", "закрыт закрыл решен решил выполнен", "закрытые за семь дней"),
 )
-PRONOUNS = {"нее", "него", "них", "ней", "нему", "ним", "ее", "его", "их"}
+FILTER_KEYS = ("insp", "group", "kind", "day", "from", "to", "mun", "district", "street", "house")
+PRONOUNS = {"нее", "него", "них", "ней", "нему", "ним", "ее", "его", "их", "ему", "ей", "он", "она", "они"}
+RESET = {"все", "всё", "вообще", "целиком", "полностью", "всего"}          # «а всё по нему» — снять прежние уточнения
+MONTH_KEYS = ("январ", "феврал", "март", "апрел", "мая", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр")
+PLACE_STOP = {"заявки", "заявка", "заявок", "заявках", "улице", "улица", "адресу", "адрес", "округе", "округ", "районе", "район",
+              "рассмотрении", "работе", "сегодня", "завтра", "неделю", "месяц", "теме", "инспектора", "инспектору"}
+
+
+def _month(year: int, month: int) -> tuple[date, date]:
+    nxt = date(year + (month == 12), month % 12 + 1, 1)
+    return date(year, month, 1), nxt - timedelta(days=1)
+
+
+def period(question: str, today: date) -> tuple[date, date] | None:
+    """Отрезок времени из вопроса: «вчера», «за 10 дней», «за прошлый месяц», «в октябре», «с 1 по 10 ноября»."""
+    t = " " + norm(question) + " "
+    m = re.search(r" с (\d{1,2})( [а-я]+)? по (\d{1,2}) ([а-я]+) ", t)
+    if m:
+        mon = next((i for i, k in enumerate(MONTH_KEYS, 1) if m.group(4).startswith(k[:3]) and (k != "мая" or m.group(4) in ("мая", "май"))), None)
+        if mon:
+            mon1 = next((i for i, k in enumerate(MONTH_KEYS, 1) if m.group(2) and m.group(2).strip().startswith(k[:3])), mon)
+            try:
+                a, b = date(today.year, mon1, int(m.group(1))), date(today.year, mon, int(m.group(3)))
+                if a > today:
+                    a, b = a.replace(year=a.year - 1), b.replace(year=b.year - 1)
+                if a <= b:
+                    return a, b
+            except ValueError:
+                pass
+    if " позавчера " in t:
+        return today - timedelta(days=2), today - timedelta(days=2)
+    if " вчера " in t:
+        return today - timedelta(days=1), today - timedelta(days=1)
+    m = re.search(r" за (?:последн[а-я]+ )?(\d{1,3}) (дн|ден|сут|недел|месяц)", t)
+    if m:
+        n = int(m.group(1)) * {"дн": 1, "ден": 1, "сут": 1, "недел": 7, "месяц": 30}[m.group(2)]
+        return today - timedelta(days=min(n, 3650)), today
+    monday = today - timedelta(days=today.weekday())
+    if re.search(r" (за|на|в) прошл[а-я]+ недел", t):
+        return monday - timedelta(days=7), monday - timedelta(days=1)
+    if re.search(r" (на|в) эт[а-я]+ недел| за эту недел", t):
+        return monday, today
+    if re.search(r" за (последн[а-я]+ )?недел", t):
+        return today - timedelta(days=7), today
+    if re.search(r" (за|в) прошл[а-я]+ месяц", t):
+        return _month(today.year - (today.month == 1), (today.month - 2) % 12 + 1)
+    if re.search(r" (за|в) эт[а-я]+ месяц", t):
+        return today.replace(day=1), today
+    if re.search(r" за (последн[а-я]+ )?месяц", t):
+        return today - timedelta(days=30), today
+    if re.search(r" (за|в) прошл[а-я]+ год", t):
+        return date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)
+    if re.search(r" (за|в) эт[а-я]+ год| за год ", t):
+        return date(today.year, 1, 1), today
+    m = re.search(r" (?:в|за) ([а-я]{3,9}) ", t)
+    if m:
+        mon = next((i for i, k in enumerate(MONTH_KEYS, 1) if m.group(1).startswith(k[:4] if len(k) > 3 else k) and m.group(1) not in ("марте",) or
+                    (k == "март" and m.group(1) in ("марте", "март")) or (k == "мая" and m.group(1) in ("мае", "май"))), None)
+        if mon:
+            a, b = _month(today.year, mon)
+            if a > today:
+                a, b = _month(today.year - 1, mon)
+            return a, min(b, today) if a.year == today.year and a.month == today.month else b
+    return None
+
+
+def places(con) -> dict:
+    """Округа и районы, которые есть в заявках: для вопросов «по Гвардейскому округу», «в Ленинградском районе»."""
+    out = {"mun": set(), "district": set()}
+    for mun, dist in con.execute(text("SELECT DISTINCT municipality, district FROM t_tasks")):
+        if mun:
+            out["mun"].add(mun)
+        if dist:
+            out["district"].add(dist)
+    return out
+
+
+def _named(q: set[str], names: set[str], skip: set[str]) -> str | None:
+    """Название (округа, района), слово из которого есть в вопросе в любом падеже."""
+    for name in sorted(names):
+        for w in norm(name).split():
+            if len(w) >= 6 and w not in skip and any(len(x) >= 6 and x[:max(5, len(w) - 3)] == w[:max(5, len(w) - 3)] for x in q):
+                return name
+    return None
+
+
+def street_asked(con, question: str, taken: set[str]) -> dict:
+    """Улица (и дом) из вопроса: «на Куйбышева», «по улице Гагарина 55». Только если такая улица есть в заявках."""
+    toks = norm(question).split()
+    cand = [toks[i + 1] for i, w in enumerate(toks[:-1]) if w in ("на", "улице", "улица", "ул", "адресу", "адрес", "проспекте", "по")]
+    cand = [w for w in cand if len(w) >= 5 and w not in PLACE_STOP and w not in taken and not w.isdigit()]
+    if not cand:
+        return {}
+    known = {w for (a,) in con.execute(text("SELECT DISTINCT address FROM t_tasks WHERE address IS NOT NULL")) for w in norm(a).split() if len(w) >= 5}
+    for w in cand:
+        stem = w[:max(5, len(w) - 2)]
+        if any(k.startswith(stem) for k in known):
+            out = {"street": w}
+            num = next((x for x in toks if re.fullmatch(r"\d{1,4}[а-я]?", x)), None)
+            if num and not re.search(r" за (?:последн[а-я]+ )?" + num + " ", " " + norm(question) + " ") and not re.search(r" (с|по) " + num + " ", " " + norm(question) + " "):
+                out["house"] = num
+            return out
+    return {}
 
 
 def parse_filter(con, role: str, user_id: int, today: date, question: str, topic_of=None) -> dict:
@@ -729,6 +831,24 @@ def parse_filter(con, role: str, user_id: int, today: date, question: str, topic
     d = day_asked(q, today) or (today if has(q, "сегодня") else None)
     if d:
         f["day"] = T.iso(d)
+    span = period(question, today)
+    if span:
+        f["from"], f["to"] = T.iso(span[0]), T.iso(span[1])
+        f.pop("day", None)
+    known = places(con)
+    taken = {w for w in q if (f.get("insp") and find_inspector(con, today, {w})) or w in PLACE_STOP}
+    mun = _named(q, known["mun"], {"округ", "район", "городской", "муниципальный"}) if has(q, "округ город район муниципал") or True else None
+    if mun and not (f.get("insp") and find_inspector(con, today, {w for w in q if w[:5] == norm(mun)[:5]})):
+        f["mun"] = mun
+    dist = _named(q, known["district"], {"район", "округ"})
+    if dist and dist != mun:
+        f["district"] = dist
+        if f.get("mun") and norm(f["mun"])[:5] == norm(dist)[:5]:
+            f.pop("mun")
+    for k in ("mun", "district"):
+        if f.get(k):
+            taken |= {w for w in q if any(w[:5] == x[:5] for x in norm(f[k]).split())}
+    f.update(street_asked(con, question, taken))
     return f
 
 
@@ -766,12 +886,36 @@ def run_filter(con, role: str, user_id: int, today: date, f: dict) -> dict:
     elif kind == "done":
         where.append("status = 'done' AND done_at > :w")
         args["w"] = T.iso(today - timedelta(days=7))
+    elif f.get("from"):
+        where.append("out_of_scope = 0")                          # за отрезок времени — все поступившие, в любом состоянии
     else:
         where.append(live if insp else "status IN ('review', 'assigned', 'in_work', 'unknown') AND out_of_scope = 0")
+    if f.get("from"):
+        col = "done_at" if kind == "done" else "created_at"
+        where.append(f"{col} >= :p1 AND {col} <= :p2")
+        args["p1"], args["p2"] = f["from"], f["to"]
+        a, b = T.day(f["from"]), T.day(f["to"])
+        span = f"{a.day} {MONTHS[a.month - 1]}" if a == b else f"с {a.day} {MONTHS[a.month - 1]} по {b.day} {MONTHS[b.month - 1]}" + (f" {b.year}" if b.year != today.year else "")
+        if kind == "done":
+            args.pop("w", None)
+            where[:] = [w.replace(" AND done_at > :w", "") for w in where]
     if kind in ("overdue", "burning"):
         args["d"] = T.iso(today)
     if kind:
-        said.append(next(label for code, _, label in KINDS if code == kind))
+        label = next(label for code, _, label in KINDS if code == kind)
+        said.append("закрытые" if kind == "done" and f.get("from") else label)
+    if f.get("from"):
+        said.append(("" if kind else "поступившие ") + span)
+    if f.get("mun"):
+        where.append("municipality = :mun")
+        args["mun"] = f["mun"]
+        said.append(str(f["mun"]))
+    if f.get("district"):
+        where.append("district = :dist")
+        args["dist"] = f["district"]
+        said.append(str(f["district"]))
+    if f.get("street"):
+        said.append("адрес: " + str(f["street"]).capitalize() + (f", д. {f['house']}" if f.get("house") else ""))
     if f.get("group"):
         where.append("group_code = :g")
         args["g"] = f["group"]
@@ -783,17 +927,28 @@ def run_filter(con, role: str, user_id: int, today: date, f: dict) -> dict:
     rows = [dict(r) for r in con.execute(text(
         "SELECT * FROM t_tasks WHERE " + " AND ".join(f"({w})" for w in where) + " ORDER BY severity DESC, COALESCE(due_at, answer_until, '9999'), task_id"),
         args).mappings()]
+    if f.get("street"):
+        def at(t: dict) -> bool:
+            addr = norm(t["address"]).split()
+            stem = str(f["street"])[:max(5, len(str(f["street"])) - 2)]
+            return any(a.startswith(stem) for a in addr) and (not f.get("house") or str(f["house"]) in addr)
+        rows = [t for t in rows if at(t)]
     head = "; ".join(said) if said else "все незакрытые"
     head = head[0].upper() + head[1:]
     if not rows:
         out = [f"{head} — таких заявок нет."]
     else:
-        out = [f"{head} — {tasks_word(len(rows))}."] + [_task_line(con, t, today, role in ADMINS and not insp) for t in rows[:4]]
+        out = [f"{head} — {tasks_word(len(rows))}."]
+        if f.get("from") and not kind and len(rows) > 4:
+            n_rev = sum(1 for t in rows if t["status"] == "review")
+            n_open = sum(1 for t in rows if t["status"] in T.OPEN)
+            out.append(f"Из них на рассмотрении — {n_rev}, у инспекторов — {n_open}, закрыто — {len(rows) - n_rev - n_open}. Самые серьёзные:")
+        out += [_task_line(con, t, today, role in ADMINS and not insp) for t in rows[:4]]
         if len(rows) > 4:
             out.append(f"И ещё {len(rows) - 4}.")
     to = link("/tasks/my", "Открыть мои заявки") if role == "worker" else \
         link("/tasks/review", "Открыть «На рассмотрении»") if kind == "review" else link("/tasks/load", "Открыть «Нагрузку»")
-    return {"text": out, "links": [to], "ctx": {k: v for k, v in f.items() if k in ("insp", "group", "kind", "day")}}
+    return {"text": out, "links": [to], "ctx": {k: v for k, v in f.items() if k in FILTER_KEYS}}
 
 
 # ------------------------------------------------------------------ намерения: из чего нейросеть выбирает по смыслу
@@ -881,7 +1036,7 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
     chips = CHIPS.get(role, CHIPS["user"])
     here = section_of(path, role)
 
-    ctx = {k: v for k, v in (ctx or {}).items() if k in ("insp", "group", "kind", "day", "how") and isinstance(v, (str, int))}
+    ctx = {k: v for k, v in (ctx or {}).items() if k in FILTER_KEYS + ("how",) and isinstance(v, (str, int))}
     asked_how = str(ctx.pop("how", ""))[:200]
 
     def done(res: dict, more: list[str] | None = None) -> dict:
@@ -905,21 +1060,34 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
         f = parse_filter(con, role, user_id, today, question, topic_of)
         starts = norm(question).startswith(("а ", "и "))
         follow = bool(ctx) and (starts and len(words) <= 6 or bool(words & PRONOUNS))
-        if role in ADMINS and words & PRONOUNS and len(words) <= 4 and "у" in norm(question).split() \
+        if role in ADMINS and words & PRONOUNS and len(words) <= 4 and ("у" in norm(question).split() or starts) \
                 and "insp" not in ctx and "insp" not in f and not asked_how:
             return done({"text": ["Про кого вы? Назовите фамилию инспектора — например: «что у Орловой»."], "links": []})
         if follow and (f or words & PRONOUNS):
             if words & PRONOUNS and "insp" not in f and "insp" not in ctx and role in ADMINS and not f:
                 f = {}
-            merged = {**ctx, **f}
+            base = dict(ctx)
+            if "insp" in f and f["insp"] != ctx.get("insp") or words & RESET:
+                # назвали другого человека или сказали «всё»: прежние уточнения (вид, тема, день, срок) снимаем
+                base = {k: v for k, v in base.items() if k == "insp"} if words & RESET and "insp" not in f else {}
+            if "from" in f:
+                base.pop("day", None)
+            if "day" in f:
+                base.pop("from", None), base.pop("to", None)
+            merged = {**base, **f}
             if set(merged) == {"insp"} and role in ADMINS:
                 res = admin_inspector(con, today, q, find_inspector(con, today, set(), int(merged["insp"])))
                 if res:
                     return done(res)
             elif merged:
                 return done(run_filter(con, role, user_id, today, merged))
-        strong = [k for k in f if k != "day"]
-        if len(strong) >= 2 or (role in ADMINS and "insp" in f and "day" in f):
+        strong = {k for k in f if k not in ("day", "to", "house")}
+        plain_total = strong == {"kind", "from"} and f.get("kind") == "done" and has(q, "сколько")     # «сколько закрыли за неделю» — сводкой
+        if plain_total:
+            pass
+        elif len(strong) >= 2 or (role in ADMINS and "insp" in f and "day" in f) \
+                or (strong & {"mun", "district", "street"} and has(q, "заяв обращен жалоб что сколько")) \
+                or ("from" in f and has(q, "пришл поступ заяв обращен") and not has(q, "итог сводк статист")):
             return done(run_filter(con, role, user_id, today, f))
     if role in ADMINS and (not has(q, HOW) or "дела" in words):
         res = admin_inspector(con, today, q)

@@ -284,3 +284,37 @@ def test_conversation_keeps_the_thread(c):
     n = talk(c, INSP, "что завтра", "а в пятницу")
     assert n[0].startswith("Завтра") and "пятница" in n[1]
     assert "ничего не меняю" in talk(c, ADMIN, "отклони заявку 5")[0]
+
+
+def test_periods_are_read_from_words():
+    from datetime import date as D
+    today = D(2026, 11, 17)                                                        # вторник
+    P = lambda q: AS.period(q, today)                                              # noqa: E731
+    assert P("что пришло вчера") == (D(2026, 11, 16), D(2026, 11, 16))
+    assert P("заявки за 10 дней") == (D(2026, 11, 7), today) and P("за последние 2 недели") == (D(2026, 11, 3), today)
+    assert P("за прошлый месяц") == (D(2026, 10, 1), D(2026, 10, 31)) and P("в этом месяце") == (D(2026, 11, 1), today)
+    assert P("на прошлой неделе") == (D(2026, 11, 9), D(2026, 11, 15)) and P("на этой неделе") == (D(2026, 11, 16), today)
+    assert P("заявки в октябре") == (D(2026, 10, 1), D(2026, 10, 31)) and P("в декабре") == (D(2025, 12, 1), D(2025, 12, 31))
+    assert P("с 1 по 10 ноября") == (D(2026, 11, 1), D(2026, 11, 10)) and P("в мае") == (D(2026, 5, 1), D(2026, 5, 31))
+    assert P("кто перегружен") is None and P("как открыть заявку") is None and P("заявка в работе") is None
+
+
+def test_place_address_period_and_subject_change(c):
+    rows = c.get("/api/real/tasks/review", headers=login(c, ADMIN), params={"limit": 200}).json()["items"]
+    mun = next(i["municipality"] for i in rows if i["municipality"] and len(i["municipality"].split()[0]) >= 6)
+    word = mun.split()[0]
+    a = talk(c, ADMIN, f"заявки по {word[:-2]}ому округу", "а серьёзные", "а за прошлый месяц")
+    assert a[0].startswith(mun) and a[1].startswith("Серьёзные") and mun in a[1] and "по 3" in a[2] and mun in a[2]
+    assert "Поступившие с 1 " in talk(c, ADMIN, "сколько заявок пришло за прошлый месяц")[0]
+    assert "За семь дней" in " ".join(talk(c, ADMIN, "сколько закрыли за неделю"))             # итог недели — сводкой, не списком
+    assert "За семь дней вы закрыли" in talk(c, INSP, "сколько я закрыл за неделю")[0]
+    names = [w for w in talk(c, ADMIN, "кто сколько несёт")[0].replace("Нагрузка по инспекторам:", "").split() if len(w) >= 6 and w[0].isupper() and w != "Инспектор"]
+    first, second = names[0], next(n for n in names if n[:5] != names[0][:5])
+    b = talk(c, ADMIN, f"что у {first}", "а серьёзные?", f"а у {second}", "а его заявки по отоплению", "а всё по нему")
+    assert "ерьёзные" in b[1] and first[:5] in b[1]
+    assert "открытых заявок —" in b[2] and second[:5] in b[2] and "ерьёзные" not in b[2]      # другой человек — прежнее уточнение снято
+    assert "тема «Отопление»" in b[3] and second[:5] in b[3]
+    assert "открытых заявок —" in b[4] and second[:5] in b[4]                                    # «всё» — снова весь человек
+    assert "Про кого вы?" in talk(c, ADMIN, "кто перегружен", "а его заявки?")[1]
+    d = talk(c, ADMIN, f"закрытые {first} за 10 дней")[0]
+    assert first[:5] in d and "закрытые; с " in d
