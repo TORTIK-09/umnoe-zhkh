@@ -1,8 +1,8 @@
 // Экран «Дом»: риск и его объяснение, лента инцидентов, история, обращения, отметка проверки.
 import { useEffect, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { api } from '../api';
 import type { Appeal, HouseCard, Incident, InspectionResult } from '../api';
 import { ContributionBars, TimeChart } from '../charts';
@@ -21,17 +21,19 @@ import {
   fmtPct,
   isNum,
   netLabel,
+  normStatus,
   plural,
+  reasonText,
   ruText,
   RESULT_LABEL,
   riskColor,
-  SCOPE_HINT,
   scopeLabel,
   SOURCE_LABEL,
   STATUS_COLOR,
 } from '../lib';
 import { useApi, useApp, useSize } from '../state';
-import { Async, Card, Conf, Empty, ErrorBox, FactTags, Highlight, Loading, RiskNum, ScopeChip, Select, StatusChip } from '../ui';
+import { Async, Card, Empty, ErrorBox, FactTags, Loading, ScopeChip, Select, StatusChip } from '../ui';
+import './house-desk.css';
 
 function useSeriesColors() {
   const { theme } = useApp();
@@ -61,7 +63,7 @@ function Swimlanes({ incidents, date }: { incidents: Incident[]; date: string })
   const start = first < addDays(date, -150) ? first : addDays(date, -150);
   const span = Math.max(1, daysBetween(start, date));
   const labelW = 132;
-  const W = Math.max(320, width);
+  const W = Math.max(labelW + 60, width);
   const rowH = 26;
   const top = 6;
   const H = top + topics.length * rowH + 22;
@@ -298,29 +300,55 @@ function History({ card, date }: { card: HouseCard; date: string }) {
 
 // --- обращения дома ------------------------------------------------------
 
-export function AppealText({ a }: { a: Appeal }) {
-  const source = [a.subject, a.subsubject].filter(Boolean).join(' → ');
+function HouseAppeal({ appeal }: { appeal: Appeal }) {
+  const topic = appeal.topics?.[0];
+  const source = [appeal.subject, appeal.subsubject].filter(Boolean).join(' → ');
   return (
-    <>
-      {source && (
-        <div className="appeal-source">
-          Тема в источнике: {source}
-          {a.agency ? ` · отвечало: ${a.agency}` : ''}
+    <li>
+      <details className="house-appeal">
+        <summary>
+          <span className="house-appeal-meta">
+            <strong>{topic?.name || topic?.topic || 'Обращение'}</strong>
+            <time dateTime={appeal.registered_at}>{fmtDateTime(appeal.registered_at)}</time>
+            {appeal.facts?.danger && <span className="house-appeal-danger">Опасность</span>}
+          </span>
+          <span className="house-appeal-preview">{appeal.text || 'Текст обращения отсутствует'}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <div className="house-appeal-body">
+          <p className="appeal-text">{appeal.text || 'Текст обращения отсутствует'}</p>
+          {appeal.answer && (
+            <div className="house-appeal-answer">
+              <h3>Ответ ведомства</h3>
+              <p>{appeal.answer}</p>
+            </div>
+          )}
+          {appeal.answer !== undefined && !appeal.answer && <p className="muted">Ответа в данных нет</p>}
+          <div className="house-appeal-source">
+            <span>{channelLabel(appeal.channel)}</span>
+            {source && <span>{source}</span>}
+            {appeal.agency && <span>{appeal.agency}</span>}
+            {appeal.relevant === false && <span>Не для инспекции</span>}
+            {isNum(appeal.duplicate_of) && <span>Повтор записи № {appeal.duplicate_of}</span>}
+          </div>
+          <FactTags facts={appeal.facts} />
         </div>
-      )}
-      <p className="appeal-text">
-        <Highlight text={a.text} terms={arr(a.terms).map((t) => t?.term)} />
-      </p>
-      {a.answer !== undefined &&
-        (a.answer ? (
-          <details className="appeal-answer">
-            <summary>Ответ ведомства</summary>
-            <p>{a.answer}</p>
-          </details>
-        ) : (
-          <div className="appeal-answer none">Ответа в данных нет</div>
-        ))}
-    </>
+      </details>
+    </li>
+  );
+}
+
+function HouseDetails({ title, meta, children }: { title: string; meta?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="house-details" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span>{title}</span>
+        {meta !== undefined && <span className="house-details-meta">{meta}</span>}
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      {open && <div className="house-details-body">{children}</div>}
+    </details>
   );
 }
 
@@ -331,9 +359,9 @@ function Protocols({ card }: { card: HouseCard }) {
   const list = arr(card.protocols);
   if (card.protocols === undefined) return null;
   return (
-    <Card title="Протоколы жилищного надзора" aside={<span className="hint">журнал 2026 года, адрес сопоставлен автоматически</span>} pad={false}>
+    <div className="house-protocols">
       {list.length === 0 ? (
-        <Empty title="Протоколов нет" text="В журнале надзора по этому дому на выбранную дату записей нет." />
+        <p className="muted">На выбранную дату протоколов нет</p>
       ) : (
         <table className="table protocols">
           <thead>
@@ -365,55 +393,37 @@ function Protocols({ card }: { card: HouseCard }) {
           </tbody>
         </table>
       )}
-    </Card>
+    </div>
   );
 }
 
+const APPEALS_PAGE_SIZE = 5;
+
 function HouseAppeals({ id, date, topics }: { id: string; date: string; topics: { value: string; label: string }[] }) {
   const [topic, setTopic] = useState('');
-  const [limit, setLimit] = useState(12);
-  const q = useApi<Appeal[]>(() => api.houseAppeals(id, date, topic || undefined, 100), [id, date, topic], id);
+  const [limit, setLimit] = useState(APPEALS_PAGE_SIZE);
+  const q = useApi(() => api.houseAppeals(id, date, topic || undefined, 100), [id, date, topic], topic);
+  const selectTopic = (value: string) => {
+    setTopic(value);
+    setLimit(APPEALS_PAGE_SIZE);
+  };
   return (
     <Card
       title="Обращения жителей"
-      aside={
-        <>
-          <span className="hint">
-            <mark>подсвечены</mark> слова, по которым определена тема
-          </span>
-          <Select label="Тема" all="все темы" value={topic} onChange={setTopic} options={topics} />
-        </>
-      }
+      className="house-appeals"
+      aside={topics.length > 0 && <Select label="Тема" all="Все темы" value={topic} onChange={selectTopic} options={topics} />}
       pad={false}
     >
-      <Async q={q} rows={5} isEmpty={(d) => arr(d).length === 0} emptyTitle="Обращений нет" emptyText={topic ? 'По выбранной теме обращений на эту дату нет.' : 'По этому дому на выбранную дату обращений не поступало.'}>
+      <Async q={q} rows={3} compact isEmpty={(list) => list.length === 0} emptyTitle={topic ? 'По этой теме обращений нет' : 'Обращений нет'}>
         {(list) => (
           <>
-            <ul className="appeals compact">
-              {arr(list)
-                .slice(0, limit)
-                .map((a) => (
-                  <li key={a.appeal_id} className={a.relevant === false ? 'irrelevant' : ''}>
-                    <div className="appeal-meta">
-                      <span className="num">{fmtDateTime(a.registered_at)}</span>
-                      <span className="channel">{channelLabel(a.channel)}</span>
-                      {arr(a.topics).map((t) => (
-                        <span className="topic-tag" key={t.topic}>
-                          {t.name || t.topic} <Conf value={t.conf} />
-                        </span>
-                      ))}
-                      {isNum(a.duplicate_of) && <span className="fact">дубль № {a.duplicate_of}</span>}
-                      {a.relevant === false && <span className="fact">не для инспекции</span>}
-                    </div>
-                    <AppealText a={a} />
-                    <FactTags facts={a.facts} />
-                  </li>
-                ))}
+            <ul className="house-appeal-list">
+              {list.slice(0, limit).map((appeal) => <HouseAppeal key={appeal.appeal_id} appeal={appeal} />)}
             </ul>
-            {arr(list).length > limit && (
+            {list.length > limit && (
               <div className="more">
-                <button className="btn btn-small" onClick={() => setLimit(limit + 20)}>
-                  Показать ещё ({arr(list).length - limit})
+                <button type="button" className="btn btn-small" onClick={() => setLimit((count) => count + APPEALS_PAGE_SIZE)}>
+                  Показать ещё
                 </button>
               </div>
             )}
@@ -426,6 +436,12 @@ function HouseAppeals({ id, date, topics }: { id: string; date: string; topics: 
 
 // --- отметка проверки ----------------------------------------------------
 
+const INSPECTION_OPTIONS: { value: InspectionResult; label: string }[] = [
+  { value: 'confirmed', label: 'Подтвердилась' },
+  { value: 'partial', label: 'Подтвердилась частично' },
+  { value: 'rejected', label: 'Не подтвердилась' },
+];
+
 function InspectionForm({ card, date, onSaved }: { card: HouseCard; date: string; onSaved: () => void }) {
   const [result, setResult] = useState<InspectionResult | null>(null);
   const [note, setNote] = useState('');
@@ -437,48 +453,72 @@ function InspectionForm({ card, date, onSaved }: { card: HouseCard; date: string
     setMsg(null);
     try {
       await api.inspect(card.house_id, { date, result, note: note.trim() });
-      setMsg({ ok: true, text: 'Отметка сохранена и пойдёт в переобучение весов.' });
+      setMsg({ ok: true, text: 'Результат сохранён' });
       setResult(null);
       setNote('');
       onSaved();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Не удалось сохранить отметку.' });
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Не удалось сохранить результат' });
     } finally {
       setBusy(false);
     }
   };
-  const list = arr(card.inspections);
+  const checklist = arr(card.checklist).filter(Boolean);
+  const inspections = arr(card.inspections);
   return (
-    <Card title="Результат проверки" aside={<span className="hint">дата отметки — {fmtDate(date)}</span>}>
-      <div className="insp-options" role="radiogroup" aria-label="Итог проверки">
-        {(['confirmed', 'partial', 'rejected'] as InspectionResult[]).map((r) => (
-          <button key={r} role="radio" aria-checked={result === r} className={`insp-opt ${r}${result === r ? ' on' : ''}`} onClick={() => setResult(r)}>
-            {RESULT_LABEL[r]}
-          </button>
-        ))}
-      </div>
-      <textarea className="input" rows={2} placeholder="Что увидели на месте (необязательно)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
-      <div className="insp-actions">
-        <button className="btn btn-primary" disabled={!result || busy} onClick={submit}>
-          {busy ? 'Сохраняем…' : 'Записать результат'}
-        </button>
-        {msg && (
-          <span className={msg.ok ? 'msg-ok' : 'msg-err'} role="status">
-            {msg.text}
-          </span>
-        )}
-      </div>
-      {list.length > 0 && (
-        <ul className="insp-list">
-          {list.map((i, k) => (
-              <li key={k}>
-                <span className="num">{fmtDate(i.date)}</span>
-                <span className={`insp-res ${i.result}`}>{RESULT_LABEL[i.result] ?? i.result}</span>
-                <span className="insp-note">{i.note || '—'}</span>
-                {i.source && <span className="muted insp-src">{SOURCE_LABEL[i.source] ?? i.source}</span>}
+    <Card title="Проверка" className="house-inspection">
+      {checklist.length > 0 && (
+        <div className="house-checks">
+          <h3>Что проверить на месте</h3>
+          <ul className="checklist">
+            {checklist.map((item, index) => (
+              <li key={index}>
+                <label><input type="checkbox" /><span>{item}</span></label>
               </li>
             ))}
-        </ul>
+          </ul>
+        </div>
+      )}
+
+      <form className="house-inspection-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+        <div className="house-inspection-title">
+          <h3>Результат проверки</h3>
+          <time dateTime={date}>{fmtDate(date)}</time>
+        </div>
+        <fieldset disabled={busy}>
+          <legend className="house-form-legend">Проблема на объекте</legend>
+          {INSPECTION_OPTIONS.map(({ value, label }) => (
+            <label key={value} className={result === value ? 'selected' : undefined}>
+              <input type="radio" name="house-inspection-result" value={value} checked={result === value} onChange={() => setResult(value)} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </fieldset>
+        <label className="house-inspection-note">
+          <span>Заметка <span className="muted">(необязательно)</span></span>
+          <textarea className="input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} disabled={busy} />
+        </label>
+        <div className="insp-actions">
+          <button type="submit" className="btn btn-primary" disabled={!result || busy}>
+            {busy ? 'Сохраняем…' : 'Записать результат'}
+          </button>
+          {msg && <span className={msg.ok ? 'msg-ok' : 'msg-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</span>}
+        </div>
+      </form>
+
+      {inspections.length > 0 && (
+        <HouseDetails title="История проверок" meta={fmtNum(inspections.length)}>
+          <ul className="insp-list">
+            {inspections.map((inspection, index) => (
+              <li key={index}>
+                <time dateTime={inspection.date}>{fmtDate(inspection.date)}</time>
+                <span className={`insp-res ${inspection.result}`}>{RESULT_LABEL[inspection.result] ?? inspection.result}</span>
+                {inspection.note && <span className="insp-note">{inspection.note}</span>}
+                {inspection.source && <span className="muted insp-src">{SOURCE_LABEL[inspection.source] ?? inspection.source}</span>}
+              </li>
+            ))}
+          </ul>
+        </HouseDetails>
       )}
     </Card>
   );
@@ -486,232 +526,201 @@ function InspectionForm({ card, date, onSaved }: { card: HouseCard; date: string
 
 // --- карточка ------------------------------------------------------------
 
-function yesNo(v: boolean | null | undefined): string {
-  return v === true ? 'есть' : v === false ? 'нет' : '—';
+const HOUSE_STATUS = {
+  норма: 'В норме',
+  наблюдение: 'Под наблюдением',
+  риск: 'Есть риск',
+  системная: 'Признаки системной проблемы',
+};
+
+function RiskDetails({ card, date, reasons }: { card: HouseCard; date: string; reasons: string[] }) {
+  const { theme } = useApp();
+  const colors = useSeriesColors();
+  const pairs = arr(card.pairs);
+  const [topic, setTopic] = useState(pairs[0]?.topic ?? '');
+  const pair = pairs.find((item) => item.topic === topic) ?? pairs[0];
+  const contributions = arr(pair?.contributions).slice().sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+  return (
+    <div className="house-detail-stack">
+      <Card
+        title="Расчёт риска по теме"
+        aside={pairs.length > 1 && (
+          <label className="select house-risk-topic">
+            <span>Тема</span>
+            <select value={pair?.topic} onChange={(event) => setTopic(event.target.value)}>
+              {pairs.map((item) => <option key={item.topic} value={item.topic}>{item.topic_name || item.topic}</option>)}
+            </select>
+          </label>
+        )}
+      >
+        {pair ? (
+          <>
+            <p className="pair-head">
+              <span>{pair.topic_name || pair.topic} · вероятность системной проблемы <strong>{fmtPct(pair.p)}</strong></span>
+              <StatusChip status={pair.status} small />
+              <ScopeChip scope={pair.scope} small />
+            </p>
+            {pair === pairs[0] && reasons.length > 0 && (
+              <ul className="house-risk-reasons">
+                {reasons.map((reason, index) => <li key={index}>{reason}</li>)}
+              </ul>
+            )}
+            {contributions.length > 0 && (
+              <>
+                <ContributionBars
+                  items={contributions.map((c) => ({ key: c.feature, label: c.label || c.feature, text: ruText(c.text), value: c.value, contribution: c.contribution }))}
+                  posColor={riskColor(isNum(pair.p) ? pair.p * 100 : card.risk, theme)}
+                  negColor={colors.neg}
+                />
+                <p className="hint contrib-note">Полоса вправо повышает расчётный риск, влево — снижает</p>
+              </>
+            )}
+          </>
+        ) : <p className="muted">Расчёта по темам нет</p>}
+      </Card>
+      <Card title="Динамика риска и обращений"><History card={card} date={date} /></Card>
+      <Card title="Инциденты по темам"><Swimlanes incidents={arr(card.incidents)} date={date} /></Card>
+      {arr(card.precursors).length > 0 && (
+        <Card title="Связи между темами в данных города">
+          <ul className="precursors">
+            {arr(card.precursors).map((pr, i) => (
+              <li key={i}>
+                <div className="chain">
+                  <span>{pr.from_name}</span>
+                  <svg viewBox="0 0 28 10" width="28" height="10" aria-hidden="true">
+                    <path d="M0 5h24M20 1l5 4-5 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span>{pr.to_name}</span>
+                  {isNum(pr.lift) && <b className="num">×{fmtNum(pr.lift, 1)}</b>}
+                </div>
+                {pr.text && <p>{ruText(pr.text)}</p>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function HouseFacts({ card }: { card: HouseCard }) {
+  const p = card.passport;
+  const uk = card.uk;
+  const reopenShare = uk?.reopen_share;
+  const closeDays = uk?.median_close_days;
+  const passport: [string, string | number | boolean | null | undefined][] = [
+    ['Год постройки', p?.year], ['Серия', p?.series], ['Этажей', p?.floors],
+    ['Подъездов', p?.entrances], ['Квартир', p?.apartments], ['Кровля', p?.roof],
+    ['Лифт', p?.elevator], ['Газ', p?.gas], ['Тепловой пункт', p?.heat_node],
+    ['Участок водопровода', p?.water_section],
+  ];
+  const fields = passport.filter(([, value]) => value != null && value !== '');
+  return (
+    <div className="house-detail-stack">
+      <Card title="Управляющая компания">
+        <div className="uk-card">
+          <div className="uk-title">
+            {uk?.flag ? <i className="flag-dot" /> : null}
+            <b>{uk?.name || 'не указана'}</b>
+          </div>
+          {isNum(uk?.ratio) ? (
+            <p>
+              Частота инцидентов по домам компании составляет <b className="num">{fmtNum(uk.ratio, 2)}</b> от нормы для таких домов.
+            </p>
+          ) : (
+            <p className="muted">Сравнение с нормой недоступно.</p>
+          )}
+          {(isNum(reopenShare) || isNum(closeDays)) && (
+            <dl className="uk-stats">
+              {isNum(reopenShare) && <div>
+                <dt>Возвраты после закрытия</dt>
+                <dd className="num">{fmtPct(reopenShare)}</dd>
+              </div>}
+              {isNum(closeDays) && <div>
+                <dt>Срок закрытия заявки (медиана)</dt>
+                <dd className="num">{fmtNum(closeDays, closeDays % 1 ? 1 : 0)} дн.</dd>
+              </div>}
+            </dl>
+          )}
+          {uk?.flag ? <p className="uk-flag">Частота инцидентов выше нормы по многим домам компании.</p> : null}
+        </div>
+      </Card>
+      <Card title="Паспорт дома">
+        {fields.length > 0 ? (
+          <dl className="passport">
+            {fields.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{typeof value === 'boolean' ? (value ? 'Есть' : 'Нет') : value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : <p className="muted">Данных паспорта нет</p>}
+      </Card>
+    </div>
+  );
 }
 
 function HouseView({ card, id, date, reload }: { card: HouseCard; id: string; date: string; reload: () => void }) {
-  const { theme, meta } = useApp();
-  const col = useSeriesColors();
-  const pairs = arr(card.pairs);
-  const [pairTopic, setPairTopic] = useState<string | null>(null);
-  const pair = pairs.find((p) => p.topic === pairTopic) ?? pairs[0];
-  const [checked, setChecked] = useState<Record<number, boolean>>({});
-  useEffect(() => setChecked({}), [id]);
-  const p = card.passport ?? ({} as HouseCard['passport']);
-  const uk = card.uk;
-  const reasons = arr(card.reasons).filter(Boolean);
-  const checklist = arr(card.checklist).filter(Boolean);
+  const { theme } = useApp();
+  const pair = arr(card.pairs)[0];
+  const topicName = pair?.topic_name || pair?.topic;
+  const reasons = arr(card.reasons).filter(Boolean).map((reason) => reasonText(reason, topicName));
+  const status = normStatus(card.status);
+  const hasRank = isNum(card.rank) && card.rank > 0;
+  const risk = isNum(card.risk) ? fmtNum(card.risk) : '—';
   const topicOptions = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const i of arr(card.incidents)) if (i?.topic) m.set(i.topic, i.topic_name || i.topic);
-    return [...m.entries()].map(([value, label]) => ({ value, label }));
+    const topics = new Map<string, string>();
+    for (const item of arr(card.incidents)) {
+      if (item?.topic) topics.set(item.topic, item.topic_name || item.topic);
+    }
+    return [...topics].map(([value, label]) => ({ value, label }));
   }, [card.incidents]);
-  const k = isNum(meta.k) ? meta.k : 20;
-  const contributions = arr(pair?.contributions)
-    .slice()
-    .sort((a, b) => Math.abs(isNum(b.contribution) ? b.contribution : 0) - Math.abs(isNum(a.contribution) ? a.contribution : 0));
 
   return (
     <div className="page page-house">
-      <div className="house-hero card">
-        <div className="hero-why">
-          <div className="hero-top">
-            <Link to="/" className="back">
-              <ArrowLeft size={16} aria-hidden="true" /> К приоритетам
-            </Link>
-            <span className="hint">
-              {isNum(card.rank) ? (
-                <>
-                  место в рейтинге: <b className="num">№ {card.rank}</b>
-                  {card.rank <= k ? ` — в первых ${k}` : ''}
-                </>
-              ) : (
-                'вне рейтинга'
-              )}
-              {card.inspected ? ' · есть отметка проверки' : ''}
-            </span>
-          </div>
-          <h1>{card.address || `Дом ${card.house_id}`}</h1>
-          <div className="hero-sub">
-            {card.district || 'район не указан'} · {uk?.name || 'УК не указана'}
-          </div>
-          {reasons.length > 0 ? (
-            <ol className="reasons">
-              {reasons.slice(0, 3).map((r, i) => (
-                <li key={i}>
-                  <span className="reason-n num">{i + 1}</span>
-                  <span>{ruText(r)}</span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="muted reasons-empty">Причины риска не отмечены.</p>
-          )}
-          {card.scope && SCOPE_HINT[card.scope] && (
-            <div className="scope-hint">
-              Где искать: <b>{scopeLabel(card.scope)}</b>. {SCOPE_HINT[card.scope]}.
-            </div>
-          )}
+      <Link to="/" className="house-back">
+        <ArrowLeft size={16} aria-hidden="true" /> К приоритетам
+      </Link>
+      <header className="house-heading">
+        <div>
+          <h1>{card.address || `Дом № ${card.house_id}`}</h1>
+          <p className="house-address-meta">{[card.district, card.uk?.name].filter(Boolean).join(' · ')}</p>
         </div>
-        <div className="hero-risk">
-          <div className="hero-cap">Риск системной проблемы</div>
-          <RiskNum risk={card.risk} size="xl" />
-          <div className="hero-chips">
-            <StatusChip status={card.status} />
-            <ScopeChip scope={card.scope} />
+        <div className="house-score" style={{ '--house-risk-color': status && status !== 'норма' ? riskColor(card.risk, theme) : undefined } as CSSProperties}>
+          <div className="house-score-value">
+            <span>Риск дома</span>
+            <strong>{risk}</strong>
+            {isNum(card.risk) && <span>из 100</span>}
           </div>
+          <p>{hasRank && <span>№ {card.rank} в списке</span>}{status && <span>{HOUSE_STATUS[status]}</span>}</p>
         </div>
+      </header>
+
+      <div className="house-desk">
+        <Card className="house-why" title={reasons.length ? 'Главная причина риска' : 'Оценка дома'}>
+          {topicName && <h3>{topicName}</h3>}
+          <p>{reasons[0] || 'Причины риска не отмечены'}</p>
+          {card.scope && card.scope !== 'house' && reasons.length > 0 && (
+            <p className="muted">Уровень возможной проблемы · {scopeLabel(card.scope)}</p>
+          )}
+        </Card>
+        <InspectionForm card={card} date={date} onSaved={reload} />
+        <HouseAppeals id={id} date={date} topics={topicOptions} />
       </div>
 
-      <div className="house-grid">
-        <div className="house-col">
-          <Card
-            title="Из чего складывается риск"
-            aside={
-              pairs.length > 1 ? (
-                <div className="pair-tabs" role="tablist">
-                  {pairs.slice(0, 4).map((x) => (
-                    <button key={x.topic} role="tab" aria-selected={x.topic === pair?.topic} className={x.topic === pair?.topic ? 'on' : ''} onClick={() => setPairTopic(x.topic)}>
-                      {x.topic_name || x.topic}
-                      <span className="num">{fmtPct(x.p)}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : undefined
-            }
-          >
-            {pair ? (
-              <>
-                <div className="pair-head">
-                  <span>
-                    Тема «<b>{pair.topic_name || pair.topic}</b>»: вероятность системной проблемы <b className="num">{fmtPct(pair.p)}</b>
-                  </span>
-                  <StatusChip status={pair.status} small />
-                  <ScopeChip scope={pair.scope} small />
-                </div>
-                {contributions.length ? (
-                  <ContributionBars
-                    items={contributions.map((c) => ({ key: c.feature, label: c.label || c.feature, text: ruText(c.text), value: c.value, contribution: c.contribution }))}
-                    posColor={riskColor(isNum(pair.p) ? pair.p * 100 : card.risk, theme)}
-                    negColor={col.neg}
-                  />
-                ) : (
-                  <Empty compact title="Вклады признаков не переданы" />
-                )}
-                <div className="hint contrib-note">Полоса вправо повышает риск, влево — снижает. Длина — вклад признака в оценку.</div>
-              </>
-            ) : (
-              <Empty compact title="Нет тем для расчёта" text="У дома нет тем с заметной вероятностью системной проблемы." />
-            )}
-          </Card>
-
-          <Card title="Лента инцидентов по темам" aside={<span className="hint">инцидент = одно событие, сколько бы жалоб ни пришло</span>}>
-            <Swimlanes incidents={arr(card.incidents)} date={date} />
-          </Card>
-
-          <Card title="Когда дом стал заметен" aside={<span className="hint">Домовой против простого подсчёта жалоб</span>}>
-            <History card={card} date={date} />
-          </Card>
-
-          <Protocols card={card} />
-          <HouseAppeals id={id} date={date} topics={topicOptions} />
-        </div>
-
-        <div className="house-col side">
-          <Card title="Что проверить на месте">
-            {checklist.length ? (
-              <ul className="checklist">
-                {checklist.map((c, i) => (
-                  <li key={i}>
-                    <label>
-                      <input type="checkbox" checked={!!checked[i]} onChange={(e) => setChecked({ ...checked, [i]: e.target.checked })} />
-                      <span>{c}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty compact title="Чек-лист не нужен" text="Нет темы, по которой стоило бы ехать на проверку." />
-            )}
-          </Card>
-
-          <InspectionForm card={card} date={date} onSaved={reload} />
-
-          {arr(card.precursors).length > 0 && (
-            <Card title="Предвестники" aside={<span className="hint">найдены по истории города</span>}>
-              <ul className="precursors">
-                {arr(card.precursors).map((pr, i) => (
-                  <li key={i}>
-                    <div className="chain">
-                      <span>{pr.from_name}</span>
-                      <svg viewBox="0 0 28 10" width="28" height="10" aria-hidden="true">
-                        <path d="M0 5h24M20 1l5 4-5 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      <span>{pr.to_name}</span>
-                      {isNum(pr.lift) && <b className="num">×{fmtNum(pr.lift, 1)}</b>}
-                    </div>
-                    {pr.text && <p>{ruText(pr.text)}</p>}
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-
-          <Card title="Управляющая компания">
-            <div className="uk-card">
-              <div className="uk-title">
-                {uk?.flag ? <i className="flag-dot" /> : null}
-                <b>{uk?.name || 'не указана'}</b>
-              </div>
-              {isNum(uk?.ratio) ? (
-                <p>
-                  Частота инцидентов по домам компании — <b className="num">×{fmtNum(uk.ratio, 2)}</b> к норме для таких домов.
-                </p>
-              ) : (
-                <p className="muted">Сравнение с нормой недоступно.</p>
-              )}
-              {(isNum(uk?.reopen_share) || isNum(uk?.median_close_days)) && (
-                <dl className="uk-stats">
-                  <div>
-                    <dt>Возвраты после закрытия</dt>
-                    <dd className="num">{fmtPct(uk?.reopen_share)}</dd>
-                  </div>
-                  <div>
-                    <dt>Медиана закрытия заявки</dt>
-                    <dd className="num">{isNum(uk?.median_close_days) ? `${fmtNum(uk.median_close_days, uk.median_close_days % 1 ? 1 : 0)} дн.` : '—'}</dd>
-                  </div>
-                </dl>
-              )}
-              {uk?.flag ? <p className="uk-flag">Частоты выше нормы по многим домам — возможно, проверять нужно компанию, а не только дом.</p> : null}
-            </div>
-          </Card>
-
-          <Card title="Паспорт дома">
-            <dl className="passport">
-              <dt>Год постройки</dt>
-              <dd className="num">{isNum(p.year) ? p.year : '—'}</dd>
-              <dt>Серия</dt>
-              <dd>{p.series || '—'}</dd>
-              <dt>Этажей</dt>
-              <dd className="num">{fmtNum(p.floors)}</dd>
-              <dt>Подъездов</dt>
-              <dd className="num">{fmtNum(p.entrances)}</dd>
-              <dt>Квартир</dt>
-              <dd className="num">{fmtNum(p.apartments)}</dd>
-              <dt>Кровля</dt>
-              <dd>{p.roof || '—'}</dd>
-              <dt>Лифт</dt>
-              <dd>{yesNo(p.elevator)}</dd>
-              <dt>Газ</dt>
-              <dd>{yesNo(p.gas)}</dd>
-              <dt>Тепловой пункт</dt>
-              <dd className="num">{p.heat_node ?? '—'}</dd>
-              <dt>Участок водопровода</dt>
-              <dd className="num">{p.water_section ?? '—'}</dd>
-            </dl>
-          </Card>
-        </div>
+      <div className="house-reference">
+        <HouseDetails title="Расчёт и динамика риска">
+          <RiskDetails card={card} date={date} reasons={reasons} />
+        </HouseDetails>
+        <HouseDetails title="Сведения о доме">
+          <HouseFacts card={card} />
+        </HouseDetails>
+        {card.protocols !== undefined && (
+          <HouseDetails title="Протоколы жилищного надзора" meta={fmtNum(card.protocols.length)}>
+            <Protocols card={card} />
+          </HouseDetails>
+        )}
       </div>
     </div>
   );
@@ -720,7 +729,8 @@ function HouseView({ card, id, date, reload }: { card: HouseCard; id: string; da
 export function House() {
   const { id = '' } = useParams();
   const { date, mode } = useApp();
-  const q = useApi<HouseCard>(() => api.house(id, date, mode), [id, date, mode], id);
+  const cardKey = `${id}:${date}:${mode}`;
+  const q = useApi<HouseCard>(() => api.house(id, date, mode), [id, date, mode], cardKey);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [id]);
@@ -740,5 +750,5 @@ export function House() {
       </div>
     );
   }
-  return <Async q={q}>{(card) => <HouseView card={card} id={id} date={date} reload={q.reload} />}</Async>;
+  return <Async q={q}>{(card) => <HouseView key={cardKey} card={card} id={id} date={date} reload={q.reload} />}</Async>;
 }

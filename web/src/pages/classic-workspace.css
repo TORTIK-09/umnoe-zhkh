@@ -35,7 +35,7 @@
 }
 
 .work-filters .select > span,
-.staff-main :is(.cluster-cap, .hero-cap, .cluster-nums span) {
+.staff-main :is(.cluster-cap, .cluster-nums span) {
   color: var(--ink-2);
   font-size: 13px;
   letter-spacing: normal;
@@ -46,7 +46,7 @@
   min-height: 32px;
 }
 
-.staff-main :is(.cluster, .house-hero, .work-disclosure) {
+.staff-main :is(.cluster, .work-disclosure) {
   border-radius: 12px;
 }
 
@@ -64,60 +64,6 @@
 
 .staff-main .cluster-head .unnamed {
   font-style: normal;
-}
-
-.staff-main .house-hero {
-  grid-template-columns: minmax(0, 1fr) minmax(150px, 200px);
-}
-
-.staff-main .hero-why {
-  padding: 20px 24px;
-}
-
-.staff-main .hero-why h1 {
-  margin: 8px 0 4px;
-  font: 600 clamp(26px, 3vw, 36px)/1.15 var(--font);
-  letter-spacing: -0.02em;
-}
-
-.staff-main .hero-top {
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
-.staff-main .hero-top .back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--accent);
-}
-
-.staff-main .hero-risk {
-  padding: 20px;
-  border-right: 0;
-  border-inline-start: 1px solid var(--line);
-  background: var(--staff-accent-soft);
-}
-
-.staff-main .reasons {
-  list-style: decimal inside;
-  padding-inline-start: 0;
-}
-
-.staff-main .reasons li {
-  font-size: 15px;
-  line-height: 1.45;
-  letter-spacing: normal;
-}
-
-.staff-main .reason-n {
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-weight: 500;
-  transform: none;
 }
 
 .work-disclosure {
@@ -138,20 +84,5 @@
 @media (max-width: 1060px) {
   .staff-main .page-map {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 700px) {
-  .staff-main .house-hero {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .staff-main .hero-why, .staff-main .hero-risk {
-    padding: 16px;
-  }
-
-  .staff-main .hero-risk {
-    border-inline-start: 0;
-    border-top: 1px solid var(--line);
   }
 }
