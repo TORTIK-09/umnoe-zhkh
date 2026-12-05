@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import { api } from '../api';
 import type { PortalComplaint, PortalEmail, PortalUser } from '../api';
 import { Card, Segmented } from '../ui';
@@ -17,6 +18,7 @@ const RESOLUTION_PRESETS: Record<string, string> = {
 export function WorkerPage({ user }: { user: PortalUser }) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'new' | 'in_progress' | 'resolved'>('all');
   const [search, setSearch] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [items, setItems] = useState<PortalComplaint[]>([]);
   const [counts, setCounts] = useState({ total: 0, new: 0, in_progress: 0, resolved: 0 });
   const [loading, setLoading] = useState(true);
@@ -26,6 +28,8 @@ export function WorkerPage({ user }: { user: PortalUser }) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [lastSentMail, setLastSentMail] = useState<PortalEmail | null>(null);
   const [newArrivalToast, setNewArrivalToast] = useState<string | null>(null);
+  const collapseFilters = user.role === 'admin';
+  const kpiStyle = collapseFilters ? undefined : { cursor: 'pointer' };
 
   const maxKnownIdRef = useRef<number | null>(null);
   const searchRef = useRef(search);
@@ -154,29 +158,59 @@ export function WorkerPage({ user }: { user: PortalUser }) {
     }
   };
 
+  const filters = (
+    <div className="worker-controls">
+      <input
+        type="text"
+        className="worker-search"
+        aria-label="Поиск жалоб"
+        placeholder="Поиск по адресу, тексту, заявителю..."
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') loadComplaints(false);
+        }}
+      />
+      <button type="button" className="btn btn-small" onClick={() => loadComplaints(false)}>
+        Найти
+      </button>
+      <Segmented
+        label="Статус жалобы"
+        value={statusFilter}
+        onChange={setStatusFilter}
+        options={[
+          { value: 'all', label: `Все (${counts.total})` },
+          { value: 'new', label: `Новые (${counts.new})` },
+          { value: 'in_progress', label: `В работе (${counts.in_progress})` },
+          { value: 'resolved', label: `Выполнено (${counts.resolved})` },
+        ]}
+      />
+    </div>
+  );
+
   return (
     <div className="worker-page">
       <header className="staff-profile-heading"><h1>Обработка жалоб</h1></header>
       <div className="worker-kpi-row">
-        <div className="worker-kpi card" onClick={() => setStatusFilter('new')} style={{ cursor: 'pointer' }}>
+        <div className="worker-kpi card" onClick={collapseFilters ? undefined : () => setStatusFilter('new')} style={kpiStyle}>
           <div className="worker-kpi-label">1. Новые жалобы (ожидают принятия)</div>
           <div className="worker-kpi-num num" style={{ color: 'var(--risk)' }}>
             {counts.new}
           </div>
         </div>
-        <div className="worker-kpi card" onClick={() => setStatusFilter('in_progress')} style={{ cursor: 'pointer' }}>
+        <div className="worker-kpi card" onClick={collapseFilters ? undefined : () => setStatusFilter('in_progress')} style={kpiStyle}>
           <div className="worker-kpi-label">2. Приняты и взяты в работу</div>
           <div className="worker-kpi-num num" style={{ color: 'var(--accent)' }}>
             {counts.in_progress}
           </div>
         </div>
-        <div className="worker-kpi card" onClick={() => setStatusFilter('resolved')} style={{ cursor: 'pointer' }}>
+        <div className="worker-kpi card" onClick={collapseFilters ? undefined : () => setStatusFilter('resolved')} style={kpiStyle}>
           <div className="worker-kpi-label">3. Сделано (Обращение выполнено)</div>
           <div className="worker-kpi-num num" style={{ color: 'var(--ok)' }}>
             {counts.resolved}
           </div>
         </div>
-        <div className="worker-kpi card" onClick={() => setStatusFilter('all')} style={{ cursor: 'pointer' }}>
+        <div className="worker-kpi card" onClick={collapseFilters ? undefined : () => setStatusFilter('all')} style={kpiStyle}>
           <div className="worker-kpi-label">Всего обращений в списке</div>
           <div className="worker-kpi-num num">{counts.total}</div>
         </div>
@@ -236,34 +270,19 @@ export function WorkerPage({ user }: { user: PortalUser }) {
             </span>
           </span>
         }
-        aside={
-          <div className="worker-controls">
-            <input
-              type="text"
-              className="worker-search"
-              placeholder="Поиск по адресу, тексту, заявителю..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') loadComplaints(false);
-              }}
-            />
-            <button type="button" className="btn btn-small" onClick={() => loadComplaints(false)}>
-              Найти
-            </button>
-            <Segmented
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={[
-                { value: 'all', label: `Все (${counts.total})` },
-                { value: 'new', label: `Новые (${counts.new})` },
-                { value: 'in_progress', label: `В работе (${counts.in_progress})` },
-                { value: 'resolved', label: `Выполнено (${counts.resolved})` },
-              ]}
-            />
-          </div>
-        }
+        aside={collapseFilters ? (
+          <button type="button" className="btn btn-small" aria-expanded={filtersOpen}
+            aria-controls="worker-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Фильтр
+          </button>
+        ) : filters}
       >
+        {collapseFilters && (
+          <div id="worker-filters" className="worker-filter-panel" hidden={!filtersOpen}>
+            {filters}
+          </div>
+        )}
         {error && (
           <div className="auth-error" role="alert">
             {error}

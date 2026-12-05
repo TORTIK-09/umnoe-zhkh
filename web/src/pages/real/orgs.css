@@ -46,7 +46,7 @@ button {border:0;background:transparent}
 .rating-brand .domovoy-brand {--brand-width:160px}
 .brand-section {font-size:13px;color:var(--muted)}
 main {padding-block:32px 48px}
-.rating-embedded main {padding:4px 4px 24px}
+.rating-embedded main {max-width:none;padding:4px 4px 24px}
 .page-head,.tools,.card-head {display:flex;align-items:center;justify-content:space-between;gap:18px}
 .date-select, small, .card-head {font-size:13px;color:var(--muted)}
 h1,h2,h3,p {margin:0}

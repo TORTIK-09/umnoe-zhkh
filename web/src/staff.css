@@ -405,14 +405,19 @@ span.workspace-territory,
 }
 
 .staff-main {
-  width: min(100%, 1120px);
-  margin-inline: auto;
-  padding: 32px clamp(24px, 4vw, 56px) 56px;
+  width: 100%;
+  padding: 32px clamp(24px, 3vw, 48px) 56px;
 }
 
-.staff-main.workspace-wide {
-  width: min(100%, 1500px);
-  padding: 32px clamp(24px, 3vw, 48px) 56px;
+.staff-main:has(> .citizen-desk) {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.worker-filter-panel:not([hidden]) {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--staff-border);
 }
 
 .staff-main :is(.table-wrap, .admin-users-table-wrap) {
@@ -511,11 +516,6 @@ span.workspace-territory,
 .tk-dialog-close:hover {
   background: var(--staff-hover);
   color: var(--staff-text);
-}
-
-.staff-main:has(> .staff-profile),
-.staff-profile {
-  width: 100%;
 }
 
 .staff-profile-heading p {
@@ -863,8 +863,7 @@ span.workspace-territory,
     padding-inline: 14px;
   }
 
-  .staff-main,
-  .staff-main.workspace-wide {
+  .staff-main {
     padding: 27px 14px 38px;
   }
 
