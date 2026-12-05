@@ -850,6 +850,13 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     except Exception:             # сеть недоступна — фоновый шедулер попробует сам
         pass
 
+    # спека 5, пункт 11: файлы к заявкам (фото/документы предписаний к «Не решено»)
+    from api.real_files import register as register_files
+    register_files(app, SimpleNamespace(
+        app=app, eng=eng, write_lock=write_lock, J=J, meta=meta, data_dir=str(data_dir),
+        require_user=lambda request, roles: app.state.require_user(request, allowed_roles=roles),
+        STAFF=("worker", "administrator", "admin")))
+
     from api.real_tasks import register_tasks
     register_tasks(app, eng, write_lock, J, meta, d_max)
 

@@ -104,6 +104,12 @@ SCHEMA = (
         unparsed_id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, subject TEXT, body TEXT,
         source TEXT, resolved INTEGER NOT NULL DEFAULT 0
     )""",
+    """CREATE TABLE IF NOT EXISTS t_files (
+        file_id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL,
+        visit_no INTEGER, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
+        sha256 TEXT NOT NULL, path TEXT NOT NULL, uploaded_by INTEGER, uploaded_at TEXT NOT NULL)
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_tf_task ON t_files(task_id)",
     "CREATE INDEX IF NOT EXISTS ix_tt_status ON t_tasks(status)",
     "CREATE INDEX IF NOT EXISTS ix_tt_assignee ON t_tasks(assignee_id, status)",
     "CREATE INDEX IF NOT EXISTS ix_tt_house ON t_tasks(house_id, group_code)",
