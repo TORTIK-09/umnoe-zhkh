@@ -1617,6 +1617,239 @@ mark {
   font-size: 0.84rem;
   padding: 0 0.7rem;
 }
+/* карта области: округа и дома по настоящим координатам (спека 5, пункт 13) */
+.rm-region {
+  stroke: var(--line-strong, var(--ink-3));
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  cursor: pointer;
+}
+.rm-region.near {
+  fill: var(--surface);
+  cursor: grab;
+}
+.rm-outline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.rm-label text {
+  font-size: 0.74rem;
+  font-weight: 600;
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.rm-label.near text {
+  fill: var(--ink-3);
+  font-size: 0.86rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.rm-label text.rm-label-num {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rmh {
+  cursor: pointer;
+  stroke: rgba(26, 35, 39, 0.35);
+  stroke-width: 0.6;
+  vector-effect: non-scaling-stroke;
+}
+.rmh.approx {
+  stroke-width: 1.4;
+  stroke-dasharray: 2.4 1.6;
+}
+.rmh.hot,
+.rmh.open {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+.rmh.sel {
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+.rm-attr {
+  position: absolute;
+  left: 0.6rem;
+  bottom: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--ink-3);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.rm-loading {
+  position: absolute;
+  left: 50%;
+  top: 0.7rem;
+  transform: translateX(-50%);
+  font-size: 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.2rem 0.75rem;
+  box-shadow: var(--shadow);
+}
+.rm-facts {
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.86rem;
+}
+.rm-approx {
+  opacity: 0.75;
+  font-size: 0.8rem;
+  max-width: 15rem;
+  white-space: normal;
+}
+.map-tip .muted {
+  color: inherit;
+  opacity: 0.7;
+}
+.rm-canvas .map-tip {
+  max-width: calc(100% - 1rem);
+}
+@media (max-width: 720px) {
+  /* телефон: карта занимает экран, список округов — под ней */
+  .rm-canvas {
+    height: min(70vh, 30rem);
+    min-height: 18rem;
+  }
+  /* кнопки масштаба — наверх: внизу их закрывает кнопка помощника и подпись источника */
+  .rm-canvas .map-zoom {
+    top: 0.6rem;
+    bottom: auto;
+    right: 0.6rem;
+  }
+  .rm-canvas .map-zoom button {
+    min-width: 2.5rem;
+    height: 2.5rem;
+  }
+  .rm-canvas .map-tip {
+    white-space: normal;
+  }
+}
+.rm-tip-hint {
+  margin-top: 0.3rem;
+  font-size: 0.76rem;
+}
+.rm-house-title {
+  font-weight: 600;
+}
+.rm-house-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-top: 0.7rem;
+}
+.rm-legend {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem 0.5rem;
+  font-size: 0.76rem;
+  color: var(--ink-3);
+}
+.rm-legend i {
+  height: 0.6rem;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+.rm-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.4rem;
+}
+.rm-list button {
+  display: grid;
+  grid-template-columns: 0.8rem minmax(0, 1fr) auto 2.6rem;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 2.25rem;
+  border: none;
+  background: transparent;
+  padding: 0.25rem 1rem;
+  text-align: left;
+  font-size: 0.88rem;
+}
+.rm-list button:hover {
+  background: var(--surface-2);
+}
+.rm-list li.on button {
+  background: var(--surface-3);
+  font-weight: 600;
+}
+.rm-list i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+.rm-list-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rm-list-name em {
+  font-style: normal;
+  color: var(--accent);
+}
+.rm-list-risk {
+  font-size: 0.74rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.rm-list b {
+  text-align: right;
+}
+.rm-cov {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+}
+.rm-cov li {
+  display: grid;
+  grid-template-columns: 0.8rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+}
+.rm-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.rm-dot.approx {
+  background: var(--surface);
+  border: 1.5px dashed var(--ink-3);
+}
+.rm-dot.none {
+  background: transparent;
+  border: 1.5px solid var(--line);
+}
+.rm-cov-note {
+  margin: 0.7rem 0 0;
+  font-size: 0.78rem;
+}
 .map-tip-row {
   display: flex;
   align-items: center;

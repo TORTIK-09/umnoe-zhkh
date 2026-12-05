@@ -61,6 +61,7 @@ const USER_NAV: { to: string; label: string }[] = [
 
 const WORKER_NAV = [
   { to: '/tasks', label: 'Заявки' },
+  { to: '/map', label: 'Карта' },
   { to: '/profile', label: 'Профиль' },
 ];
 
@@ -141,7 +142,7 @@ function isRouteAllowedForRole(pathname: string, role: PortalUser['role']): bool
     return !['/admin', '/ai', '/settings'].some((path) => pathname === path || pathname.startsWith(path + '/'));
   }
   if (role === 'worker') {
-    return pathname === '/worker' || pathname === '/portal' || pathname === '/tasks' || pathname.startsWith('/tasks/');
+    return pathname === '/worker' || pathname === '/portal' || pathname === '/map' || pathname === '/tasks' || pathname.startsWith('/tasks/');
   }
   return pathname === '/portal';
 }
@@ -173,7 +174,8 @@ function Shell({
 
   // разделы, для которых в выбранном городе нет данных (карта, отчёт о качестве), не показываем
   const hidden = new Set<string>();
-  if (meta.has_map === false) hidden.add('/map');
+  // инспектору карта доступна только как карта области (спека 5, пункт 13); схема города — раздел аналитики
+  if (meta.has_map === false || (staff && meta.map_kind !== 'region')) hidden.add('/map');
   if (meta.has_proof === false) hidden.add('/proof');
   const navItems = (
     user.role === 'admin'
@@ -184,7 +186,9 @@ function Shell({
   ).filter((n) => !hidden.has(n.to));
   const showTimeBar =
     (user.role === 'admin' || user.role === 'administrator') &&
-    (ANALYTICS_PATHS.has(loc.pathname) || loc.pathname.startsWith('/house/'));
+    (ANALYTICS_PATHS.has(loc.pathname) || loc.pathname.startsWith('/house/')) &&
+    // карта области показывает сегодняшнее состояние — полоса выбора даты на ней ни на что не влияет
+    !(loc.pathname === '/map' && meta.map_kind === 'region');
   // Защита от пересылки ссылок между пользователями с разными ролями
   useEffect(() => {
     const p = loc.pathname;
@@ -250,6 +254,7 @@ function Shell({
                   <Route path="/answers/proof" element={<AnswersProof />} />
                 </>
               )}
+              {staff && meta.map_kind === 'region' && <Route path="/map" element={<MapPage canOpenHouse={false} />} />}
               {user.role === 'admin' && <Route path="/admin" element={<AdminUsersPage />} />}
               {user.role === 'admin' && <Route path="/ai" element={<AiSettings />} />}
               {user.role === 'admin' && <Route path="/settings/*" element={<SystemSettings />} />}

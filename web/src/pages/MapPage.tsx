@@ -7,6 +7,7 @@ import type { MapDay, MapStatic, NetIncident, Status } from '../api';
 import { arr, fmtDayMonth, fmtNum, isNum, NET_KIND_LABEL, normStatus, plural, riskColor, scopeLabel, STATUS_COLOR, STATUSES, type Theme } from '../lib';
 import { useApi, useApp, useSize } from '../state';
 import { Async, Card, RiskNum, ScopeChip, StatusChip } from '../ui';
+import { RegionMap } from './RegionMap';
 
 type HouseGeo = MapStatic['houses'][number];
 type HouseDay = MapDay['houses'][number];
@@ -345,7 +346,13 @@ function MapCanvas({
   );
 }
 
-export function MapPage() {
+/** Настоящие данные — карта области по границам округов; вымышленный город — условная схема. */
+export function MapPage({ canOpenHouse = true }: { canOpenHouse?: boolean }) {
+  const { meta } = useApp();
+  return meta.map_kind === 'region' ? <RegionMap canOpenHouse={canOpenHouse} /> : <SchemeMap />;
+}
+
+function SchemeMap() {
   const { date, theme, mode } = useApp();
   const geoQ = useApi<MapStatic>(() => api.mapStatic(), []);
   const dayQ = useApi<MapDay>(() => api.map(date, mode), [date, mode]);

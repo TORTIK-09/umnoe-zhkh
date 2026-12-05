@@ -190,6 +190,10 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     meta = {r.key: json.loads(r.value) for r in q("SELECT key, value FROM meta").itertuples()}
     d_min, d_max = date_cls.fromisoformat(meta["date_min"]), date_cls.fromisoformat(meta["date_max"])
     houses = q("SELECT * FROM houses").set_index("house_id")
+    # карта области есть у настоящих данных, когда рядом лежат границы округов и дома записаны за этими округами
+    from domovoy.real import geomap
+    region_map = meta.get("kind") == "real" and geomap.available() and bool(
+        set(houses["district"].dropna().unique()) & {r["name"] for r in geomap.regions()["items"]})
     house_ids = set(int(i) for i in houses.index)
 
     def the_date(d: str | None) -> str:
@@ -345,7 +349,10 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
             "uks": uk_list, "topics": store.TOPIC_META,
             "features": [{"code": f, "label": config.FEATURE_LABELS[f]} for f in F],
             "channels": CHANNELS,
-            "kind": meta.get("kind", "demo"), "city_key": city_key, "has_map": bool(meta.get("has_map", True)),
+            "kind": meta.get("kind", "demo"), "city_key": city_key,
+            # настоящие данные: карта области по границам округов (спека 5, пункт 13); вымышленный город — схема
+            "has_map": bool(meta.get("has_map", True)) or region_map,
+            "map_kind": "region" if region_map else "scheme",
             "has_proof": (data_dir / "proof.json").exists(), "notes": meta.get("notes", []),
             "protocols": meta.get("protocols"),
         })
@@ -861,6 +868,14 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
         app=app, eng=eng, write_lock=write_lock, J=J, meta=meta, data_dir=str(data_dir),
         require_user=lambda request, roles: app.state.require_user(request, allowed_roles=roles),
         STAFF=("worker", "administrator", "admin")))
+
+    # спека 5, пункт 13: карта области — границы округов и дома по настоящим координатам
+    if region_map:
+        from api.real_map import register as register_map
+        register_map(app, SimpleNamespace(
+            eng=eng, write_lock=write_lock, J=J,
+            require=lambda request, roles: app.state.require_user(request, allowed_roles=roles),
+            STAFF=("worker", "administrator", "admin")))
 
     app.state.data_dir = str(data_dir)
     from api.real_tasks import register_tasks
