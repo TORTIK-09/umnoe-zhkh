@@ -424,12 +424,24 @@ def admin_stats(con, today: date) -> dict:
     return {"text": out, "links": [link("/tasks/load", "Нагрузка"), link("/", "Приоритеты проверок"), link("/orgs", "Рейтинг компаний")]}
 
 
-def admin_inspector(con, today: date, q: set[str]) -> dict | None:
-    """Вопрос про одного инспектора по фамилии: «что у Орловой», «сколько заявок у Гусева»."""
+def find_inspector(con, today: date, q: set[str], user_id: int | None = None) -> dict | None:
+    """Инспектор, названный в вопросе по фамилии (в любом падеже), или с данным номером."""
     skip = {"инспектор", "инспектора", "инспектору", "мастер"}
     for r in LD.overview(con, today):
+        if user_id is not None:
+            if r["user_id"] == user_id:
+                return r
+            continue
         names = [w for w in norm(r["name"]).split() if len(w) >= 5 and w not in skip]
         if any(len(w) >= 5 and any(w[:max(5, len(n) - 2)] == n[:max(5, len(n) - 2)] for n in names) for w in q):
+            return r
+    return None
+
+
+def admin_inspector(con, today: date, q: set[str], row: dict | None = None) -> dict | None:
+    """Вопрос про одного инспектора по фамилии: «что у Орловой», «сколько заявок у Гусева»."""
+    for r in [row or find_inspector(con, today, q)]:
+        if r:
             a = r.get("away") or {}
             out = [f"{r['name'].rstrip('. ')}: открытых заявок — {r['tasks']}, работы на {r['days']} дн. при норме {r['capacity']} ед. в день."
                    + (" Сегодня перегружен." if r["overloaded"] else "")]
@@ -441,7 +453,7 @@ def admin_inspector(con, today: date, q: set[str]) -> dict | None:
             where = r["districts"] or r["territories"]
             if where:
                 out.append("Закреплено: " + ", ".join(where[:5]) + ".")
-            return {"text": out, "links": [link("/tasks/load", "Открыть «Нагрузку»")]}
+            return {"text": out, "links": [link("/tasks/load", "Открыть «Нагрузку»")], "ctx": {"insp": r["user_id"]}}
     return None
 
 
@@ -644,17 +656,144 @@ def topic_answer(con, role: str, user_id: int, group: str) -> dict | None:
                          {"g": group, "u": user_id}).fetchall())
     at_work = sum(int(c.get(k, 0)) for k in T.OPEN)
     if role == "worker":
-        return {"text": [f"По теме «{name}» открытых заявок у вас — {at_work}."], "links": [link("/tasks/my", "Открыть мои заявки")]}
+        return {"text": [f"По теме «{name}» открытых заявок у вас — {at_work}."], "links": [link("/tasks/my", "Открыть мои заявки")],
+                "ctx": {"group": group}}
     urgent = int(con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE group_code = :g AND severity >= 4 AND status IN "
                                   "('review', 'assigned', 'in_work', 'unknown')"), {"g": group}).scalar() or 0)
     out = [f"Тема «{name}»: на рассмотрении — {int(c.get('review', 0))}, у инспекторов — {at_work}"
            + (f", из них серьёзных — {urgent}." if urgent else ".")]
     out.append("Где по этой теме пишут чаще обычного — в «Новых темах»; сами обращения — в «Обращениях».")
-    return {"text": out, "links": [link("/tasks/review", "На рассмотрении"), link("/topics", "Новые темы"), link("/appeals", "Обращения")]}
+    return {"text": out, "links": [link("/tasks/review", "На рассмотрении"), link("/topics", "Новые темы"), link("/appeals", "Обращения")],
+            "ctx": {"group": group}}
 
 
 def group_of(topic: str | None) -> str:
     return T.rules()["demo_groups"].get(topic or "", "other")
+
+
+# Бытовые слова → группа тем. Нужны там, где словарь обращений молчит: он настроен на жалобы («нет горячей воды»),
+# а не на вопросы («что с водой»).
+TOPIC_WORDS = (
+    ("heating", "отоплен батаре тепло тепла теплом холодно радиатор"),
+    ("water", "вода воды воде водой воду водоснабж канализац засор протечк течь труб трубы"),
+    ("roof", "крыш кровл чердак"),
+    ("elevator", "лифт"),
+    ("electric", "электри проводк щиток щитк"),
+    ("gas", "газ газа газом вентиляц"),
+    ("common", "подъезд подвал уборк лестниц"),
+    ("facade", "фасад стены стена трещин балкон"),
+    ("yard", "двор двора дворе парковк площадк"),
+    ("waste", "мусор контейнер свалк"),
+    ("uk", "квитанц плата тариф начислен перерасчет"),
+)
+
+
+def topic_group(question: str, topic_of=None) -> str:
+    """Группа тем, о которой вопрос: словарь обращений, а если он не узнал — бытовые слова."""
+    g = group_of(topic_of(question)) if topic_of else "other"
+    if g != "other":
+        return g
+    q = stems(question)
+    return next((code for code, keys in TOPIC_WORDS if has(q, keys)), "other")
+
+
+# ------------------------------------------------------------------ несколько условий сразу и нить разговора
+KINDS = (
+    ("overdue", "просроч опозда истек", "просроченные"),
+    ("burning", "горит горят горящ", "срок горит"),
+    ("urgent", "серьезн авари аварийн угроз срочн", "серьёзные (авария или угроза людям)"),
+    ("unknown", "неизвестн отметки", "без отметки о выезде"),
+    ("cant", "успева", "с пометкой «не успеваю»"),
+    ("review", "рассмотрен", "на рассмотрении"),
+    ("new", "новые новых новая", "новые, выезд не назначен"),
+    ("in_work", "работе", "в работе"),
+    ("done", "закрыт закрыл решен решил выполнен", "закрытые за семь дней"),
+)
+PRONOUNS = {"нее", "него", "них", "ней", "нему", "ним", "ее", "его", "их"}
+
+
+def parse_filter(con, role: str, user_id: int, today: date, question: str, topic_of=None) -> dict:
+    """Условия из вопроса: инспектор, тема, вид заявок, день выезда. Пустой словарь — условий нет."""
+    q = stems(question)
+    f: dict = {}
+    if role in ADMINS:
+        r = find_inspector(con, today, q)
+        if r:
+            f["insp"] = r["user_id"]
+    g = topic_group(question, topic_of)
+    if g != "other":
+        f["group"] = g
+    kind = next((code for code, keys, _ in KINDS if has(q, keys)), None)
+    if kind and not (kind == "urgent" and has(q, "авари") and has(q, "сети сетев сетях")):
+        f["kind"] = kind
+    d = day_asked(q, today) or (today if has(q, "сегодня") else None)
+    if d:
+        f["day"] = T.iso(d)
+    return f
+
+
+def run_filter(con, role: str, user_id: int, today: date, f: dict) -> dict:
+    """Заявки, подходящие под все условия сразу: сколько их и первые четыре."""
+    where, args, said = [], {}, []
+    if f.get("kind") == "review" and role in ADMINS:
+        f = {k: v for k, v in f.items() if k != "insp"}          # на рассмотрении заявка ещё ничья
+    insp = user_id if role == "worker" else f.get("insp")
+    if insp:
+        where.append("assignee_id = :u")
+        args["u"] = insp
+        if role in ADMINS:
+            row = find_inspector(con, today, set(), insp)
+            said.append(row["name"].strip() if row else "инспектор")
+    kind = f.get("kind")
+    live = "status IN ('assigned', 'in_work', 'unknown')"
+    if kind == "overdue":
+        where.append(f"{live} AND due_at < :d")
+    elif kind == "burning":
+        where.append(f"{live} AND due_at >= :d AND due_at <= :d7")
+        args["d7"] = T.iso(today + timedelta(days=LD.BURNING_DAYS))
+    elif kind == "urgent":
+        where.append("severity >= 4 AND status IN ('review', 'assigned', 'in_work', 'unknown')")
+    elif kind == "unknown":
+        where.append("status = 'unknown'")
+    elif kind == "cant":
+        where.append(f"{live} AND cant_comment IS NOT NULL")
+    elif kind == "review":
+        where.append("status = 'review' AND out_of_scope = 0")
+    elif kind == "new":
+        where.append("status = 'assigned'")
+    elif kind == "in_work":
+        where.append("status = 'in_work'")
+    elif kind == "done":
+        where.append("status = 'done' AND done_at > :w")
+        args["w"] = T.iso(today - timedelta(days=7))
+    else:
+        where.append(live if insp else "status IN ('review', 'assigned', 'in_work', 'unknown') AND out_of_scope = 0")
+    if kind in ("overdue", "burning"):
+        args["d"] = T.iso(today)
+    if kind:
+        said.append(next(label for code, _, label in KINDS if code == kind))
+    if f.get("group"):
+        where.append("group_code = :g")
+        args["g"] = f["group"]
+        said.append(f"тема «{T.group_name(f['group'])}»")
+    if f.get("day"):
+        where.append("visit_planned = :day AND status IN ('in_work', 'unknown')")
+        args["day"] = f["day"]
+        said.append(f"выезд {day_words(T.day(f['day']), today)}")
+    rows = [dict(r) for r in con.execute(text(
+        "SELECT * FROM t_tasks WHERE " + " AND ".join(f"({w})" for w in where) + " ORDER BY severity DESC, COALESCE(due_at, answer_until, '9999'), task_id"),
+        args).mappings()]
+    head = "; ".join(said) if said else "все незакрытые"
+    head = head[0].upper() + head[1:]
+    if not rows:
+        out = [f"{head} — таких заявок нет."]
+    else:
+        out = [f"{head} — {tasks_word(len(rows))}."] + [_task_line(con, t, today, role in ADMINS and not insp) for t in rows[:4]]
+        if len(rows) > 4:
+            out.append(f"И ещё {len(rows) - 4}.")
+    to = link("/tasks/my", "Открыть мои заявки") if role == "worker" else \
+        link("/tasks/review", "Открыть «На рассмотрении»") if kind == "review" else link("/tasks/load", "Открыть «Нагрузку»")
+    return {"text": out, "links": [to], "ctx": {k: v for k, v in f.items() if k in ("insp", "group", "kind", "day")}}
 
 
 # ------------------------------------------------------------------ намерения: из чего нейросеть выбирает по смыслу
@@ -735,15 +874,20 @@ def tour(role: str) -> dict:
 
 
 # ------------------------------------------------------------------ разбор вопроса
-def ask(con, role: str, user_id: int, today: date, question: str, path: str = "", topic_of=None, ai=None) -> dict:
+def ask(con, role: str, user_id: int, today: date, question: str, path: str = "", topic_of=None, ai=None, ctx: dict | None = None) -> dict:
     """topic_of(текст) → код темы по словарю. ai — помощь нейросети, если она подключена:
     ai.match(текст, [{key, text}]) → (key, уверенность) | None; ai.topic(текст) → (код темы, уверенность) | None."""
     q = stems(question)
     chips = CHIPS.get(role, CHIPS["user"])
     here = section_of(path, role)
 
+    ctx = {k: v for k, v in (ctx or {}).items() if k in ("insp", "group", "kind", "day", "how") and isinstance(v, (str, int))}
+    asked_how = str(ctx.pop("how", ""))[:200]
+
     def done(res: dict, more: list[str] | None = None) -> dict:
-        return {"text": res["text"], "links": res.get("links", []), "chips": [c for c in (more or chips) if norm(c) != norm(question)][:4]}
+        # о чём шла речь, помним до следующего предметного ответа: «а у неё?», «а просроченные?»
+        return {"text": res["text"], "links": res.get("links", []), "chips": [c for c in (more or chips) if norm(c) != norm(question)][:4],
+                "ctx": res.get("ctx") or ctx or None}
 
     words = set(norm(question).split())
     raw = question.lower()
@@ -757,6 +901,26 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
     label = next((s_ for s_ in allowed(role) if norm(s_[1]) == norm(question)), None)
     if label:                                                             # человек назвал раздел его именем
         return done({"text": [f"Раздел «{label[1]}». {label[4]}"], "links": [link(label[0], f"Открыть «{label[1]}»")]})
+    if role != "user" and (not has(q, HOW) or "дела" in words) and not re.search(r"\d{3,}", question):
+        f = parse_filter(con, role, user_id, today, question, topic_of)
+        starts = norm(question).startswith(("а ", "и "))
+        follow = bool(ctx) and (starts and len(words) <= 6 or bool(words & PRONOUNS))
+        if role in ADMINS and words & PRONOUNS and len(words) <= 4 and "у" in norm(question).split() \
+                and "insp" not in ctx and "insp" not in f and not asked_how:
+            return done({"text": ["Про кого вы? Назовите фамилию инспектора — например: «что у Орловой»."], "links": []})
+        if follow and (f or words & PRONOUNS):
+            if words & PRONOUNS and "insp" not in f and "insp" not in ctx and role in ADMINS and not f:
+                f = {}
+            merged = {**ctx, **f}
+            if set(merged) == {"insp"} and role in ADMINS:
+                res = admin_inspector(con, today, q, find_inspector(con, today, set(), int(merged["insp"])))
+                if res:
+                    return done(res)
+            elif merged:
+                return done(run_filter(con, role, user_id, today, merged))
+        strong = [k for k in f if k != "day"]
+        if len(strong) >= 2 or (role in ADMINS and "insp" in f and "day" in f):
+            return done(run_filter(con, role, user_id, today, f))
     if role in ADMINS and (not has(q, HOW) or "дела" in words):
         res = admin_inspector(con, today, q)
         if res:
@@ -774,7 +938,9 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
             or (has(q, "домовой домового") and has(q, "кто что такой такое")):
         return done({"text": ["Я помощник «Домового» — программа, не человек и не нейросеть. Я не сочиняю ответы, а беру цифры из системы "
                               "и подсказываю, где что находится. Менять ничего не могу — только показываю."], "links": []})
-    if has(q, "удали удалит сотри стереть отклони закрой назначь передай создай отправь измени поменяй сделай") and not has(q, HOW + " тему пароль"):
+    if words & {"удали", "удалите", "сотри", "отклони", "закрой", "назначь", "передай", "создай", "отправь", "измени", "поменяй",
+                "сделай", "заблокируй", "отметь", "перенеси", "загрузи"} and not has(q, HOW + " тему пароль") \
+            and not (words & {"перенеси"} and role == "worker"):
         found = find_sections(q, role)
         return done({"text": ["Я ничего не меняю в системе — только подсказываю. Действие делаете вы сами"
                               + (f": это в разделе «{found[0][1]}»." if found else ".")], "links": [link(x[0], x[1]) for x in found[:2]]})
@@ -808,15 +974,22 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
     if words & {"выйти", "выход", "выхожу", "разлогиниться"}:
         return done(howto({"выйти"}, role) or {"text": ["Кнопка «Выйти» — внизу меню слева."], "links": []})
     how = None if has(q, "сколько") else howto(q, role)
+    said_how = question
+    if not how and asked_how and norm(question).startswith(("а ", "и ")) and len(words) <= 4:
+        # «как открыть заявку» → «а закрыть?»: предмет берём из прошлого вопроса, действие — из нового
+        subjects = {k for roles, subject, *_ in HOWTO if role in roles for k in subject.split()}
+        kept = {w for w in stems(asked_how) if any(_hit({w}, k) for k in subjects) and not w.endswith(("ть", "ти", "чь", "ться"))}
+        how = howto(q | kept, role)
+        said_how = " ".join(sorted(kept)) + " " + question
     if how:
-        return done(how)
+        return done({**how, "ctx": {"how": said_how[:200]}})
     if has(q, HOW) and not has(q, "сколько кто когда какие есть"):          # «где…», «как…» — человек ищет раздел, а не цифры
         found = find_sections(q, role)
         if found:
             return done({"text": [f"Это в разделе «{found[0][1]}». {found[0][4]}"], "links": [link(x[0], x[1]) for x in found]})
 
-    if topic_of and len(words) <= 7 and not has(q, "авари прорыв прорвал отключ нагруз инспектор сегодня завтра выезд срок сроки письм"):
-        res = topic_answer(con, role, user_id, group_of(topic_of(question))) if role != "user" else None
+    if len(words) <= 7 and not has(q, "авари прорыв прорвал отключ нагруз инспектор сегодня завтра выезд срок сроки письм"):
+        res = topic_answer(con, role, user_id, topic_group(question, topic_of)) if role != "user" else None
         if res:
             return done(res)
     if role == "worker":
@@ -913,8 +1086,8 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
     if res:
         return done(res)
     # вопрос про одну тему проблемы: сначала словарь, он быстрее и бесплатен
-    if topic_of and q:
-        res = topic_answer(con, role, user_id, group_of(topic_of(question)))
+    if q:
+        res = topic_answer(con, role, user_id, topic_group(question, topic_of))
         if res:
             return done(res)
     # слова не помогли — спрашиваем нейросеть, если она подключена

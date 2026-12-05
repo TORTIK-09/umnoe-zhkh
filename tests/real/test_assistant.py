@@ -235,3 +235,52 @@ def ask_free(c, who, question):
     import api.real_assistant as RA
     RA.PER_MINUTE = 10 ** 6
     return ask(c, who, question)
+
+
+# ------------------------------------------------------------------ нить разговора, несколько условий, бытовые слова темы
+def talk(c, who, *questions):
+    """Разговор: каждый следующий вопрос уходит с тем, что помощник запомнил из прошлого ответа."""
+    import api.real_assistant as RA
+    RA.PER_MINUTE = 10 ** 6
+    h, ctx, out = login(c, who), None, []
+    for q in questions:
+        r = c.post("/api/real/assistant/ask", headers=h, json={"question": q, "path": "", "ctx": ctx})
+        assert r.status_code == 200, r.text
+        a = r.json()
+        ctx = a.get("ctx")
+        out.append(" ".join(a["text"]))
+    return out
+
+
+def test_everyday_topic_words():
+    assert AS.topic_group("что с водой") == "water" and AS.topic_group("как там отопление") == "heating"
+    assert AS.topic_group("что по лифтам") == "elevator" and AS.topic_group("погода завтра") == "other"
+
+
+def test_several_conditions_in_one_question(c):
+    con_name = talk(c, ADMIN, "кто сколько несёт")[0].split(":")[1].split("—")[0].strip()      # фамилия первого инспектора в списке
+    surname = next(w for w in con_name.split() if len(w) >= 5 and w.lower() not in ("инспектор",))
+    a = talk(c, ADMIN, f"просроченные заявки {surname} по отоплению")[0]
+    assert surname[:5] in a and "росроченные" in a and "тема «Отопление»" in a
+    b = talk(c, ADMIN, "серьёзные заявки по воде")[0]
+    assert b.startswith("Серьёзные") and "тема «Вода и канализация»" in b
+    w = talk(c, INSP, "новые по лифтам")[0]
+    assert w.startswith("Новые, выезд не назначен; тема «Лифт»")
+    assert "нажмите «Открыть заявку»" in talk(c, ADMIN, "как открыть заявку")[0]                # «как…» в отбор не уходит
+
+
+def test_conversation_keeps_the_thread(c):
+    surname = next(w for w in talk(c, ADMIN, "кто сколько несёт")[0].split(":")[1].split("—")[0].split() if len(w) >= 5 and w != "Инспектор")
+    a = talk(c, ADMIN, f"что у {surname}", "а у неё что просрочено?", "а серьёзные?", "а по отоплению")
+    assert "открытых заявок —" in a[0] and surname[:5] in a[1] and "росроченные" in a[1]
+    assert "ерьёзные" in a[2] and surname[:5] in a[2] and "тема «Отопление»" in a[3] and surname[:5] in a[3]
+    b = talk(c, ADMIN, "что с водой", "а серьёзные", "а на лифты")
+    assert b[0].startswith("Тема «Вода") and "тема «Вода и канализация»" in b[1] and "тема «Лифт»" in b[2]
+    assert "Про кого вы?" in talk(c, ADMIN, "кто перегружен", "а у неё?")[1]
+    h = talk(c, ADMIN, "как открыть заявку", "а закрыть", "а отклонить?")
+    assert "«Открыть заявку»" in h[0] and "закрывает ответ исполнителя" in h[1] and "«Отклонить»" in h[2]
+    i = talk(c, INSP, "как перенести выезд", "а отменить")
+    assert "«Перенести дату»" in i[0] and "сам инспектор не может" in i[1]
+    n = talk(c, INSP, "что завтра", "а в пятницу")
+    assert n[0].startswith("Завтра") and "пятница" in n[1]
+    assert "ничего не меняю" in talk(c, ADMIN, "отклони заявку 5")[0]

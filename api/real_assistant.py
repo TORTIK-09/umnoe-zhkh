@@ -68,7 +68,7 @@ def register(app, ctx) -> None:
         return _classify_text(body)["topic"]
 
     @app.post("/api/real/assistant/ask")
-    def ask(request: Request, question: str = Body(""), path: str = Body("")):
+    def ask(request: Request, question: str = Body(""), path: str = Body(""), thread: dict | None = Body(None, alias="ctx")):
         sess = ctx.require(request, ROLES)
         if len(question) > 500 or len(path) > 200:
             raise HTTPException(422, "Вопрос слишком длинный — напишите короче")
@@ -77,4 +77,5 @@ def register(app, ctx) -> None:
             raise HTTPException(429, "Слишком много вопросов подряд. Подождите минуту")
         limiter.hit(who, PER_MINUTE, 60)
         return ctx.J({"ok": True, **ctx.read(lambda con, today: AS.ask(
-            con, sess["role"], int(sess["user_id"]), today, question, path, topic_of, ai if ai.on() else None))})
+            con, sess["role"], int(sess["user_id"]), today, question, path, topic_of, ai if ai.on() else None,
+            thread if isinstance(thread, dict) and len(thread) <= 6 else None))})

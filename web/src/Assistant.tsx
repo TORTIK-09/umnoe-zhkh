@@ -15,6 +15,8 @@ interface Answer {
   chips: string[];
   /** понять вопрос помогла нейросеть (ответ всё равно собран из данных системы) */
   by?: 'ai';
+  /** о чём шла речь — возвращается серверу со следующим вопросом, чтобы понять «а у неё?» */
+  ctx?: Record<string, string | number> | null;
 }
 type Message = { from: 'me'; text: string } | ({ from: 'bot' } & Answer);
 
@@ -107,6 +109,7 @@ export function Assistant({ user }: { user: PortalUser }) {
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const thread = useRef<Record<string, string | number> | null>(null);
 
   useEffect(() => {
     try {
@@ -136,7 +139,8 @@ export function Assistant({ user }: { user: PortalUser }) {
     setText('');
     setBusy(true);
     try {
-      const a = await request<Answer>('POST', '/real/assistant/ask', undefined, { question: q, path: loc.pathname });
+      const a = await request<Answer>('POST', '/real/assistant/ask', undefined, { question: q, path: loc.pathname, ctx: thread.current });
+      thread.current = a.ctx ?? null;
       await settle();
       say({ text: a.text, links: a.links, chips: a.chips, by: a.by });
     } catch (e) {
@@ -187,6 +191,7 @@ export function Assistant({ user }: { user: PortalUser }) {
             {items.length > 1 && (
               <button type="button" className="assistant-clear" onClick={() => {
                   setTyping(null);
+                  thread.current = null;
                   setItems([]);
                 }}
               >
