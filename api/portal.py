@@ -1169,7 +1169,7 @@ def register_portal(
 
             # /api/real/tasks — заявки инспектора: роли проверяет каждый маршрут сам (api/real_tasks.py)
             if path in ("/api/meta", "/api/profile", "/api/profile/password", "/api/profile/menu") or path.startswith(
-                    ("/api/portal/", "/api/worker/", "/api/admin/", "/api/real/tasks", "/api/real/inspectors")):
+                    ("/api/portal/", "/api/worker/", "/api/admin/", "/api/real/tasks", "/api/real/houses", "/api/real/inspectors")):
                 await self.asgi_app(scope, receive, send)
                 return
 

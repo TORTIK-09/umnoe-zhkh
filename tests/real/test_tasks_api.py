@@ -289,3 +289,53 @@ def test_absence_with_term_api(c):
     assert c.post(f"/api/real/inspectors/{who['user_id']}", json={"absent": False}, headers=admin).status_code == 200
     row = next(i for i in c.get("/api/real/tasks/load", headers=admin).json()["inspectors"] if i["user_id"] == who["user_id"])
     assert not row["absent"] and row["away"] is None
+
+
+def test_house_tasks_8b(c):
+    """Спека 5, пункт 8б: история заявок и решений внутри дома."""
+    admin = _h(c, ADMINISTRATOR)
+    # берём дом, у которого есть заявки
+    rows = c.get("/api/real/tasks/review?limit=500", headers=admin).json()["items"]
+    assert rows, "в демо-базе есть заявки на рассмотрении"
+    house_id = rows[0]["house_id"]
+    assert house_id is not None
+
+    r = c.get(f"/api/real/houses/{house_id}/tasks", headers=admin)
+    assert r.status_code == 200, r.text
+    body = r.json()
+
+    assert body["house"]["house_id"] == house_id
+    assert isinstance(body["total"], int) and body["total"] >= 0
+    assert set(body["counts"]) == {"resolved", "not_resolved", "unknown", "in_work"}
+    assert sum(body["counts"].values()) == body["total"]
+    assert body["avg_days"] is None or isinstance(body["avg_days"], (int, float))
+
+    for it in body["items"]:
+        assert set(it) == {"task_id", "date", "theme", "severity", "severity_name", "repeat_appeal",
+                           "repeat_visit", "solved_by", "days_spent", "outcome", "outcome_name",
+                           "status", "result", "result_text", "close_reason", "visits", "files"}
+        assert it["outcome"] in ("resolved", "not_resolved", "unknown", "in_work")
+        assert it["outcome_name"] in ("решено", "не решено", "неизвестно", "в работе")
+        assert 1 <= it["severity"] <= 5
+        assert isinstance(it["repeat_appeal"], bool) and isinstance(it["repeat_visit"], bool)
+        assert isinstance(it["visits"], list) and isinstance(it["files"], list)
+        for v in it["visits"]:
+            assert set(v) == {"no", "planned_for", "arrived_at", "outcome", "note"}
+
+    # fresher first
+    dates = [it["date"] for it in body["items"] if it["date"]]
+    assert dates == sorted(dates, reverse=True), "заявки отсортированы свежие сверху"
+
+
+def test_house_tasks_8b_roles(c):
+    """Только сотрудники видят историю дома."""
+    ha, hi = _h(c, ADMINISTRATOR), _h(c, INSP1)
+    rows = c.get("/api/real/tasks/review?limit=500", headers=ha).json()["items"]
+    hid = rows[0]["house_id"]
+
+    assert c.get(f"/api/real/houses/{hid}/tasks", headers=ha).status_code == 200
+    assert c.get(f"/api/real/houses/{hid}/tasks", headers=hi).status_code == 200
+    assert c.get(f"/api/real/houses/{hid}/tasks").status_code == 401
+    assert c.get(f"/api/real/houses/{hid}/tasks", headers=_h(c, ("user@anisim-site.ru", "user123"))).status_code == 403
+
+    assert c.get("/api/real/houses/999999/tasks", headers=ha).status_code == 404

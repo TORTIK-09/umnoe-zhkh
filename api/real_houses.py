@@ -22,6 +22,8 @@ OUTCOME_NOT_RESOLVED = "not_resolved"
 OUTCOME_UNKNOWN = "unknown"
 OUTCOME_IN_WORK = "in_work"
 
+STAFF = ("worker", "administrator", "admin")
+
 OUTCOME_NAMES = {
     OUTCOME_RESOLVED: "решено",
     OUTCOME_NOT_RESOLVED: "не решено",
@@ -57,7 +59,7 @@ def register(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
     @app.get("/api/real/houses/{house_id}/tasks")
     def house_tasks(request: Request, house_id: int):
         """История заявок по дому: все заявки, свежие сверху, с исходами и итогом."""
-        require(request, T.STAFF)
+        require(request, STAFF)
 
         def run(con, today):
             T.ensure_schema(con)
