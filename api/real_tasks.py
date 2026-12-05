@@ -536,9 +536,9 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                           today_of=today_of, now=lambda: read(lambda con, today: today), ensure_ready=ensure_ready,
                           decorate=decorate, on_created=on_created, setting=setting, put_setting=put_setting, letters_to=letters_to,
                           send_email=lambda *a, **k: app.state.send_portal_email(*a, **k))
-    from api import (real_accidents, real_checks, real_districts, real_import, real_intake, real_letters,   # noqa: PLC0415
+    from api import (real_accidents, real_assistant, real_checks, real_districts, real_import, real_intake, real_letters,   # noqa: PLC0415
                      real_load, real_redirect)
-    for part in (real_letters, real_redirect, real_load, real_districts, real_intake, real_import, real_accidents, real_checks):
+    for part in (real_letters, real_redirect, real_load, real_districts, real_intake, real_import, real_accidents, real_checks, real_assistant):
         part.register(app, ctx)
 
     # карточка — последней: её адрес «/{номер}» иначе перехватит адреса частей 2–4

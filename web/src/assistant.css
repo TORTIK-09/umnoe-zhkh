@@ -1,0 +1,241 @@
+/* Помощник: кнопка с маскотом в правом нижнем углу и окно разговора. Ниже окон (80), выше нижней панели инспектора (60). */
+.assistant {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 65;
+  font-family: inherit;
+  color: var(--staff-text);
+}
+.assistant-mascot {
+  flex: none;
+  display: block;
+}
+.assistant-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 4px 18px 4px 8px;
+  border: 1px solid var(--staff-accent-border);
+  border-radius: 999px;
+  background: var(--staff-paper);
+  color: var(--staff-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(48, 43, 35, 0.18);
+}
+.assistant-button:hover {
+  background: var(--staff-accent-soft);
+}
+.assistant-button:focus-visible,
+.assistant-panel button:focus-visible,
+.assistant-form input:focus-visible {
+  outline: 3px solid var(--staff-accent);
+  outline-offset: 2px;
+}
+.assistant-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 40px));
+  height: min(600px, calc(100dvh - 40px));
+  border: 1px solid var(--staff-border);
+  border-radius: 14px;
+  background: var(--staff-paper);
+  box-shadow: 0 14px 44px rgba(48, 43, 35, 0.28);
+  overflow: hidden;
+}
+.assistant-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--staff-border);
+  background: var(--staff-accent-soft);
+}
+.assistant-head div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 1.25;
+}
+.assistant-head span {
+  font-size: 13px;
+  color: var(--staff-muted);
+}
+.assistant-clear,
+.assistant-close {
+  min-height: 40px;
+  min-width: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--staff-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.assistant-clear {
+  padding: 0 8px;
+  text-decoration: underline;
+}
+.assistant-close {
+  display: grid;
+  place-items: center;
+}
+.assistant-clear:hover,
+.assistant-close:hover {
+  background: var(--staff-hover);
+}
+.assistant-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overscroll-behavior: contain;
+}
+.assistant-list p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.assistant-me {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--staff-accent);
+  color: var(--staff-on-accent);
+}
+.assistant-bot {
+  align-self: flex-start;
+  max-width: 92%;
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--staff-border);
+  border-radius: 14px 14px 14px 4px;
+  background: var(--staff-background);
+}
+.assistant-wait {
+  color: var(--staff-muted);
+  font-style: italic;
+}
+.assistant-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.assistant-links button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--staff-accent);
+  border-radius: 8px;
+  background: var(--staff-paper);
+  color: var(--staff-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.assistant-links button:hover {
+  background: var(--staff-accent-soft);
+}
+.assistant-chips {
+  display: flex;
+  gap: 6px;
+  padding: 8px 14px;
+  overflow-x: auto;
+  border-top: 1px solid var(--staff-border);
+}
+.assistant-chips button {
+  flex: none;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--staff-border);
+  border-radius: 999px;
+  background: var(--staff-paper);
+  color: var(--staff-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.assistant-chips button:hover {
+  background: var(--staff-hover);
+}
+.assistant-form {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--staff-border);
+}
+.assistant-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--staff-field-border);
+  border-radius: 8px;
+  background: var(--staff-paper);
+  color: var(--staff-text);
+  font: inherit;
+  font-size: 16px;
+}
+.assistant-form button {
+  min-width: 48px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: var(--staff-accent);
+  color: var(--staff-on-accent);
+  cursor: pointer;
+}
+.assistant-form button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 720px) {
+  .assistant {
+    right: 12px;
+    bottom: 12px;
+  }
+  .assistant-button {
+    padding: 4px;
+  }
+  .assistant-button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* у инспектора внизу экрана две кнопки разделов — помощник стоит над ними */
+  .staff-shell[data-role='worker'] .assistant {
+    bottom: 72px;
+  }
+  .assistant[data-open='true'],
+  .staff-shell[data-role='worker'] .assistant[data-open='true'] {
+    inset: 0;
+    z-index: 75;
+  }
+  .assistant[data-open='true'] .assistant-panel {
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+}
+@media print {
+  .assistant {
+    display: none;
+  }
+}

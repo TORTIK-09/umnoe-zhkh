@@ -17,6 +17,7 @@ import { CitizenPortal } from './pages/CitizenPortal';
 import { WorkerPage } from './pages/WorkerPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { MenuSearch } from './menu';
+import { Assistant } from './Assistant';
 
 const MapPage = lazy(() => import('./pages/MapPage').then(({ MapPage }) => ({ default: MapPage })));
 const House = lazy(() => import('./pages/House').then(({ House }) => ({ default: House })));
@@ -275,6 +276,7 @@ function Shell({
           </ErrorBoundary>
         </main>
       </div>
+      <Assistant user={user} />
     </div>
   );
 }
