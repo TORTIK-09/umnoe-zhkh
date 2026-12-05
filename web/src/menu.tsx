@@ -24,12 +24,11 @@ const CONTROL_GROUP: NavEntry = {
     { to: '/orgs', label: 'Рейтинг компаний', hint: 'управляющие компании области', words: 'ук управляющие компании жэу тсж рейтинг организаций худшие лучшие' },
   ],
 };
-const PORTAL_GROUP: NavEntry = {
-  label: 'Портал жителя',
-  items: [
-    { to: '/worker', label: 'Жалобы с портала', hint: 'жалобы, поданные через портал', words: 'жалобы на исправление портал работник исправить' },
-    { to: '/portal', label: 'Портал жителя', hint: 'обращения с портала', words: 'написать жалобу создать обращение заявление житель' },
-  ],
+const COMPLAINTS: NavLeaf = {
+  to: '/worker',
+  label: 'Обработка жалоб',
+  hint: 'жалобы, поданные через портал',
+  words: 'жалобы на исправление портал работник исправить',
 };
 const TASKS: NavLeaf = { to: '/tasks', label: 'Заявки', hint: 'заявки инспекторов', words: 'задачи работа инспекторы очередь' };
 
@@ -38,7 +37,7 @@ const NAV: Record<UserRole, NavEntry[]> = {
     TASKS,
     HOUSES_GROUP,
     CONTROL_GROUP,
-    PORTAL_GROUP,
+    COMPLAINTS,
     {
       label: 'Управление',
       items: [
@@ -47,11 +46,11 @@ const NAV: Record<UserRole, NavEntry[]> = {
       ],
     },
   ],
-  administrator: [TASKS, HOUSES_GROUP, CONTROL_GROUP, PORTAL_GROUP],
+  administrator: [TASKS, HOUSES_GROUP, CONTROL_GROUP, COMPLAINTS],
   worker: [
     { to: '/tasks/my', label: 'Мои заявки', hint: 'выезды на сегодня и новые заявки', words: 'задачи работа выезды сегодня взять в работу список' },
     { to: '/tasks/calendar', label: 'Календарь выездов', hint: 'выезды на две недели вперёд', words: 'расписание план даты когда ехать перенести' },
-    PORTAL_GROUP,
+    COMPLAINTS,
   ],
   user: [{ to: '/portal', label: 'Мои обращения', hint: 'подать жалобу и следить за ответом', words: 'жалоба подать заявление статус' }],
 };

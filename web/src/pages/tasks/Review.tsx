@@ -183,7 +183,7 @@ function MailBlock() {
   );
 }
 
-export default function Review({ onChanged }: TaskTabProps) {
+export default function Review({ user, onChanged }: TaskTabProps) {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [mun, setMun] = useState('');
@@ -448,7 +448,7 @@ export default function Review({ onChanged }: TaskTabProps) {
         </>
       )}
 
-      <MailBlock />
+      {user.role === 'admin' && <MailBlock />}
 
       {n > 0 && (
         <div className="tk-actionbar" role="region" aria-label="Действия с выбранными заявками">

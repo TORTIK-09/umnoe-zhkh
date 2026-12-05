@@ -2,7 +2,7 @@
   <title id="logo-title">ЖКХ Калининградская область</title>
   <style>
     @media (prefers-color-scheme: dark) {
-      #lettering > g { fill: #e0d0c0; }
+      #lettering > g { fill: #f5e9db; }
     }
   </style>
   <g id="emblem" fill-rule="evenodd">

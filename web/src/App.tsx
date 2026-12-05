@@ -40,7 +40,6 @@ const OVERSIGHT_NAV = [
   { to: '/answers', label: 'Контроль ответов' },
   { to: '/orgs', label: 'Рейтинг управляющих компаний' },
   { to: '/worker', label: 'Обработка жалоб' },
-  { to: '/portal', label: 'Портал жителя' },
 ];
 
 const PROFILE_LINK = { to: '/profile', label: 'Профиль' };
@@ -185,8 +184,6 @@ function Shell({
   const showTimeBar =
     (user.role === 'admin' || user.role === 'administrator') &&
     (ANALYTICS_PATHS.has(loc.pathname) || loc.pathname.startsWith('/house/'));
-  const wideWorkspace = showTimeBar || ['/admin', '/ai', '/orgs'].includes(loc.pathname) || ['/answers', '/tasks', '/settings'].some((path) => loc.pathname.startsWith(path));
-
   // Защита от пересылки ссылок между пользователями с разными ролями
   useEffect(() => {
     const p = loc.pathname;
@@ -224,7 +221,7 @@ function Shell({
       } />
       <div className="workspace-body">
         {showTimeBar && <TimeBar />}
-        <main className={wideWorkspace ? 'staff-main workspace-wide' : 'staff-main'}>
+        <main className="staff-main">
           {roleBlockBanner && (
             <div className="security-alert" role="alert" style={{ marginBottom: '0.9rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
