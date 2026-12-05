@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { plural } from '../../lib';
 import { useApi } from '../../state';
 import { errorText } from './api';
-import { BigButton, ConfirmDialog, DaysLeft, Dialog, EmptyState, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks } from './kit';
+import { BigButton, ConfirmDialog, DaysLeft, Dialog, EmptyState, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
 import type { TaskTabProps } from './kit';
 import { districtsApi } from './districtsApi';
 import { InspectorDistrictsDialog, districtGroups } from './InspectorDistricts';
@@ -19,6 +19,7 @@ type Msg = { kind: 'ok' | 'error'; text: string; action?: ReactNode };
 type Move = { ids: number[]; what: string; fromId: number | null };
 
 const SIGNALS: { key: SignalKind; title: string; empty: string }[] = [
+  { key: 'unknown', title: 'Неизвестно: в день выезда итог не отмечен', empty: 'Все выезды отмечены вовремя.' },
   { key: 'cant', title: 'Инспектор сообщил «не успеваю»', empty: 'Никто не сообщал, что не успевает.' },
   { key: 'burning', title: 'Срок горит (осталось 7 дней и меньше)', empty: 'Заявок с горящим сроком нет.' },
   { key: 'overdue', title: 'Срок истёк', empty: 'Заявок с истёкшим сроком нет.' },
@@ -136,7 +137,10 @@ function ReassignDialog({ move, inspectors, onDone, onCancel }: { move: Move; in
         const res = await loadApi.reassign(move.ids, to === 'auto' ? null : Number(to), reason);
         onDone(
           `Перенесено: ${countTasks(res.moved)}.` +
-            (res.skipped > 0 ? ` Не перенесено: ${res.skipped} — они уже закрыты или и так у выбранного инспектора.` : ''),
+            (res.skipped > 0 ? ` Не перенесено: ${res.skipped} — они уже закрыты или и так у выбранного инспектора.` : '') +
+            (res.full?.length
+              ? ` Не переданы из-за лимита (${res.limit} выезда в день): ${res.full.map((f) => `${f.address ?? `№ ${f.task_id}`} — ${dayWords(f.date)} у инспектора «${f.name}» день занят`).join('; ')}. Сначала перенесите дату выезда.`
+              : ''),
         );
       }}
     >
@@ -301,6 +305,7 @@ function InspectorCard({
           {i.absent ? <Mark tone="warn">Отсутствует</Mark> : <Mark>На месте</Mark>}
           {i.overloaded && <Mark tone="alert">Перегруз на сегодня</Mark>}
           {i.cant > 0 && <Mark tone="warn">Сообщил «не успеваю»: {i.cant}</Mark>}
+          {i.unknown > 0 && <Mark tone="alert">Неизвестно: {i.unknown}</Mark>}
           {i.overdue > 0 && <Mark tone="alert">Срок истёк: {i.overdue}</Mark>}
         </div>
         <p className="tk-insp-days">
@@ -364,7 +369,7 @@ export default function Load({ user, onChanged }: TaskTabProps) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<Msg | null>(null);
-  const [open, setOpen] = useState<Record<SignalKind, boolean>>({ cant: true, burning: false, overdue: false });
+  const [open, setOpen] = useState<Record<SignalKind, boolean>>({ unknown: true, cant: true, burning: false, overdue: false });
   const [cardId, setCardId] = useState<number | null>(null);
   const [move, setMove] = useState<Move | null>(null);
   const [tasksOf, setTasksOf] = useState<InspectorLoad | null>(null);
@@ -433,7 +438,7 @@ export default function Load({ user, onChanged }: TaskTabProps) {
   }
 
   const counts = data.signal_counts;
-  const calm = counts.cant + counts.burning + counts.overdue === 0;
+  const calm = counts.unknown + counts.cant + counts.burning + counts.overdue === 0;
   const present = data.inspectors.filter((i) => !i.absent);
   const flood = Number(floodN);
   const floodOk = /^\d+$/.test(floodN.trim()) && flood >= 1 && flood <= 5000;
@@ -470,7 +475,7 @@ export default function Load({ user, onChanged }: TaskTabProps) {
             'Срочных сигналов пока нет.'
           ) : (
             <>
-              Сообщили «не успеваю» — <b>{counts.cant}</b>, срок близко — <b>{counts.burning}</b>, срок истёк — <b>{counts.overdue}</b>.
+              Итог выезда не отмечен — <b>{counts.unknown}</b>, сообщили «не успеваю» — <b>{counts.cant}</b>, срок близко — <b>{counts.burning}</b>, срок истёк — <b>{counts.overdue}</b>.
             </>
           )}
           {loading ? ' Обновляем…' : ''}

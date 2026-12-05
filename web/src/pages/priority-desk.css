@@ -301,3 +301,19 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Узкий телефон: карточка «Дом для проверки» в одну колонку, кнопка не выходит за край */
+@media (max-width: 420px) {
+  .priority-next {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .priority-next-actions {
+    grid-column: 1;
+    min-width: 0;
+  }
+
+  .priority-next-actions .btn {
+    max-width: 100%;
+  }
+}

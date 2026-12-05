@@ -54,7 +54,7 @@ def test_manual_reassign_needs_reason_and_logs_who(con):
     t = _task(con, D, to=1)
     with pytest.raises(T.TaskError):
         LD.reassign(con, [t], 2, " ", D, actor_id=9)
-    assert LD.reassign(con, [t], 2, "Просьба инспектора", D, actor_id=9) == {"moved": 1, "skipped": 0}
+    assert LD.reassign(con, [t], 2, "Просьба инспектора", D, actor_id=9) == {"moved": 1, "skipped": 0, "full": [], "limit": 3}
     assert _owner(con, t) == 2
     e = con.execute(text("SELECT actor_id, from_user, to_user, reason, source FROM t_events WHERE kind = 'moved'")).first()
     assert tuple(e) == (9, 1, 2, "Просьба инспектора", "manual")
@@ -128,7 +128,7 @@ def test_overview_and_signals(con):
     assert rows[2]["cant"] == 1 and rows[2]["done_week"] == 1 and rows[2]["done_week_points"] == 2
     sig = LD.signals(con, D)
     assert [t["task_id"] for t in sig["burning"]] == [a] and [t["task_id"] for t in sig["overdue"]] == [b]
-    assert [t["task_id"] for t in sig["cant"]] == [c_] and sig["counts"] == {"cant": 1, "burning": 1, "overdue": 1}
+    assert [t["task_id"] for t in sig["cant"]] == [c_] and sig["counts"] == {"unknown": 0, "cant": 1, "burning": 1, "overdue": 1}
 
 
 def test_visit_by_day_four(con):
@@ -166,3 +166,22 @@ def test_flood_creates_review_tasks_from_old_appeals_without_letters(con):
     assert con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE status = 'review' AND created_at = :d"), {"d": T.iso(D)}).scalar() == 200
     assert con.execute(text("SELECT COUNT(*) FROM t_letters")).scalar() == 0
     assert LD.flood(con, D, 200)["created"] == 100 and LD.flood(con, D, 200)["created"] == 0
+
+
+def test_reassign_respects_three_visits_a_day_and_unknown_is_a_signal(con):
+    day3 = D + timedelta(days=3)
+    theirs = [_task(con, D, "common", "Не убирают подъезд", to=2) for _ in range(3)]
+    for t in theirs:
+        T.start(con, t, 2, D, day3)
+    mine = _task(con, D, "common", "Не убирают подъезд", to=1)
+    urgent = _task(con, D, "gas", "Запах газа в подъезде", to=1)
+    for t in (mine, urgent):
+        T.start(con, t, 1, D, day3)
+    r = LD.reassign(con, [mine, urgent], 2, "отпуск", D, 9)
+    assert r["moved"] == 1 and [f["task_id"] for f in r["full"]] == [mine]      # обычная не прошла, угроза людям — прошла
+    assert _owner(con, mine) == 1 and _owner(con, urgent) == 2
+    T.tick(con, day3 + timedelta(days=1))
+    sig = LD.signals(con, day3 + timedelta(days=1))
+    assert sig["counts"]["unknown"] == 5 and {t["status"] for t in sig["unknown"]} == {"unknown"}
+    by = {i["user_id"]: i["unknown"] for i in LD.overview(con, day3 + timedelta(days=1))}
+    assert (by[1], by[2]) == (1, 4)

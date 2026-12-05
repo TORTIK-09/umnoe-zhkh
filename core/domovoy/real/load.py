@@ -49,6 +49,15 @@ def reassign(con, ids: list[int], to: int | None, reason: str, today: date, acto
         raise T.TaskError("Среди отмеченных нет открытых заявок")
     insp = {i.user_id: i for i in T.inspectors(con, today)}
     moved = 0
+    full: list[dict] = []            # не переданы: у нового инспектора на день выезда уже три выезда
+
+    def fits(t: dict, uid: int) -> bool:
+        vp = T.day(t.get("visit_planned"))
+        if t["status"] != "in_work" or vp is None or vp < today or not T.day_is_full(con, uid, vp, t, today):
+            return True
+        full.append({"task_id": int(t["task_id"]), "address": t.get("address"), "date": T.iso(vp), "name": insp[uid].name})
+        return False
+
     if to is not None:
         target = insp.get(int(to))
         if not target:
@@ -56,7 +65,7 @@ def reassign(con, ids: list[int], to: int | None, reason: str, today: date, acto
         if target.absent:
             raise T.TaskError("Этот инспектор отмечен отсутствующим — выберите другого")
         for t in rows:
-            if int(t["assignee_id"] or 0) != target.user_id:
+            if int(t["assignee_id"] or 0) != target.user_id and fits(t, target.user_id):
                 _move(con, t, target.user_id, today, actor_id, "manual", reason[:500], auto=False)
                 moved += 1
     else:
@@ -66,9 +75,11 @@ def reassign(con, ids: list[int], to: int | None, reason: str, today: date, acto
                 raise T.TaskError("Некому передать: на месте нет других инспекторов")
             pick = T.distribute([{"task_id": t["task_id"], "house_id": None, "class": t["class"], "severity": t["severity"],
                                   "points": int(t["points_manual"] or t["points"])}], pool)
+            if not fits(t, pick[0][1]):
+                continue
             _move(con, t, pick[0][1], today, actor_id, "manual", reason[:500], auto=False)
             moved += 1
-    return {"moved": moved, "skipped": len(want) - moved}
+    return {"moved": moved, "skipped": len(want) - moved - len(full), "full": full, "limit": T.VISITS_PER_DAY}
 
 
 def rebalance(con, today: date, actor_id: int | None = None, dry_run: bool = False) -> dict:
@@ -186,6 +197,7 @@ def overview(con, today: date) -> list[dict]:
             "points": i.load, "days": round(i.load / max(i.capacity, 1), 1), "tasks": len(mine),
             "by_class": {k: int(i.by_class.get(k, 0)) for k in ("paper", "simple", "survey", "heavy")},
             "in_work": sum(1 for t in mine if t["status"] == "in_work"),
+            "unknown": sum(1 for t in mine if t["status"] == "unknown"),
             "pinned": sum(1 for r in planned if r["pinned"]),
             "burning": sum(1 for x in left if 0 <= x <= BURNING_DAYS), "overdue": sum(1 for x in left if x < 0),
             "cant": sum(1 for t in mine if t.get("cant_comment")),
@@ -204,8 +216,10 @@ def signals(con, today: date, limit: int = 100) -> dict:
     with_due = [(t, (T.day(t["due_at"]) - today).days) for t in rows if t.get("due_at")]
     burning = sorted([t for t, n in with_due if 0 <= n <= BURNING_DAYS], key=lambda t: (t["due_at"], t["task_id"]))
     overdue = sorted([t for t, n in with_due if n < 0], key=lambda t: (t["due_at"], t["task_id"]))
-    return {"cant": cant[:limit], "burning": burning[:limit], "overdue": overdue[:limit],
-            "counts": {"cant": len(cant), "burning": len(burning), "overdue": len(overdue)}}
+    # день выезда прошёл, а инспектор не отметил итог: забыл или не приехал — разбираться администратору
+    unknown = sorted([t for t in rows if t["status"] == "unknown"], key=lambda t: (t.get("visit_planned") or "", t["task_id"]))
+    return {"unknown": unknown[:limit], "cant": cant[:limit], "burning": burning[:limit], "overdue": overdue[:limit],
+            "counts": {"unknown": len(unknown), "cant": len(cant), "burning": len(burning), "overdue": len(overdue)}}
 
 
 def visits(con, today: date, days: int = 30) -> dict:

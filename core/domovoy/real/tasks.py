@@ -36,7 +36,7 @@ AGE, DEADLINE, VISIT = 3, 15, 5
 CANT_PER_DAY = 2
 WINDOW_DAYS = 40         # за сколько дней до «сегодня» обращения становятся заявками при первом запуске
 
-VISITS_PER_DAY = 3       # не больше стольких выездов на одного инспектора в один день
+VISITS_PER_DAY = 3       # не больше стольких выездов на одного инспектора в один день; авария и угроза людям — сверх лимита
 MOVE_AHEAD_DAYS = 2      # дату выезда можно менять не позже чем за столько дней
 TOP_REST = 59            # потолок очков для заявок ниже «угрозы людям»: срок не поднимает их выше аварий
 
@@ -657,8 +657,24 @@ def busy_days(con, user_id: int, since: date, until: date, skip_task: int | None
         {"u": user_id, "a": iso(since), "b": iso(until), "skip": skip_task or 0})}
 
 
-def _free_day(con, user_id: int, planned: date, today: date, skip_task: int | None = None) -> None:
-    """Отказ, если на этот день у инспектора уже три выезда; в отказе — ближайший свободный день."""
+def over_limit(t: dict, today: date) -> bool:
+    """Аварию и угрозу людям можно назначить на день и сверх трёх выездов."""
+    return effective_severity(int(t["severity"]), day(t["created_at"]), today)[0] >= 4
+
+
+def day_is_full(con, user_id: int, planned: date, t: dict, today: date) -> bool:
+    """Занят ли день у инспектора для этой заявки (её собственный выезд в счёт не идёт)."""
+    if over_limit(t, today):
+        return False
+    return busy_days(con, user_id, planned, planned, int(t["task_id"])).get(iso(planned), 0) >= VISITS_PER_DAY
+
+
+def _free_day(con, user_id: int, planned: date, today: date, t: dict) -> None:
+    """Отказ, если на этот день у инспектора уже три выезда; в отказе — ближайший свободный день.
+    Для аварии и угрозы людям ограничения нет."""
+    if over_limit(t, today):
+        return
+    skip_task = int(t["task_id"])
     busy = busy_days(con, user_id, planned, planned + timedelta(days=60), skip_task)
     if busy.get(iso(planned), 0) < VISITS_PER_DAY:
         return
@@ -677,9 +693,9 @@ def can_reschedule(t: dict, today: date) -> bool:
 
 def start(con, task_id: int, user_id: int, today: date, visit_date=None) -> dict:
     """«Взять в работу»: дата планируемого выезда обязательна."""
-    _own(con, task_id, user_id, ("assigned",))
+    t = _own(con, task_id, user_id, ("assigned",))
     planned = _date(visit_date, today, "дату выезда")
-    _free_day(con, user_id, planned, today)
+    _free_day(con, user_id, planned, today, t)
     _visit(con, task_id, 1, planned, today)
     return set_status(con, task_id, "in_work", today, user_id, "manual", kind="started", started_at=iso(today),
                       visit_planned=iso(planned), visit_no=1, arrived_at=None, reason=f"выезд назначен на {planned.strftime('%d.%m.%Y')}")
@@ -695,7 +711,7 @@ def reschedule(con, task_id: int, user_id: int, today: date, visit_date) -> dict
     old = day(t["visit_planned"])
     if old == planned:
         return t
-    _free_day(con, user_id, planned, today, task_id)
+    _free_day(con, user_id, planned, today, t)
     con.execute(text("UPDATE t_tasks SET visit_planned = :p WHERE task_id = :t"), {"p": iso(planned), "t": task_id})
     con.execute(text("UPDATE t_visits SET planned_for = :p WHERE task_id = :t AND no = :n AND outcome IS NULL"),
                 {"p": iso(planned), "t": task_id, "n": int(t["visit_no"] or 1)})
@@ -733,7 +749,7 @@ def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: st
     if len(note) < 5:
         raise TaskError("Напишите, что сделано и что должна исправить управляющая компания", 422)
     planned = _date(next_date, today, "дату повторного выезда", min_ahead=1)
-    _free_day(con, user_id, planned, today, task_id)
+    _free_day(con, user_id, planned, today, t)
     _close_visit(con, task_id, no, "not_solved", (stamp + note)[:2000], today)
     _visit(con, task_id, no + 1, planned, today)
     return set_status(con, task_id, "in_work", today, user_id, "manual", kind="not_solved", visit_no=no + 1,
@@ -748,7 +764,7 @@ def no_visit(con, task_id: int, user_id: int, today: date, reason: str, visit_da
     if len(reason) < 5:
         raise TaskError("Напишите, почему выезда не было", 422)
     planned = _date(visit_date, today, "новую дату выезда")
-    _free_day(con, user_id, planned, today, task_id)
+    _free_day(con, user_id, planned, today, t)
     no = int(t["visit_no"] or 1)
     _close_visit(con, task_id, no, "missed", reason[:2000], today)
     _visit(con, task_id, no, planned, today)

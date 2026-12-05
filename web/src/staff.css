@@ -904,3 +904,51 @@
 .menu-search-empty {
   padding: 0.6rem 0.75rem;
 }
+
+/* Узкий телефон (320–400): верхняя строка и панель времени не должны растягивать страницу */
+@media (max-width: 660px) {
+  .staff-topbar,
+  .staff-topbar-tools,
+  .staff-topbar .menu-search,
+  .workspace-body {
+    min-width: 0;
+  }
+
+  .staff-topbar-tools {
+    flex: 1 1 0;
+    justify-content: flex-end;
+  }
+
+  .staff-topbar .menu-search {
+    flex: 1 1 60px;
+  }
+
+  .staff-topbar .territory {
+    display: none;
+  }
+
+  .tb-controls {
+    flex-wrap: wrap;
+  }
+
+  /* скрытая подпись без этого привязывается к странице и растягивает её */
+  .tk-tabs-item {
+    position: relative;
+  }
+
+  .priority-filters .priority-mode {
+    justify-content: stretch;
+    min-width: 0;
+  }
+
+  .priority-mode .segmented {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  /* графики шире колонки прокручиваются внутри себя */
+  .staff-main .chart {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

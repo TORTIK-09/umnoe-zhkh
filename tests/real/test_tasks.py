@@ -317,6 +317,10 @@ def test_no_more_than_three_visits_a_day(con):
     T.reschedule(con, ids[0], 1, D, D + timedelta(days=7))                     # место освободилось
     T.start(con, ids[4], 1, D, day3)
     assert sum(1 for r in T.replan(con, 1, D) if r["status"] == "assigned" and r["bucket"] == "today") <= T.VISITS_PER_DAY
+    gas = _appeal(con, D, "Запах газа в подъезде", "gas", house=49)           # угроза людям — сверх лимита
+    T.promote(con, [gas], D)
+    assert T.start(con, gas, 1, D, day3)["visit_planned"] == T.iso(day3)
+    assert T.busy_days(con, 1, day3, day3) == {T.iso(day3): 4}
 
 
 def test_missed_mark_makes_the_task_unknown(con):

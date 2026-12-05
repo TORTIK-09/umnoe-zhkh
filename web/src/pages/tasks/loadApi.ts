@@ -16,6 +16,8 @@ export interface InspectorLoad {
   tasks: number;
   by_class: Record<TaskClass, number>;
   in_work: number;
+  /** заявок «Неизвестно»: день выезда прошёл без отметки итога */
+  unknown: number;
   pinned: number;
   burning: number;
   overdue: number;
@@ -59,7 +61,7 @@ export interface HistoryDay {
   points_done: number;
 }
 
-export type SignalKind = 'cant' | 'burning' | 'overdue';
+export type SignalKind = 'unknown' | 'cant' | 'burning' | 'overdue';
 
 export interface LoadResponse {
   today: string;
@@ -103,7 +105,7 @@ export const loadApi = {
   inspectorTasks: (userId: number) => call<{ items: LoadTask[] }>('GET', `${BASE}/load/inspector/${userId}`),
   /** `to: null` — «пусть система выберет сама». Причина обязательна. */
   reassign: (ids: number[], to: number | null, reason: string) =>
-    call<{ moved: number; skipped: number }>('POST', `${BASE}/reassign`, undefined, { ids, to, reason }),
+    call<{ moved: number; skipped: number; limit: number; full: { task_id: number; address: string | null; date: string; name: string }[] }>('POST', `${BASE}/reassign`, undefined, { ids, to, reason }),
   rebalance: (dryRun: boolean) => call<RebalanceResult>('POST', `${BASE}/rebalance`, undefined, { dry_run: dryRun }),
   inspector: (userId: number, body: { capacity?: number; absent?: boolean; districts?: string[] }) =>
     call<InspectorChange>('POST', `/real/inspectors/${userId}`, undefined, body),
