@@ -69,7 +69,7 @@ def test_admin_answers_and_page_hint(c):
     assert ask(c, ADMIN, "что требует внимания")["text"]
     assert "«Нагрузка»" in " ".join(ask(c, ADMIN, "помощь", "/tasks/load")["text"])
     assert ask(c, ADMIN, "где создать пользователя")["links"][0]["to"] == "/admin"
-    assert ask(c, ADMINISTRATOR, "где создать пользователя")["links"] == []
+    assert "создаёт главный админ" in ask(c, ADMINISTRATOR, "где создать пользователя")["text"][0]
 
 
 def test_citizen_and_limits(c):
@@ -84,6 +84,28 @@ def test_how_to_questions_get_instructions_not_numbers(c):
     assert "Отметить отсутствие" in ask(c, ADMIN, "как отметить больничный инспектору")["text"][0]
     assert "за два дня" in ask(c, INSP, "как перенести выезд")["text"][0]
     assert "Не успеваю" in ask(c, INSP, "я не успеваю")["text"][0]
-    assert ask(c, INSP, "как отметить больничный")["links"] == []                  # инспектору чужое не подсказываем
+    assert "Сообщите администратору" in ask(c, INSP, "как отметить больничный")["text"][0]   # инспектору — его путь
     assert ask(c, ADMIN, "где нагрузка инспекторов")["links"][0]["to"] == "/tasks/load"
     assert ask(c, USER, "у меня течёт крыша")["links"][0]["to"] == "/portal"
+
+
+def test_numbers_addresses_terms_small_talk_and_typos(c):
+    review = c.get("/api/real/tasks/review", headers=login(c, ADMIN), params={"limit": 1}).json()["items"][0]
+    a = ask(c, ADMIN, f"что с заявкой {review['task_id']}")
+    assert a["text"][0].startswith(f"№ {review['task_id']};") and "на рассмотрении" in a["text"][0]
+    assert "в системе нет" in ask(c, ADMIN, "заявка 9999999")["text"][0]
+    assert "среди ваших нет" in ask(c, INSP, f"заявка {review['task_id']}")["text"][0]      # чужую заявку инспектору не показываем
+    assert ask(c, USER, f"заявка {review['task_id']}")["links"][0]["to"] == "/portal"       # жителю — тем более
+    assert "«Неизвестно» —" in ask(c, INSP, "что значит неизвестно")["text"][0]
+    assert "от 1 до 5" in ask(c, ADMIN, "что такое серьёзность")["text"][0]
+    assert "программа" in ask(c, ADMIN, "кто ты")["text"][0] and "программа" in ask(c, USER, "ты нейросеть?")["text"][0]
+    assert ask(c, ADMIN, "покажи карту")["links"][0]["to"] == "/map"                         # «покажи» — не «пока»
+    assert ask(c, ADMIN, "отписки ук")["links"][0]["to"] == "/answers"                       # не «отпуск»
+    assert "ничего не меняю" in ask(c, ADMIN, "удали все заявки")["text"][0]
+    assert ask(c, ADMIN, "статистка за неделю")["links"][0]["to"] == "/tasks/load"           # опечатка
+    assert ask(c, ADMIN, "кому можно ещё накинуть работы")["links"][0]["to"] == "/tasks/load"
+    assert "Пожалуйста" in ask(c, INSP, "спасибо")["text"][0]
+    assert "Этого я не знаю" in ask(c, ADMIN, "погода завтра")["text"][0]
+    assert "нерабочий день" in ask(c, INSP, "работаем в субботу?")["text"][0]
+    assert ask(c, INSP, "что завтра")["text"][0].startswith("Завтра")
+    assert AS._near("статист", "статиск") and AS._near("перегр", "перерг") and not AS._near("отпуск", "отписки")
