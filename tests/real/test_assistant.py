@@ -109,3 +109,62 @@ def test_numbers_addresses_terms_small_talk_and_typos(c):
     assert "нерабочий день" in ask(c, INSP, "работаем в субботу?")["text"][0]
     assert ask(c, INSP, "что завтра")["text"][0].startswith("Завтра")
     assert AS._near("статист", "статиск") and AS._near("перегр", "перерг") and not AS._near("отпуск", "отписки")
+
+
+# ------------------------------------------------------------------ помощь нейросети
+def test_topic_questions_are_answered_by_dictionary_without_ai(c):
+    a = ask(c, ADMIN, "много ли жалуются на отопление")
+    assert a["text"][0].startswith("Тема «Отопление»") and "by" not in a
+    u = ask(c, USER, "у меня течёт крыша")
+    assert "Похоже, это тема" in u["text"][0] and u["links"][0]["to"] == "/portal"
+
+
+def test_ai_helps_only_when_words_failed(c, monkeypatch):
+    from domovoy.ai import client as AI
+    calls = []
+
+    def fake_call(method, path, json=None, timeout=4.0):
+        calls.append((path, json))
+        if path == "/match":
+            assert all(set(o) == {"key", "text"} for o in json["options"]) and len(json["options"]) > 10
+            want = {"коллеги совсем выдохлись": ("load", 0.83), "бла бла бла непонятное": ("load", 0.2)}.get(json["text"])
+            return {"key": want[0], "score": want[1]} if want else {"key": "нет такого", "score": 0.99}
+        if path == "/classify":
+            return {"items": [{"label": "elevator", "score": 0.9 if "подъемник" in json["texts"][0] else 0.1}]}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(AI, "settings", lambda: {"mode": "remote", "active_url": "http://ai.test"})
+    monkeypatch.setattr(AI, "_call", fake_call)
+    helper = next(h.state.assistant_ai for h in (c.app, *getattr(c.app.state, "apps", {}).values()) if hasattr(h.state, "assistant_ai"))
+    helper.down_until, helper.no_match = 0.0, False
+
+    a = ask(c, ADMIN, "кто перегружен")                                    # слова сработали — нейросеть не трогаем
+    assert "by" not in a and calls == []
+    a = ask(c, ADMIN, "коллеги совсем выдохлись")                                  # слова не помогли — выбрала нейросеть, ответил алгоритм
+    assert a["by"] == "ai" and a["links"][0]["to"] == "/tasks/load" and a["text"][0].startswith("Инспекторов — ")
+    a = ask(c, ADMIN, "бла бла бла непонятное")                            # нейросеть не уверена — честное «не знаю»
+    assert "by" not in a and "Этого я не знаю" in a["text"][0]
+    a = ask(c, ADMIN, "что там с подъемником")                             # намерения нет, но тему нейросеть назвала
+    assert a["by"] == "ai" and a["text"][0].startswith("Тема «Лифт")
+    assert "Этого я не знаю" in ask(c, ADMIN, "совсем другое дело")["text"][0]   # выдуманный ключ не принимается
+
+    def broken(method, path, json=None, timeout=4.0):
+        calls.append((path, None))
+        raise AI.AIError("Служба нейросети не ответила вовремя")
+
+    monkeypatch.setattr(AI, "_call", broken)
+    calls.clear()
+    assert "Этого я не знаю" in ask(c, ADMIN, "коллеги совсем выдохлись")["text"][0]      # сбой — работаем без неё
+    n = len(calls)
+    ask(c, ADMIN, "коллеги совсем выдохлись")
+    assert len(calls) == n and helper.down_until > 0                              # и минуту к службе не ходим
+
+    def old_service(method, path, json=None, timeout=4.0):
+        if path == "/match":
+            raise AI.AIError("Служба нейросети ответила ошибкой 404")
+        return {"items": [{"label": "roof", "score": 0.95}]}
+
+    monkeypatch.setattr(AI, "_call", old_service)
+    helper.down_until = 0.0
+    a = ask(c, ADMIN, "сверху капает")                                            # старая служба: только тема
+    assert a["by"] == "ai" and helper.no_match and a["text"][0].startswith("Тема «Кров")

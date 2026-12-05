@@ -4,7 +4,11 @@
 из тех же расчётов, что и страницы. Поэтому помощник работает без сети, ничего не отправляет наружу и не
 выдумывает: чего не знает — говорит прямо и предлагает раздел, где это видно.
 
-Ответ: {"text": строки, "links": [{to, label}], "chips": подсказки следующих вопросов}.
+Если подключена служба нейросети, она помогает понять вопрос там, где слова не сработали: выбирает из готового списка
+намерений самое близкое по смыслу и называет тему проблемы. Ответ всё равно собирает алгоритм из данных системы —
+нейросеть текст ответа не пишет и цифр не называет. Не уверена или недоступна — помощник отвечает «этого я не знаю».
+
+Ответ: {"text": строки, "links": [{to, label}], "chips": подсказки следующих вопросов, "by": "ai" — если понять помогла нейросеть}.
 """
 from __future__ import annotations
 
@@ -602,8 +606,79 @@ CITIZEN_HOW = {"text": [
     "links": [link("/portal", "Подать обращение")]}
 
 
+# ------------------------------------------------------------------ тема проблемы
+def topic_answer(con, role: str, user_id: int, group: str) -> dict | None:
+    """Вопрос про одну тему («жалобы на отопление», «у меня течёт крыша»): цифры по этой теме."""
+    if group in ("other", "", None) or group not in T.rules()["group_names"]:
+        return None
+    name = T.group_name(group)
+    if role == "user":
+        return {"text": [f"Похоже, это тема «{name}». Подайте обращение: укажите адрес дома и опишите, что случилось, — эту тему "
+                         "система подставит сама, её можно поправить.", CITIZEN_HOW["text"][2]], "links": CITIZEN_HOW["links"]}
+    mine = " AND assignee_id = :u" if role == "worker" else ""
+    c = dict(con.execute(text(f"SELECT status, COUNT(*) FROM t_tasks WHERE group_code = :g{mine} GROUP BY status"),
+                         {"g": group, "u": user_id}).fetchall())
+    at_work = sum(int(c.get(k, 0)) for k in T.OPEN)
+    if role == "worker":
+        return {"text": [f"По теме «{name}» у вас открыто {tasks_word(at_work)}."], "links": [link("/tasks/my", "Открыть мои заявки")]}
+    urgent = int(con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE group_code = :g AND severity >= 4 AND status IN "
+                                  "('review', 'assigned', 'in_work', 'unknown')"), {"g": group}).scalar() or 0)
+    out = [f"Тема «{name}»: на рассмотрении — {int(c.get('review', 0))}, у инспекторов — {at_work}"
+           + (f", из них серьёзных — {urgent}." if urgent else ".")]
+    out.append("Где по этой теме пишут чаще обычного — в «Новых темах»; сами обращения — в «Обращениях».")
+    return {"text": out, "links": [link("/tasks/review", "На рассмотрении"), link("/topics", "Новые темы"), link("/appeals", "Обращения")]}
+
+
+def group_of(topic: str | None) -> str:
+    return T.rules()["demo_groups"].get(topic or "", "other")
+
+
+# ------------------------------------------------------------------ намерения: из чего нейросеть выбирает по смыслу
+def intents(con, role: str, user_id: int, today: date) -> list[tuple]:
+    """[(код, описание словами, как получить ответ)] — всё, что помощник умеет для этой роли."""
+    out: list[tuple] = [("days_off", "когда выходные, праздники и нерабочие дни", lambda: days_off(today))]
+    if role == "worker":
+        out += [
+            ("today", "что мне делать сегодня, сколько у меня заявок, с чего начать", lambda: inspector_today(con, user_id, today)),
+            ("visits", "мои ближайшие выезды, расписание, куда и когда ехать", lambda: inspector_next_visit(con, user_id, today)),
+            ("deadlines", "какие сроки горят, что просрочено, что я не успеваю", lambda: inspector_deadlines(con, user_id, today)),
+        ]
+    elif role in ADMINS:
+        out += [
+            ("attention", "что требует внимания, что срочно, с чего начать день", lambda: admin_attention(con, today)),
+            ("load", "нагрузка инспекторов: кто перегружен, кто свободен, кому дать работу", lambda: admin_load(con, today)),
+            ("review", "сколько новых заявок на рассмотрении, что ждёт ответа", lambda: admin_review(con, today)),
+            ("stats", "статистика и итоги за неделю: сколько пришло и сколько закрыли", lambda: admin_stats(con, today)),
+            ("accidents", "аварии на сетях, массовые отключения воды, тепла, света", lambda: admin_accidents(con, today)),
+            ("flags", "с чем не согласна нейросеть, расхождения проверки", lambda: admin_flags(con)),
+            ("absent", "кто из инспекторов отсутствует, на больничном, не вышел", lambda: admin_absent(con, today)),
+        ]
+    else:
+        out += [
+            ("mine", "что с моими обращениями, когда ответят, в каком они состоянии", lambda: citizen_mine(con, user_id)),
+            ("how", "как подать обращение, пожаловаться, сообщить о проблеме в доме", lambda: CITIZEN_HOW),
+        ]
+    for i, (roles, _subject, _action, answer, to) in enumerate(HOWTO):
+        if role in roles:
+            out.append((f"how{i}", "как сделать: " + answer.split(":")[0].split(".")[0][:140],
+                        lambda answer=answer, to=to: {"text": [answer], "links": [link(*to)]}))
+    for roles, _keys, answer in TERMS:
+        if role in roles:
+            out.append((f"term:{answer[:12]}", "что значит: " + answer.split("—")[0].strip()[:60], lambda answer=answer: {"text": [answer], "links": []}))
+    for sec in allowed(role):
+        out.append((f"sec:{sec[0]}", f"раздел «{sec[1]}»: {sec[4][:120]}",
+                    lambda sec=sec: {"text": [f"Это в разделе «{sec[1]}». {sec[4]}"], "links": [link(sec[0], sec[1])]}))
+    return out
+
+
+MATCH_MIN = 0.55          # ниже — нейросеть сама не уверена: лучше честное «не знаю», чем ответ невпопад
+TOPIC_MIN = 0.6
+
+
 # ------------------------------------------------------------------ разбор вопроса
-def ask(con, role: str, user_id: int, today: date, question: str, path: str = "") -> dict:
+def ask(con, role: str, user_id: int, today: date, question: str, path: str = "", topic_of=None, ai=None) -> dict:
+    """topic_of(текст) → код темы по словарю. ai — помощь нейросети, если она подключена:
+    ai.match(текст, [{key, text}]) → (key, уверенность) | None; ai.topic(текст) → (код темы, уверенность) | None."""
     q = stems(question)
     chips = CHIPS.get(role, CHIPS["user"])
     here = section_of(path, role)
@@ -701,14 +776,32 @@ def ask(con, role: str, user_id: int, today: date, question: str, path: str = ""
         if len(found) > 1:
             text_.append("Возможно, пригодится ещё: " + ", ".join(f"«{s[1]}»" for s in found[1:]) + ".")
         return done({"text": text_, "links": [link(s[0], s[1]) for s in found]})
-    if role == "user":
-        return done({"text": ["С этим я помочь не могу. Если у вас проблема в доме — подайте обращение: его рассмотрят и ответят.",
-                              *CITIZEN_HOW["text"][:1]],
-                     "links": CITIZEN_HOW["links"]})
     if role != "user":
         res = tasks_by_address(con, role, user_id, today, question)
         if res:
             return done(res)
+    # вопрос про одну тему проблемы: сначала словарь, он быстрее и бесплатен
+    if topic_of and len(q) >= 2:
+        res = topic_answer(con, role, user_id, group_of(topic_of(question)))
+        if res:
+            return done(res)
+    # слова не помогли — спрашиваем нейросеть, если она подключена
+    if ai and len(norm(question)) >= 6:
+        options = intents(con, role, user_id, today)
+        got = ai.match(question, [{"key": k, "text": d} for k, d, _ in options])
+        if got and got[1] is not None and got[1] >= MATCH_MIN:
+            fn = next((f for k, _, f in options if k == got[0]), None)
+            if fn:
+                return {**done(fn()), "by": "ai"}
+        got = ai.topic(question)
+        if got and got[1] is not None and got[1] >= TOPIC_MIN:
+            res = topic_answer(con, role, user_id, group_of(got[0]))
+            if res:
+                return {**done(res), "by": "ai"}
+    if role == "user":
+        return done({"text": ["С этим я помочь не могу. Если у вас проблема в доме — подайте обращение: его рассмотрят и ответят.",
+                              *CITIZEN_HOW["text"][:1]],
+                     "links": CITIZEN_HOW["links"]})
     know = {"worker": "ваши заявки, выезды, сроки и выходные", "user": "как подать обращение и что с вашими обращениями"}.get(
         role, "заявки, нагрузку инспекторов, аварии, сводку и разделы сайта")
     return done({"text": [f"Этого я не знаю. Я умею отвечать про {know}. Попробуйте подсказку ниже или назовите, что ищете, "

@@ -121,6 +121,10 @@
   border-radius: 14px 14px 14px 4px;
   background: var(--staff-background);
 }
+.assistant-by {
+  font-size: 12px;
+  color: var(--staff-muted);
+}
 .assistant-wait {
   color: var(--staff-muted);
   font-style: italic;

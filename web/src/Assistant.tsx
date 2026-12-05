@@ -13,6 +13,8 @@ interface Answer {
   text: string[];
   links: { to: string; label: string }[];
   chips: string[];
+  /** понять вопрос помогла нейросеть (ответ всё равно собран из данных системы) */
+  by?: 'ai';
 }
 type Message = { from: 'me'; text: string } | ({ from: 'bot' } & Answer);
 
@@ -73,7 +75,7 @@ export function Assistant({ user }: { user: PortalUser }) {
     setBusy(true);
     try {
       const a = await request<Answer>('POST', '/real/assistant/ask', undefined, { question: q, path: loc.pathname });
-      setItems((m) => [...m, { from: 'bot', text: a.text, links: a.links, chips: a.chips }]);
+      setItems((m) => [...m, { from: 'bot', text: a.text, links: a.links, chips: a.chips, by: a.by }]);
     } catch (e) {
       const why = e instanceof Error && e.message ? e.message : 'Сервер не ответил.';
       setItems((m) => [...m, { from: 'bot', text: [`Не получилось ответить: ${why} Попробуйте ещё раз.`], links: [], chips: [] }]);
@@ -145,6 +147,7 @@ export function Assistant({ user }: { user: PortalUser }) {
                   {m.text.map((t, j) => (
                     <p key={j}>{t}</p>
                   ))}
+                  {m.by === 'ai' && <span className="assistant-by">Вопрос помогла понять нейросеть · цифры из системы</span>}
                   {m.links.length > 0 && (
                     <div className="assistant-links">
                       {m.links.map((l) => (

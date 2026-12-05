@@ -216,6 +216,25 @@ def classify(texts: list[str]) -> list[dict]:
     return out
 
 
+def match(text: str, options: list[dict], timeout: float = TIMEOUT) -> tuple[str, float | None] | None:
+    """Какой из готовых вариантов ближе всего по смыслу к тексту: (key, уверенность). None — служба так не умеет.
+
+    Необязательная возможность службы (POST /match). Бросает AIError, если служба недоступна."""
+    if not text.strip() or not options:
+        return None
+    data = _call("POST", "/match", {"text": str(text)[:1000],
+                                    "options": [{"key": str(o["key"])[:80], "text": str(o["text"])[:300]} for o in options[:80]]},
+                 timeout=timeout)
+    key = data.get("key")
+    if not isinstance(key, str) or key not in {str(o["key"])[:80] for o in options}:
+        return None
+    try:
+        score = float(data.get("score"))
+    except (TypeError, ValueError):
+        score = None
+    return key, score
+
+
 # --- пошаговая проверка подключения: каждый шаг — отдельный запрос, чтобы человек видел ход проверки ---
 
 STEPS = (
