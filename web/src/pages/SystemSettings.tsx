@@ -1,12 +1,14 @@
-// «Настройки системы»: всё, что настраивает главный админ, в одном месте — почта и нейросеть.
+// «Настройки системы»: всё, что настраивает главный админ, в одном месте — почта, нейросеть и загрузка.
 import { NavLink, useLocation } from 'react-router-dom';
 import { AdminUsersPage } from './AdminUsersPage';
 import AiSettings from './AiSettings';
+import ImportSettings from './ImportSettings';
 import './tasks/tasks.css';
 
 const PARTS = [
   { slug: 'mail', label: 'Почта' },
   { slug: 'ai', label: 'Нейросеть' },
+  { slug: 'import', label: 'Загрузка заявок' },
 ] as const;
 
 export default function SystemSettings() {
@@ -25,7 +27,15 @@ export default function SystemSettings() {
           </NavLink>
         ))}
       </nav>
-      <div className="tk-tab">{part.slug === 'ai' ? <AiSettings embedded /> : <AdminUsersPage part="mail" />}</div>
+      <div className="tk-tab">
+        {part.slug === 'ai' ? (
+          <AiSettings embedded />
+        ) : part.slug === 'import' ? (
+          <ImportSettings embedded />
+        ) : (
+          <AdminUsersPage part="mail" />
+        )}
+      </div>
     </div>
   );
 }

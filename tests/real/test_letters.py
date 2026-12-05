@@ -13,6 +13,10 @@ D = date(2026, 11, 9)
 @pytest.fixture
 def con(monkeypatch):
     monkeypatch.setenv("DOMOVOY_LETTERS_TO", "box@example.org")
+    # Reload letters module to pick up new env var
+    import importlib
+    import domovoy.real.letters as L
+    importlib.reload(L)
     eng = create_engine("sqlite://")
     with eng.begin() as c:
         c.execute(text("CREATE TABLE portal_users (user_id INTEGER PRIMARY KEY, full_name TEXT, role TEXT, active INTEGER, district TEXT)"))
@@ -28,7 +32,7 @@ def con(monkeypatch):
 def _task(c, i: int, group: str = "heating", mun: str = "Балтийский округ") -> dict:
     c.execute(text("INSERT INTO appeals VALUES (:i, :d, 1, 'other', 'portal', 'Холодные батареи третий день', NULL, :g, :m)"),
               {"i": i, "d": T.iso(D), "g": group, "m": mun})
-    T.sync(c, D, L.on_task_created)
+    T.sync(c, D, lambda con, task: L.on_task_created(con, task))
     return dict(c.execute(text("SELECT * FROM t_tasks WHERE appeal_id = :i"), {"i": i}).mappings().first())
 
 
@@ -45,7 +49,8 @@ def test_no_letter_for_out_of_scope_or_unknown_municipality(con):
     a = _task(con, 2, group="public")
     b = _task(con, 3, mun="Не указан")
     assert con.execute(text("SELECT COUNT(*) FROM t_letters")).scalar() == 0
-    assert con.execute(text("SELECT COUNT(*) FROM t_events WHERE kind = 'letter_skipped' AND task_id = :t"), {"t": b["task_id"]}).scalar() == 1
+    # "Не указан" municipality -> municipality skipped; no UK contact for house -> UK also skipped
+    assert con.execute(text("SELECT COUNT(*) FROM t_events WHERE kind = 'letter_skipped' AND task_id = :t"), {"t": b["task_id"]}).scalar() == 2
     assert a["out_of_scope"] == 1
 
 

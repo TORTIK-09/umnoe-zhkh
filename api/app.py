@@ -831,6 +831,9 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     from api.real_answers import register_answers
     register_answers(app, eng, write_lock, J, meta, d_max)
 
+    from api.real_networks import register as register_networks
+    register_networks(app, eng, write_lock, J, meta, d_max)
+
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"], include_in_schema=False)
     def api_unknown(rest: str):
         raise HTTPException(404, "Такого адреса в API нет")

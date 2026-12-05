@@ -16,6 +16,7 @@ import Calendar from './Calendar';
 import Districts from './Districts';
 import OutOfScope from './OutOfScope';
 import Load from './Load';
+import { AccidentTasks } from './AccidentTasks';
 
 interface Tab {
   /** часть адреса после /tasks/ */
@@ -34,6 +35,7 @@ const INSPECTOR_TABS: Tab[] = [
 ];
 const ADMIN_TABS: Tab[] = [
   { slug: 'review', label: 'На рассмотрении', count: (s) => s.review, view: Review },
+  { slug: 'accident-tasks', label: 'Аварийные обращения', count: () => undefined, view: AccidentTasks },
   { slug: 'out-of-scope', label: 'Не по теме', count: (s) => s.out_of_scope, view: OutOfScope },
   { slug: 'load', label: 'Нагрузка', count: () => undefined, view: Load },
   { slug: 'districts', label: 'Районы', count: () => undefined, view: Districts },

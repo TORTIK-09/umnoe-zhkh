@@ -1,17 +1,40 @@
-"""API части 2 «Письма» (спека 4): отправка подготовленных писем, ответы, вкладка «Письма».
+"""API части 2 «Письма» (спека 4) + спека 5 пункт 4: отправка подготовленных писем, ответы, вкладка «Письма», шаблон сообщения в карточке.
 
 ctx — общие средства из api/real_tasks.py. Отметить ответ может только администратор: ответ закрывает
 заявку или передаёт её инспектору. Агент, читающий почту, будет вызывать тот же вход letters.incoming.
 """
 from __future__ import annotations
 
-from fastapi import Body, HTTPException, Request
+from fastapi import Body, HTTPException, Request, Query
 from sqlalchemy import text
 
 from domovoy.real import letters as L
 from domovoy.real import tasks as T
 
 def register(app, ctx) -> None:
+    @app.get("/api/real/tasks/{task_id}/letter-template")
+    def letter_template(request: Request, task_id: int, to: str = Query("municipality")):
+        """Шаблон сообщения для карточки заявки (пункт 4 спеки 5).
+        Пока заявка «На рассмотрении» — выдаёт готовый текст для УК или муниципалитета.
+        to: 'municipality' или 'uk'
+        """
+        sess = ctx.require(request, ctx.STAFF)
+
+        def run(con, today):
+            t = T.task_row(con, task_id)
+            if not t or (sess["role"] not in ctx.ADMINS and int(t["assignee_id"] or 0) != int(sess["user_id"])):
+                raise HTTPException(404, "Заявка не найдена")
+            if t["status"] != "review":
+                raise HTTPException(409, "Шаблон доступен только для заявок на рассмотрении")
+            if to not in ("municipality", "uk"):
+                raise HTTPException(422, "to: municipality или uk")
+
+            txt = con.execute(text("SELECT text FROM appeals WHERE appeal_id = :a"), {"a": int(t["appeal_id"])}).scalar() or ""
+            subject, body = L.compose_template(t, txt, to)
+            return {"subject": subject, "body": body, "to_kind": to}
+
+        return ctx.read(run)
+
     @app.post("/api/real/tasks/letters/reply")
     def reply(request: Request, task_id: int = Body(...), to_kind: str = Body(...), reply: str = Body(...)):
         """Отметить ответ вручную — если письмо не попало в систему."""

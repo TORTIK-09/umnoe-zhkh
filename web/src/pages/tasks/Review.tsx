@@ -1,9 +1,14 @@
 // Спека 4, часть 1: вкладка администратора «На рассмотрении» — новые заявки, по которым
 // ждём ответа муниципалитета. Часть 2 добавила сюда «Отметить ответ» и блок «Письма».
+// Спека 5, пункт 3: знак «Проверить» и проверки нейросети.
+// Спека 5, пункт 4: шаблон письма в карточке (через TaskCardDialog).
+// Спека 5, пункт 9б: кнопка «Загрузить заявки».
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { channelLabel } from '../../lib';
 import { useApi } from '../../state';
 import { errorText, tasksApi } from './api';
+import { importApi } from './importApi';
+import { checksApi } from './checksApi';
 import type { PromoteResult, Reply, ReviewResponse, Task, WithdrawBy } from './api';
 import { BigButton, ConfirmDialog, EmptyState, Hint, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countTasks, dayWords } from './kit';
 import type { TaskTabProps } from './kit';
@@ -11,6 +16,7 @@ import { TaskCardDialog } from './TaskCard';
 import { redirectApi } from './redirectApi';
 import { lettersApi } from './lettersApi';
 import type { ReplyAnswer, ReplyFrom, UnparsedLetter } from './lettersApi';
+import type { CheckItem, CheckPoint } from './checksApi';
 
 const PAGE = 50;
 const REPLIES: { value: Reply; label: string }[] = [
@@ -48,6 +54,7 @@ function waitWords(t: Task): string | null {
 
 function ReviewRow({ t, checked, onToggle, onOpen, onReply }: { t: Task; checked: boolean; onToggle: () => void; onOpen: () => void; onReply: () => void }) {
   const wait = waitWords(t);
+  const hasChecks = (t as Task & { checks_pending?: boolean; checks_disagree?: boolean }).checks_pending || (t as Task & { checks_pending?: boolean; checks_disagree?: boolean }).checks_disagree;
   return (
     <li className={`tk-task tk-task-review${checked ? ' selected' : ''}`}>
       <label className="tk-check">
@@ -63,7 +70,8 @@ function ReviewRow({ t, checked, onToggle, onOpen, onReply }: { t: Task; checked
         <div className="tk-badges">
           <SeverityBadge level={t.severity} name={t.severity_name} />
           <PointsBadge points={t.points} kind={t.class} />
-          {t.returned && <Mark tone="warn">Возврат</Mark>}
+          {t.returned && <Mark tone="warn">Повторное обращение</Mark>}
+          {hasChecks && <Mark tone="warn" className="tk-check-sign" title="Есть расхождения нейросети с алгоритмом">🔎 Проверить</Mark>}
           {wait && <Mark tone={(t.workdays_left ?? 1) <= 0 ? 'warn' : 'info'}>{wait}</Mark>}
         </div>
         <p className="tk-line">
@@ -207,6 +215,12 @@ export default function Review({ onChanged }: TaskTabProps) {
   const [by, setBy] = useState<WithdrawBy | null>(null);
   const [replyFrom, setReplyFrom] = useState<ReplyFrom | null>(null);
   const [replyAnswer, setReplyAnswer] = useState<ReplyAnswer | null>(null);
+  const [showImport, setShowImport] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importPreview, setImportPreview] = useState<any>(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const seq = useRef(0);
 
   const filtered = q !== '' || mun !== '' || sev !== 0 || replyMun !== '' || replyUk !== '' || channel !== '';
@@ -302,6 +316,57 @@ export default function Review({ onChanged }: TaskTabProps) {
     setReplyFrom(null);
     setReplyAnswer(null);
     setAct({ kind: 'reply', taskId, address: data?.items.find((t) => t.task_id === taskId)?.address ?? null });
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setImportFile(file);
+      setImportError(null);
+      setImportPreview(null);
+      setImportSuccess(null);
+    }
+  };
+
+  const doImportPreview = async () => {
+    if (!importFile) return;
+    setImportLoading(true);
+    setImportError(null);
+    try {
+      const preview = await importApi.preview(importFile);
+      setImportPreview(preview);
+    } catch (e) {
+      setImportError(errorText(e));
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
+  const doImportExecute = async () => {
+    if (!importFile) return;
+    setImportLoading(true);
+    setImportError(null);
+    try {
+      const result = await importApi.execute(importFile);
+      setImportSuccess(`Готово: создано ${result.created}, пропущено дублей ${result.skipped_duplicate}, ошибок ${result.errors}.`);
+      setImportFile(null);
+      setImportPreview(null);
+      setShowImport(false);
+      void load();
+      onChanged();
+    } catch (e) {
+      setImportError(errorText(e));
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
+  const closeImport = () => {
+    setShowImport(false);
+    setImportFile(null);
+    setImportPreview(null);
+    setImportError(null);
+    setImportSuccess(null);
   };
 
   if (!data) {
@@ -400,6 +465,11 @@ export default function Review({ onChanged }: TaskTabProps) {
           </>
         )}
         {loading && <span className="tk-filters-count">Обновляем список…</span>}
+        <div className="tk-filters-extra">
+          <BigButton variant="primary" onClick={() => setShowImport(true)}>
+            Загрузить заявки
+          </BigButton>
+        </div>
       </div>
 
       {error && (
@@ -663,6 +733,92 @@ export default function Review({ onChanged }: TaskTabProps) {
             <b>{countTasks(act.ids.length)}</b> {act.ids.length === 1 ? 'будет отклонена и закрыта: к инспекторам она не попадёт' : 'будут отклонены и закрыты: к инспекторам они не попадут'}.
             Причина запишется в историю каждой заявки. Вернуть обратно в список будет нельзя.
           </p>
+        </ConfirmDialog>
+      )}
+
+      {showImport && (
+        <ConfirmDialog
+          title="Загрузить заявки из файла"
+          confirmLabel={importPreview ? 'Загрузить' : 'Показать превью'}
+          cancelLabel="Закрыть"
+          onCancel={closeImport}
+          onConfirm={importPreview ? doImportExecute : doImportPreview}
+          canConfirm={importPreview ? !importLoading : !!importFile && !importLoading}
+          wide
+        >
+          {!importPreview ? (
+            <>
+              <p className="tk-line">
+                Принимаются файлы <b>.xlsx</b> и <b>.json</b>. Колонки сопоставятся со справочником автоматически —
+                их можно поправить в таблице ниже перед загрузкой.
+              </p>
+              <div className="tk-field">
+                <label htmlFor="import-file">Файл</label>
+                <input
+                  id="import-file"
+                  type="file"
+                  accept=".xlsx,.json"
+                  onChange={handleImportFileChange}
+                  disabled={importLoading}
+                />
+                {importFile && <p className="tk-field-note">Выбран: {importFile.name} ({Math.round(importFile.size / 1024)} КБ)</p>}
+              </div>
+              {importError && <Notice kind="error">{importError}</Notice>}
+            </>
+          ) : (
+            <>
+              <p className="tk-line">
+                <b>Превью загрузки:</b> всего строк — {importPreview.stats.total}, годных — {importPreview.stats.valid},
+                дублей — {importPreview.stats.duplicates}, с ошибками — {importPreview.stats.invalid}.
+              </p>
+              {importPreview.errors.length > 0 && (
+                <div className="tk-field-note" style={{ color: 'var(--alert, #c00)' }}>
+                  Ошибки: {importPreview.errors.map((e: any) => `стр.${e.row} ${e.field}: ${e.message}`).join('; ')}
+                </div>
+              )}
+              <div className="tk-table-wrap">
+                <table className="tk-table">
+                  <thead>
+                    <tr>
+                      <th>Колонка файла</th>
+                      <th>Наше поле</th>
+                      <th>Пример</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.columns.map((c: any, i: number) => (
+                      <tr key={i}>
+                        <td>{c.file_column}</td>
+                        <td>
+                          <select
+                            value={c.mapped_field || ''}
+                            onChange={(e) => {
+                              const next = [...importPreview.columns];
+                              next[i] = { ...next[i], mapped_field: e.target.value || null };
+                              setImportPreview({ ...importPreview, columns: next });
+                            }}
+                          >
+                            <option value="">— не загружать —</option>
+                            <option value="text">Текст обращения</option>
+                            <option value="address">Адрес</option>
+                            <option value="applicant_email">Почта заявителя</option>
+                            <option value="date">Дата</option>
+                            <option value="topic">Тема</option>
+                            <option value="municipality">Муниципалитет</option>
+                            <option value="their_number">Их номер</option>
+                            <option value="channel">Канал</option>
+                          </select>
+                        </td>
+                        <td className="tk-soft">{c.sample}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {importSuccess && <Notice kind="ok">{importSuccess}</Notice>}
+              {importError && <Notice kind="error">{importError}</Notice>}
+            </>
+          )}
         </ConfirmDialog>
       )}
     </div>
