@@ -126,8 +126,91 @@
   color: var(--staff-muted);
 }
 .assistant-wait {
+  align-self: flex-start;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--staff-border);
+  border-radius: 14px 14px 14px 4px;
+  background: var(--staff-background);
   color: var(--staff-muted);
-  font-style: italic;
+}
+.assistant-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+.assistant-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: assistant-dot 1.2s ease-in-out infinite;
+}
+.assistant-dots i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.assistant-dots i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+@keyframes assistant-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+.assistant-bot,
+.assistant-me,
+.assistant-wait,
+.assistant-links,
+.assistant-by {
+  animation: assistant-in 0.22s ease-out both;
+}
+@keyframes assistant-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.assistant-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--staff-accent);
+  animation: assistant-caret 0.9s steps(2, start) infinite;
+}
+@keyframes assistant-caret {
+  to {
+    visibility: hidden;
+  }
+}
+.assistant-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-dots i,
+  .assistant-caret,
+  .assistant-bot,
+  .assistant-me,
+  .assistant-wait,
+  .assistant-links,
+  .assistant-by {
+    animation: none;
+  }
 }
 .assistant-links {
   display: flex;

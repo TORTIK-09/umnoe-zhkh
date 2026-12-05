@@ -19,6 +19,55 @@ interface Answer {
 type Message = { from: 'me'; text: string } | ({ from: 'bot' } & Answer);
 
 const KEEP = 30;
+/** «Печатает…» держится не меньше этого времени, даже если сервер ответил мгновенно. */
+const THINK_MS = 1500;
+/** Ответ допечатывается не дольше этого времени, каким бы длинным он ни был. */
+const TYPE_MAX_MS = 2600;
+const TICK_MS = 24;
+
+const calm = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pause = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+
+/** Текст ответа, который «печатается» по буквам. Читалке экрана отдаётся сразу целиком. */
+function Typed({ lines, onTick, onDone }: { lines: string[]; onTick: () => void; onDone: () => void }) {
+  const total = lines.reduce((n, t) => n + t.length, 0);
+  const [shown, setShown] = useState(0);
+  const done = useRef(onDone);
+  const tick = useRef(onTick);
+  done.current = onDone;
+  tick.current = onTick;
+  useEffect(() => {
+    const step = Math.max(1, Math.ceil(total / (TYPE_MAX_MS / TICK_MS)));
+    const timer = window.setInterval(() => {
+      setShown((n) => {
+        const next = Math.min(total, n + step);
+        if (next >= total) window.clearInterval(timer);
+        return next;
+      });
+    }, TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [total]);
+  useEffect(() => {
+    tick.current();
+    if (shown >= total) done.current();
+  }, [shown, total]);
+  let left = shown;
+  return (
+    <>
+      <span className="assistant-sr">{lines.join(' ')}</span>
+      {lines.map((t, j) => {
+        const part = t.slice(0, Math.max(0, left));
+        left -= t.length;
+        return part ? (
+          <p key={j} aria-hidden="true">
+            {part}
+            {left < 0 && <span className="assistant-caret" />}
+          </p>
+        ) : null;
+      })}
+    </>
+  );
+}
 
 /** Временный маскот: домовёнок в шапке-крыше. */
 export function Mascot({ size = 44 }: { size?: number }) {
@@ -53,6 +102,8 @@ export function Assistant({ user }: { user: PortalUser }) {
   const [items, setItems] = useState<Message[]>(() => load(key));
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  /** номер ответа, который сейчас допечатывается; null — ничего не печатается */
+  const [typing, setTyping] = useState<number | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -63,22 +114,35 @@ export function Assistant({ user }: { user: PortalUser }) {
     } catch {
       /* хранилище недоступно — разговор просто не переживёт обновление страницы */
     }
+    toEnd();
+  }, [items, key, open, busy, typing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toEnd = () => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [items, key, open, busy]);
+  };
 
   const ask = async (question: string, silent = false) => {
     const q = question.trim();
-    if (busy || (!q && !silent)) return;
+    if (busy || typing !== null || (!q && !silent)) return;
+    const started = Date.now();
+    const settle = () => pause(calm() ? 0 : Math.max(0, THINK_MS - (Date.now() - started)));
+    const say = (a: Answer) =>
+      setItems((m) => {
+        if (!calm()) setTyping(m.length);
+        return [...m, { from: 'bot', ...a }];
+      });
     if (!silent) setItems((m) => [...m, { from: 'me', text: q }]);
     setText('');
     setBusy(true);
     try {
       const a = await request<Answer>('POST', '/real/assistant/ask', undefined, { question: q, path: loc.pathname });
-      setItems((m) => [...m, { from: 'bot', text: a.text, links: a.links, chips: a.chips, by: a.by }]);
+      await settle();
+      say({ text: a.text, links: a.links, chips: a.chips, by: a.by });
     } catch (e) {
       const why = e instanceof Error && e.message ? e.message : 'Сервер не ответил.';
-      setItems((m) => [...m, { from: 'bot', text: [`Не получилось ответить: ${why} Попробуйте ещё раз.`], links: [], chips: [] }]);
+      await settle();
+      say({ text: [`Не получилось ответить: ${why} Попробуйте ещё раз.`], links: [], chips: [] });
     } finally {
       setBusy(false);
     }
@@ -120,7 +184,11 @@ export function Assistant({ user }: { user: PortalUser }) {
               <span>Отвечает по данным системы</span>
             </div>
             {items.length > 1 && (
-              <button type="button" className="assistant-clear" onClick={() => setItems([])}>
+              <button type="button" className="assistant-clear" onClick={() => {
+                  setTyping(null);
+                  setItems([]);
+                }}
+              >
                 Очистить
               </button>
             )}
@@ -143,12 +211,14 @@ export function Assistant({ user }: { user: PortalUser }) {
                   {m.text}
                 </p>
               ) : (
-                <div key={i} className="assistant-bot">
-                  {m.text.map((t, j) => (
-                    <p key={j}>{t}</p>
-                  ))}
-                  {m.by === 'ai' && <span className="assistant-by">Вопрос помогла понять нейросеть · цифры из системы</span>}
-                  {m.links.length > 0 && (
+                <div key={i} className="assistant-bot" aria-busy={typing === i || undefined}>
+                  {typing === i ? (
+                    <Typed lines={m.text} onTick={toEnd} onDone={() => setTyping(null)} />
+                  ) : (
+                    m.text.map((t, j) => <p key={j}>{t}</p>)
+                  )}
+                  {typing !== i && m.by === 'ai' && <span className="assistant-by">Вопрос помогла понять нейросеть · цифры из системы</span>}
+                  {typing !== i && m.links.length > 0 && (
                     <div className="assistant-links">
                       {m.links.map((l) => (
                         <button key={l.to + l.label} type="button" onClick={() => go(l.to)}>
@@ -160,9 +230,18 @@ export function Assistant({ user }: { user: PortalUser }) {
                 </div>
               ),
             )}
-            {busy && <p className="assistant-wait">Смотрю в системе…</p>}
+            {busy && (
+              <p className="assistant-wait" role="status">
+                Печатает
+                <span className="assistant-dots" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </p>
+            )}
           </div>
-          {chips.length > 0 && !busy && (
+          {chips.length > 0 && !busy && typing === null && (
             <div className="assistant-chips" role="group" aria-label="Подсказки вопросов">
               {chips.map((c) => (
                 <button key={c} type="button" onClick={() => void ask(c)}>
@@ -181,7 +260,7 @@ export function Assistant({ user }: { user: PortalUser }) {
               aria-label="Вопрос помощнику"
               onChange={(e) => setText(e.target.value)}
             />
-            <button type="submit" disabled={busy || !text.trim()} aria-label="Отправить вопрос">
+            <button type="submit" disabled={busy || typing !== null || !text.trim()} aria-label="Отправить вопрос">
               <Send size={18} aria-hidden="true" />
             </button>
           </form>
