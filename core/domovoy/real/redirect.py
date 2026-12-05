@@ -1,7 +1,10 @@
 """Review and record transfers of requests outside housing supervision."""
 
+from __future__ import annotations
+
 from datetime import date, timedelta
 from functools import lru_cache
+from typing import Optional
 import json
 from pathlib import Path
 import re
@@ -21,7 +24,7 @@ def _scope_words():
     return {key: re.compile("|".join(patterns), re.IGNORECASE) for key, patterns in config.items()}
 
 
-def matches_keywords(description: str | None) -> bool:
+def matches_keywords(description: Optional[str]) -> bool:
     """Identify explicit public infrastructure, keeping mixed house requests for review."""
     words = _scope_words()
     description = description or ""

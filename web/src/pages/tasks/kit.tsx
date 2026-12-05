@@ -129,6 +129,11 @@ export function Mark({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'al
   return <span className={`tk-badge tk-mark tk-mark-${tone}`}>{children}</span>;
 }
 
+/** Бейдж статуса: просто текст с классом для оформления через CSS. */
+export function StatusBadge({ text, className = '' }: { text: string; className?: string }) {
+  return <span className={`status-badge ${className}`}>{text}</span>;
+}
+
 /** Срок словами: «осталось 6 дней», «сегодня последний день», «срок истёк 2 дня назад». */
 export function daysLeftWords(days: number): string {
   if (days < 0) return `срок истёк ${countDays(-days)} назад`;

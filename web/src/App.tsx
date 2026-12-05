@@ -18,6 +18,7 @@ import { WorkerPage } from './pages/WorkerPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { ProfilePage } from './pages/ProfilePage';
 import TasksPage from './pages/tasks/TasksPage';
+import { NetworkAccidentsPage } from './pages/tasks/NetworkAccidents';
 import OrgsFrame from './pages/real/OrgsFrame';
 import SystemSettings from './pages/SystemSettings';
 import { MenuSearch, NavGroup, isOn, navFor } from './menu';
@@ -287,6 +288,7 @@ function Shell({
                 <Route path="/answers" element={<AnswersCases />} />
                 <Route path="/answers/summary" element={<AnswersSummary />} />
                 <Route path="/answers/proof" element={<AnswersProof />} />
+                <Route path="/network-accidents" element={<NetworkAccidentsPage />} />
               </>
             )}
             {user.role === 'admin' && <Route path="/admin" element={<AdminUsersPage />} />}

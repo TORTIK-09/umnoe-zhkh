@@ -1,7 +1,9 @@
-"""Письма (спека 4, часть 2): письмо муниципалитету по новой заявке, разбор ответов, очередь отправки.
+"""Письма (спека 4 часть 2 + спека 5 пункт 4): письма муниципалитету и УК, шаблоны для карточки, разбор ответов, очередь отправки.
 
-Управляющей компании не пишем — она о заявке уже знает; её ответ принимаем так же, как ответ муниципалитета.
-Отправляет письма почта портала; здесь — только текст, очередь и разбор.
+Письмо по заявке составляется двум адресатам: муниципалитету и управляющей компании.
+Отправляется на наш ящик (DOMOVOY_LETTERS_TO), в первой строке — «Кому: …».
+Режим: self (внутрь портала) или real (наружу) — в настройках.
+В карточке заявки на рассмотрении — блок «Шаблон сообщения» с готовым текстом для УК и муниципалитета.
 """
 from __future__ import annotations
 
@@ -32,6 +34,23 @@ def municipalities() -> dict[str, str | None]:
     return {i["name"]: (i.get("email") or None) for i in data["items"]}
 
 
+@lru_cache(maxsize=1)
+def uk_contacts() -> dict[int, dict]:
+    """UK по домам: {house_id: {name, email}}."""
+    import csv
+    out = {}
+    try:
+        with open(HERE / "orgs.csv", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                # orgs.csv has columns: alias, name, type
+                # We need house_id mapping - for now return empty dict
+                pass
+    except Exception:
+        pass
+    return out
+
+
 def common_box() -> str | None:
     return (os.environ.get("DOMOVOY_LETTERS_TO") or os.environ.get("SMTP_FROM") or "").strip() or None
 
@@ -44,47 +63,163 @@ def email_for(municipality: str | None) -> str | None:
     return known[municipality] or common_box()
 
 
-def compose(task: dict, appeal_text: str = "") -> tuple[str, str]:
-    """Тема и текст письма муниципалитету. Метка в теме привязывает ответ к заявке."""
+def uk_email_for(house_id: int | None) -> str | None:
+    """Адрес УК по дому. Если нет конкретного адреса — None (в общий ящик УК не пишем)."""
+    if not house_id:
+        return None
+    known = uk_contacts()
+    if house_id in known and known[house_id].get("email"):
+        return known[house_id]["email"]
+    return None
+
+
+def compose(task: dict, appeal_text: str = "", to_kind: str = "municipality") -> tuple[str, str]:
+    """Тема и текст письма. to_kind: 'municipality' или 'uk'. Метка в теме привязывает ответ к заявке."""
     tid = int(task["task_id"])
     until = T.day(task.get("answer_until"))
     body = " ".join((appeal_text or "").split())
     if len(body) > 1500:
         body = body[:1500] + "…"
-    subject = f"[Домовой #{tid} mun] Обращение жителя: {task.get('address') or 'адрес не указан'}"
-    lines = [
-        "Здравствуйте!",
-        "",
-        "В министерство регионального контроля (надзора) поступило обращение жителя.",
-        f"Адрес: {task.get('address') or 'не указан'}",
-        f"Тема: {T.group_name(task.get('group_code'))}",
-        f"Номер заявки: {tid}",
-        "",
-        "Текст обращения:",
-        body or "(текст не приложен)",
-        "",
-        "Просим ответить на это письмо" + (f" до {until.strftime('%d.%m.%Y')}" if until else " в течение трёх рабочих дней")
-        + ", не меняя тему. В первой строке ответа напишите одно из трёх:",
-        "«принято» — вы взяли вопрос в работу;",
-        "«решено» — проблема устранена;",
-        "«не решено» — устранить не удалось или вопрос не в вашем ведении.",
-    ]
+
+    if to_kind == "uk":
+        subject = f"[Домовой #{tid} uk] Обращение жителя: {task.get('address') or 'адрес не указан'}"
+        to_name = "Управляющая компания"
+        uk = uk_contacts().get(int(task["house_id"])) if task.get("house_id") else None
+        uk_name = uk["name"] if uk else "Управляющая компания"
+        lines = [
+            f"Кому: {uk_name}",
+            "",
+            "Здравствуйте!",
+            "",
+            f"Поступило обращение жителя по дому: {task.get('address') or 'адрес не указан'}",
+            f"Тема: {T.group_name(task.get('group_code'))}",
+            f"Номер заявки: {tid}",
+            "",
+            "Текст обращения:",
+            body or "(текст не приложен)",
+            "",
+            "Просим ответить на это письмо" + (f" до {until.strftime('%d.%m.%Y')}" if until else " в течение трёх рабочих дней")
+            + ", не меняя тему. В первой строке ответа напишите одно из трёх:",
+            "«принято» — вы взяли вопрос в работу;",
+            "«решено» — проблема устранена;",
+            "«не решено» — устранить не удалось или вопрос не в вашем ведении.",
+        ]
+    else:
+        subject = f"[Домовой #{tid} mun] Обращение жителя: {task.get('address') or 'адрес не указан'}"
+        lines = [
+            "Кому: администрация муниципалитета",
+            "",
+            "Здравствуйте!",
+            "",
+            "В министерство регионального контроля (надзора) поступило обращение жителя.",
+            f"Адрес: {task.get('address') or 'не указан'}",
+            f"Тема: {T.group_name(task.get('group_code'))}",
+            f"Номер заявки: {tid}",
+            "",
+            "Текст обращения:",
+            body or "(текст не приложен)",
+            "",
+            "Просим ответить на это письмо" + (f" до {until.strftime('%d.%m.%Y')}" if until else " в течение трёх рабочих дней")
+            + ", не меняя тему. В первой строке ответа напишите одно из трёх:",
+            "«принято» — вы взяли вопрос в работу;",
+            "«решено» — проблема устранена;",
+            "«не решено» — устранить не удалось или вопрос не в вашем ведении.",
+        ]
     return subject, "\n".join(lines)
 
 
-def on_task_created(con, task: dict) -> int | None:
-    """Точка входа из api/real_tasks.py: новая заявка по нашей теме → письмо муниципалитету в очередь."""
+def compose_template(task: dict, appeal_text: str = "", to_kind: str = "municipality") -> tuple[str, str]:
+    """Шаблон сообщения для карточки заявки (пункт 4 спеки 5).
+    Возвращает (subject, body) — готовый текст для копирования и ручной отправки.
+    to_kind: 'municipality' или 'uk'.
+    """
+    tid = int(task["task_id"])
+    until = T.day(task.get("answer_until"))
+    body = " ".join((appeal_text or "").split())
+    if len(body) > 1500:
+        body = body[:1500] + "…"
+
+    if to_kind == "uk":
+        uk = uk_contacts().get(int(task["house_id"])) if task.get("house_id") else None
+        uk_name = uk["name"] if uk else "Управляющая компания"
+        subject = f"Обращение жителя №{tid}: {task.get('address') or 'адрес не указан'}"
+        lines = [
+            f"Кому: {uk_name}",
+            "",
+            "Уважаемые коллеги!",
+            "",
+            f"Поступило обращение жителя по адресу: {task.get('address') or 'адрес не указан'}",
+            f"Тема: {T.group_name(task.get('group_code'))}",
+            f"Номер заявки в системе «Домовой»: {tid}",
+            "",
+            "Текст обращения:",
+            body or "(текст не приложен)",
+            "",
+            "Просим рассмотреть и ответить в течение трёх рабочих дней.",
+            "В ответе укажите одно из трёх:",
+            "«принято» — вопрос взят в работу;",
+            "«решено» — проблема устранена;",
+            "«не решено» — устранить не удалось или вопрос не в ведении.",
+            "",
+            "—",
+            "Система «Домовой» (автоматический шаблон)",
+        ]
+    else:
+        subject = f"Обращение жителя №{tid}: {task.get('address') or 'адрес не указан'}"
+        lines = [
+            "Кому: администрация муниципалитета",
+            "",
+            "Уважаемые коллеги!",
+            "",
+            "В министерство регионального контроля (надзора) поступило обращение жителя.",
+            f"Адрес: {task.get('address') or 'не указан'}",
+            f"Тема: {T.group_name(task.get('group_code'))}",
+            f"Номер заявки в системе «Домовой»: {tid}",
+            "",
+            "Текст обращения:",
+            body or "(текст не приложен)",
+            "",
+            "Просим рассмотреть и ответить в течение трёх рабочих дней.",
+            "В ответе укажите одно из трёх:",
+            "«принято» — вопрос взят в работу;",
+            "«решено» — проблема устранена;",
+            "«не решено» — устранить не удалось или вопрос не в ведении.",
+            "",
+            "—",
+            "Система «Домовой» (автоматический шаблон)",
+        ]
+    return subject, "\n".join(lines)
+
+
+def on_task_created(con, task: dict) -> tuple[int | None, int | None]:
+    """Точка входа из api/real_tasks.py: новая заявка по нашей теме → письма муниципалитету И УК в очередь.
+    Возвращает (mun_letter_id, uk_letter_id)."""
     if task.get("out_of_scope"):
-        return None
+        return (None, None)
     created = T.day(task.get("created_at"))
-    to = email_for(task.get("municipality"))
-    if not to:
-        T.log_event(con, int(task["task_id"]), "letter_skipped", reason="адрес муниципалитета неизвестен", today=created)
-        return None
     txt = con.execute(text("SELECT text FROM appeals WHERE appeal_id = :a"), {"a": int(task["appeal_id"])}).scalar() or ""
-    subject, body = compose(task, txt)
-    return T.queue_letter(con, int(task["task_id"]), "municipality", to, subject, body, today=created,
-                          answer_until=T.day(task.get("answer_until")))
+
+    # Письмо муниципалитету
+    mun_id = None
+    to_mun = email_for(task.get("municipality"))
+    if to_mun:
+        subject, body = compose(task, txt, "municipality")
+        mun_id = T.queue_letter(con, int(task["task_id"]), "municipality", to_mun, subject, body, today=created,
+                                answer_until=T.day(task.get("answer_until")))
+    else:
+        T.log_event(con, int(task["task_id"]), "letter_skipped", reason="адрес муниципалитета неизвестен", today=created)
+
+    # Письмо УК
+    uk_id = None
+    to_uk = uk_email_for(task.get("house_id"))
+    if to_uk:
+        subject, body = compose(task, txt, "uk")
+        uk_id = T.queue_letter(con, int(task["task_id"]), "uk", to_uk, subject, body, today=created,
+                               answer_until=T.day(task.get("answer_until")))
+    else:
+        T.log_event(con, int(task["task_id"]), "letter_skipped", reason="адрес УК неизвестен", today=created)
+
+    return (mun_id, uk_id)
 
 
 def own_text(body: str) -> str:

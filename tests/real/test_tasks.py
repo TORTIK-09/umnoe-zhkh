@@ -1,5 +1,7 @@
 """Заявки инспектора: рабочие дни, серьёзность, объём работы, распределение, план дня, состояния."""
+from __future__ import annotations
 from datetime import date, timedelta
+from typing import Optional
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -145,7 +147,7 @@ def con():
 _next = [0]
 
 
-def _appeal(c, d: date, txt: str, group: str, house: int | None = None) -> int:
+def _appeal(c, d: date, txt: str, group: str, house: Optional[int] = None) -> int:
     _next[0] += 1
     c.execute(text("INSERT INTO appeals VALUES (:i, :d, :h, 'other', 'portal', :t, NULL, :g, 'Калининград')"),
               {"i": _next[0], "d": T.iso(d), "h": house or _next[0] % 30 + 1, "t": txt, "g": group})

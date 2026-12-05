@@ -1,7 +1,9 @@
 // Спека 4, часть 1: карточка заявки — полный текст, история и письма. Открывается кнопкой
 // «Подробнее» из любого списка: <TaskCardDialog taskId={…} onClose={…} />.
-import { useApi } from '../../state';
+// Спека 5, пункт 4: блок «Шаблон сообщения» для заявок «На рассмотрении».
+import { useApi, useState } from '../../state';
 import { tasksApi } from './api';
+import { lettersApi } from './lettersApi';
 import type { Task, TaskCard, TaskVisit } from './api';
 import { BigButton, DaysLeft, Dialog, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countDays, dayWords, weekdayWords } from './kit';
 
@@ -10,10 +12,93 @@ export function TaskMarks({ t }: { t: Task }) {
   return (
     <>
       {t.pinned && <Mark tone="warn">Закреплена</Mark>}
-      {t.returned && <Mark tone="warn">Возврат</Mark>}
+      {t.returned && <Mark tone="warn">Повторное обращение</Mark>}
       {t.self_answer && <Mark>Отвечаем сами</Mark>}
       {t.stale && <Mark tone="warn">Проверьте, актуально ли</Mark>}
     </>
+  );
+}
+
+/** Блок «Шаблон сообщения» для заявок «На рассмотрении» (спека 5, пункт 4). */
+function LetterTemplateBlock({ taskId, address }: { taskId: number; address: string }) {
+  const [to, setTo] = useState<'municipality' | 'uk'>('municipality');
+  const [template, setTemplate] = useState<{ subject: string; body: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const loadTemplate = async () => {
+    setLoading(true);
+    try {
+      const res = await lettersApi.template(taskId, to);
+      setTemplate({ subject: res.subject, body: res.body });
+      setCopied(false);
+    } catch (e) {
+      setTemplate(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useApi(loadTemplate, [taskId, to], taskId);
+
+  const copy = async () => {
+    if (!template) return;
+    const text = `${template.subject}\n\n${template.body}`;
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (loading) {
+    return (
+      <div className="tk-letter-template tk-loading">
+        Готовим шаблон…
+      </div>
+    );
+  }
+
+  if (!template) {
+    return (
+      <div className="tk-letter-template">
+        <p className="tk-line">Не удалось загрузить шаблон.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="tk-letter-template">
+      <div className="tk-letter-template-header">
+        <h4>Шаблон сообщения</h4>
+        <div className="tk-letter-template-switch">
+          <label>
+            <input type="radio" name="tk-letter-to" checked={to === 'municipality'} onChange={() => setTo('municipality')} />
+            <span>Муниципалитет</span>
+          </label>
+          <label>
+            <input type="radio" name="tk-letter-to" checked={to === 'uk'} onChange={() => setTo('uk')} />
+            <span>Управляющая компания</span>
+          </label>
+        </div>
+      </div>
+      <div className="tk-letter-template-body">
+        <div className="tk-letter-template-field">
+          <label>Тема</label>
+          <input type="text" value={template.subject} readOnly />
+        </div>
+        <div className="tk-letter-template-field">
+          <label>Текст</label>
+          <textarea value={template.body} readOnly rows={8} />
+        </div>
+      </div>
+      <div className="tk-letter-template-hint">
+        <b>Три слова для ответа исполнителя:</b> «принято» — заявку заберут в работу; «решено» — проблему устранили; «не решено» — заявка уйдёт инспектору.
+      </div>
+      <div className="tk-letter-template-actions">
+        <BigButton onClick={copy} variant="secondary">
+          {copied ? 'Скопировано!' : 'Скопировать'}
+        </BigButton>
+      </div>
+    </div>
   );
 }
 
@@ -41,6 +126,7 @@ function visitWords(v: TaskVisit, overdueDays: number): string {
 
 function Body({ c }: { c: TaskCard }) {
   const visits = c.visits ?? [];
+  const inReview = c.status === 'review';
   return (
     <div className="tk-card-full">
       <div className="tk-badges">
@@ -49,6 +135,7 @@ function Body({ c }: { c: TaskCard }) {
         <DaysLeft days={c.days_left} />
         <TaskMarks t={c} />
       </div>
+      {inReview && <LetterTemplateBlock taskId={c.task_id} address={c.address} />}
       <dl className="tk-facts">
         <dt>Состояние</dt>
         <dd>{c.status_name}</dd>

@@ -1,5 +1,7 @@
 """Нагрузка: обзор, сигналы, переброс, отсутствие, выезд к 4-му дню, сцена показа."""
+from __future__ import annotations
 from datetime import date, timedelta
+from typing import Optional
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -27,7 +29,7 @@ def con():
 _n = [0]
 
 
-def _task(c, d: date, group: str = "common", txt: str = "Не убирают подъезд", to: int | None = None) -> int:
+def _task(c, d: date, group: str = "common", txt: str = "Не убирают подъезд", to: Optional[int] = None) -> int:
     """Заявка, переданная инспектору в день d (в любом порядке дат)."""
     _n[0] += 1
     a = {"appeal_id": _n[0], "day": T.iso(d), "house_id": 1000 + _n[0], "municipality": "Калининград", "group_code": group,

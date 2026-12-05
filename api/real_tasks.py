@@ -111,6 +111,10 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                 return
             with eng.begin() as con:
                 T.ensure_schema(con)
+                from . import checks as C                      # noqa: PLC0415
+                C.ensure_checks_schema(con)
+                from . import importer as IM                 # noqa: PLC0415
+                IM.ensure_imports_schema(con)
                 empty = not (con.execute(text("SELECT COUNT(*) FROM t_tasks")).scalar() or 0)
                 today = today_of(con)
                 if empty and demo:
@@ -467,8 +471,8 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                           today_of=today_of, now=lambda: read(lambda con, today: today), ensure_ready=ensure_ready,
                           decorate=decorate, setting=setting, put_setting=put_setting, letters_to=letters_to,
                           send_email=lambda *a, **k: app.state.send_portal_email(*a, **k))
-    from api import real_districts, real_letters, real_load, real_redirect      # noqa: PLC0415
-    for part in (real_letters, real_redirect, real_load, real_districts):
+    from api import real_districts, real_letters, real_load, real_redirect, real_checks, real_import      # noqa: PLC0415
+    for part in (real_letters, real_redirect, real_load, real_districts, real_checks, real_import):
         part.register(app, ctx)
 
     # карточка — последней: её адрес «/{номер}» иначе перехватит адреса частей 2–4
