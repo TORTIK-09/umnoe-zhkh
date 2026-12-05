@@ -45,6 +45,7 @@ export interface Meta {
   protocols?: number | null;
   /** территории, закреплённые за пользователем; пусто — без ограничений */
   territories?: string[];
+  work_districts?: string[];
   all_districts?: string[];
 }
 

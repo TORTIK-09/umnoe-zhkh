@@ -48,6 +48,8 @@ STATUS_NAMES = {
     "withdrawn": "Отозвана", "rejected": "Отклонена", "redirected": "Перенаправлена",
     "assigned": "У инспектора", "in_work": "В работе", "unknown": "Неизвестно", "done": "Закрыта",
 }
+ABSENCE_KINDS = {"valid": "Уважительная причина", "sick": "Больничный"}
+ABSENCE_MAX_DAYS = 365   # отсутствие дольше не отмечают: это уже не отсутствие
 SEVERITY_NAMES = {5: "авария", 4: "угроза людям", 3: "серьёзно", 2: "обычная", 1: "мелочь"}
 REPLY_NAMES = {"none": "нет ответа", "accepted": "принято", "solved": "решено", "not_solved": "не решено"}
 
@@ -124,6 +126,9 @@ MIGRATIONS = (
     ("t_tasks", "visit_no", "INTEGER NOT NULL DEFAULT 0"), ("t_tasks", "arrived_at", "TEXT"),
     ("t_inspectors", "districts", "TEXT"),
     ("t_inspectors", "calendar_view", "TEXT"),       # вид календаря инспектора: grid — сетка, list — список
+    # отсутствие со сроком: вид (valid — уважительная причина, sick — больничный), с какого и по какой день, причина
+    ("t_inspectors", "absent_kind", "TEXT"), ("t_inspectors", "absent_from", "TEXT"),
+    ("t_inspectors", "absent_until", "TEXT"), ("t_inspectors", "absent_reason", "TEXT"),
 )
 
 
@@ -283,6 +288,7 @@ class Inspector:
     pinned_today: int = 0
     houses: set = field(default_factory=set)
     name: str = ""
+    away: dict | None = None      # отметка отсутствия со сроком: вид, даты, причина; active — идёт ли оно сегодня
 
 
 def distribute(tasks: list[dict], inspectors: list[Inspector]) -> list[tuple[int, int, str]]:
@@ -502,13 +508,27 @@ def set_status(con, task_id: int, status: str, today: date, actor_id: int | None
 
 
 # ------------------------------------------------------------------ инспекторы и загрузка
+def absence_of(r: dict, today: date) -> dict | None:
+    """Отметка отсутствия со сроком из строки t_inspectors; None — её нет или она уже закончилась."""
+    since, until = day(r.get("absent_from")), day(r.get("absent_until"))
+    if not r.get("absent") or r.get("absent_kind") not in ABSENCE_KINDS or since is None or until is None or until < today:
+        return None
+    return {"kind": r["absent_kind"], "kind_name": ABSENCE_KINDS[r["absent_kind"]], "from": iso(since), "until": iso(until),
+            "reason": r.get("absent_reason") or "", "active": since <= today}
+
+
 def inspectors(con, today: date, with_load: bool = True) -> list[Inspector]:
     rows = con.execute(text(
-        "SELECT u.user_id, u.full_name, COALESCE(i.capacity, :cap) AS capacity, COALESCE(i.absent, 0) AS absent "
+        "SELECT u.user_id, u.full_name, COALESCE(i.capacity, :cap) AS capacity, COALESCE(i.absent, 0) AS absent, "
+        "i.absent_kind, i.absent_from, i.absent_until, i.absent_reason "
         "FROM portal_users u LEFT JOIN t_inspectors i ON i.user_id = u.user_id "
         "WHERE u.role = 'worker' AND u.active = 1 ORDER BY u.user_id"), {"cap": CAPACITY}).mappings().all()
-    out = {int(r["user_id"]): Inspector(int(r["user_id"]), int(r["capacity"]), bool(r["absent"]), name=str(r["full_name"]))
-           for r in rows}
+    out = {}
+    for r in rows:
+        away = absence_of(dict(r), today)
+        # отсутствие со сроком действует только в свои дни: до начала и после конца инспектор на месте
+        gone = bool(r["absent"]) and (away["active"] if away else not r["absent_until"])
+        out[int(r["user_id"])] = Inspector(int(r["user_id"]), int(r["capacity"]), gone, name=str(r["full_name"]), away=away)
     if with_load and out:
         for t in con.execute(text(
                 "SELECT assignee_id, house_id, class, COALESCE(points_manual, points) AS pts, status, due_at, "
@@ -677,7 +697,13 @@ def day_is_full(con, user_id: int, planned: date, t: dict, today: date) -> bool:
 
 def _free_day(con, user_id: int, planned: date, today: date, t: dict) -> None:
     """Отказ, если на этот день у инспектора уже три выезда; в отказе — ближайший свободный день.
-    Для аварии и угрозы людям ограничения нет."""
+    Для аварии и угрозы людям ограничения нет. На дни своего отсутствия выезд не назначают никому."""
+    row = con.execute(text("SELECT absent, absent_kind, absent_from, absent_until, absent_reason FROM t_inspectors "
+                           "WHERE user_id = :u"), {"u": user_id}).mappings().first()
+    away = absence_of(dict(row), today) if row else None
+    if away and away["from"] <= iso(planned) <= away["until"]:
+        raise TaskError(f"На {planned.strftime('%d.%m')} выезд назначить нельзя: отмечено отсутствие ({away['kind_name'].lower()}) "
+                        f"по {day(away['until']).strftime('%d.%m.%Y')}. Выберите день после этой даты")
     if over_limit(t, today):
         return
     skip_task = int(t["task_id"])
@@ -702,9 +728,30 @@ def start(con, task_id: int, user_id: int, today: date, visit_date=None) -> dict
     t = _own(con, task_id, user_id, ("assigned",))
     planned = _date(visit_date, today, "дату выезда")
     _free_day(con, user_id, planned, today, t)
-    _visit(con, task_id, 1, planned, today)
-    return set_status(con, task_id, "in_work", today, user_id, "manual", kind="started", started_at=iso(today),
-                      visit_planned=iso(planned), visit_no=1, arrived_at=None, reason=f"выезд назначен на {planned.strftime('%d.%m.%Y')}")
+    no = max(int(t["visit_no"] or 0), 1)          # после отмены выезда из-за отсутствия номер выезда сохраняется
+    _visit(con, task_id, no, planned, today)
+    return set_status(con, task_id, "in_work", today, user_id, "manual", kind="started", started_at=t["started_at"] or iso(today),
+                      visit_planned=iso(planned), visit_no=no, arrived_at=None,
+                      reason=f"{'повторный выезд' if no > 1 else 'выезд'} назначен на {planned.strftime('%d.%m.%Y')}")
+
+
+def cancel_visits(con, user_id: int, since: date, until: date, today: date, actor_id: int | None, why_: str,
+                  dry_run: bool = False) -> list[dict]:
+    """Отсутствие инспектора: его выезды на эти дни отменяются, заявка возвращается в «у инспектора» — дату
+    выезда назначат заново. Возвращает отменённые выезды."""
+    rows = [dict(r) for r in con.execute(text(
+        "SELECT * FROM t_tasks WHERE assignee_id = :u AND status = 'in_work' AND visit_planned >= :a AND visit_planned <= :b "
+        "ORDER BY visit_planned, task_id"), {"u": user_id, "a": iso(since), "b": iso(until)}).mappings()]
+    out = []
+    for t in rows:
+        when, no = day(t["visit_planned"]), int(t["visit_no"] or 1)
+        out.append({"task_id": int(t["task_id"]), "address": t.get("address"), "date": iso(when), "repeat": no > 1})
+        if dry_run:
+            continue
+        _close_visit(con, int(t["task_id"]), no, "cancelled", why_[:2000], today)
+        set_status(con, int(t["task_id"]), "assigned", today, actor_id, "manual", kind="visit_cancelled", visit_planned=None,
+                   reason=f"{'повторный выезд' if no > 1 else 'выезд'} {when.strftime('%d.%m.%Y')} отменён — {why_[:300]}")
+    return out
 
 
 def reschedule(con, task_id: int, user_id: int, today: date, visit_date) -> dict:
@@ -730,7 +777,7 @@ def _close_visit(con, task_id: int, no: int, outcome: str, note: str | None, tod
     """Итог текущего выезда: пишется в последнюю запись этого выезда (после «выезда не было» их несколько)."""
     con.execute(text("UPDATE t_visits SET outcome = :o, note = :n, arrived_at = COALESCE(arrived_at, :d) WHERE visit_id = "
                      "(SELECT MAX(visit_id) FROM t_visits WHERE task_id = :t AND no = :no)"),
-                {"o": outcome, "n": note or None, "d": iso(today) if outcome != "missed" else None, "t": task_id, "no": no})
+                {"o": outcome, "n": note or None, "d": iso(today) if outcome not in ("missed", "cancelled") else None, "t": task_id, "no": no})
 
 
 def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: str = "", next_date=None,
@@ -918,6 +965,9 @@ def tick(con, today: date) -> dict:
             n += promote(con, own, today, None, "system", reason="не перенаправлена за 7 дней — отвечаем сами")["promoted"]
     except TaskError:
         pass                                   # инспекторов нет — заявки ждут на рассмотрении
+    # отсутствие со сроком закончилось — инспектор снова на месте
+    con.execute(text("UPDATE t_inspectors SET absent = 0, absent_kind = NULL, absent_from = NULL, absent_until = NULL, "
+                     "absent_reason = NULL WHERE absent_until IS NOT NULL AND absent_until < :d"), {"d": iso(today)})
     return {"promoted": n, "unknown": mark_unknown(con, today)}
 
 

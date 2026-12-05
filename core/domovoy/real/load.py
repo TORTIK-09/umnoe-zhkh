@@ -137,6 +137,9 @@ def set_inspector(con, user_id: int, today: date, actor_id: int, capacity: int |
     con.execute(text("INSERT INTO t_inspectors (user_id, capacity, absent) VALUES (:u, :c, :a) "
                      "ON CONFLICT(user_id) DO UPDATE SET capacity = excluded.capacity, absent = excluded.absent"),
                 {"u": int(user_id), "c": cap, "a": int(ab)})
+    if absent is not None:                                 # «вернулся» или отметка без срока: срок и причина снимаются
+        con.execute(text("UPDATE t_inspectors SET absent_kind = NULL, absent_from = NULL, absent_until = NULL, "
+                         "absent_reason = NULL WHERE user_id = :u"), {"u": int(user_id)})
     if districts is not None:                              # районы большого города — необязательное поле, только для отбора
         clean = sorted({" ".join(str(d).split()) for d in districts if str(d).strip()})
         if clean:
@@ -174,6 +177,45 @@ def set_inspector(con, user_id: int, today: date, actor_id: int, capacity: int |
     return out
 
 
+def set_absence(con, user_id: int, today: date, actor_id: int, kind: str, date_from, date_until, reason: str,
+                dry_run: bool = False) -> dict:
+    """Отсутствие по уважительной причине или больничный: срок и причина обязательны.
+
+    На эти дни инспектор не получает новых заявок — они расходятся по остальным, как будто его нет.
+    Заявки, которые у него уже есть, остаются за ним (передать их можно обычным переносом), а его выезды,
+    назначенные на дни отсутствия, отменяются: заявка возвращается в «у инспектора» с причиной в истории.
+    dry_run — только посчитать, что произойдёт."""
+    me = {i.user_id: i for i in T.inspectors(con, today, with_load=False)}.get(int(user_id))
+    if not me:
+        raise T.TaskError("Такого инспектора нет", 404)
+    if kind not in T.ABSENCE_KINDS:
+        raise T.TaskError("Выберите вид отсутствия: уважительная причина или больничный", 422)
+    since, until = T.day(str(date_from or "")[:10] or T.iso(today)), T.day(str(date_until or "")[:10] or None)
+    if since is None or until is None:
+        raise T.TaskError("Укажите, по какой день инспектор отсутствует", 422)
+    if since < today:
+        raise T.TaskError("Первый день отсутствия не может быть в прошлом", 422)
+    if until < since:
+        raise T.TaskError("Последний день отсутствия не может быть раньше первого", 422)
+    if (until - since).days > T.ABSENCE_MAX_DAYS:
+        raise T.TaskError("Срок отсутствия слишком большой", 422)
+    reason = " ".join((reason or "").split())
+    if len(reason) < 3 and not dry_run:
+        raise T.TaskError("Напишите причину отсутствия", 422)
+    why = f"{T.ABSENCE_KINDS[kind].lower()}: {reason}" if reason else T.ABSENCE_KINDS[kind].lower()
+    cancelled = T.cancel_visits(con, int(user_id), since, until, today, actor_id, why, dry_run=dry_run)
+    mine = _open(con, "assignee_id = :u", {"u": int(user_id)})
+    if not dry_run:
+        con.execute(text(
+            "INSERT INTO t_inspectors (user_id, capacity, absent, absent_kind, absent_from, absent_until, absent_reason) "
+            "VALUES (:u, :c, 1, :k, :a, :b, :r) ON CONFLICT(user_id) DO UPDATE SET absent = 1, absent_kind = excluded.absent_kind, "
+            "absent_from = excluded.absent_from, absent_until = excluded.absent_until, absent_reason = excluded.absent_reason"),
+            {"u": int(user_id), "c": me.capacity, "k": kind, "a": T.iso(since), "b": T.iso(until), "r": reason[:500]})
+    return {"user_id": int(user_id), "kind": kind, "kind_name": T.ABSENCE_KINDS[kind], "from": T.iso(since), "until": T.iso(until),
+            "active": since <= today, "cancelled": cancelled, "left": len(mine),
+            "others": sum(1 for i in T.inspectors(con, today, with_load=False) if not i.absent and i.user_id != int(user_id))}
+
+
 def overview(con, today: date) -> list[dict]:
     """Строка на инспектора: загрузка, состав, закрыто за 7 и 30 дней, закреплённые, «срок горит», «не успеваю»."""
     out = []
@@ -191,7 +233,7 @@ def overview(con, today: date) -> list[dict]:
         left = [(T.day(t["due_at"]) - today).days for t in mine if t.get("due_at")]
         d = done.get(i.user_id)
         out.append({
-            "user_id": i.user_id, "name": i.name, "capacity": i.capacity, "absent": i.absent,
+            "user_id": i.user_id, "name": i.name, "capacity": i.capacity, "absent": i.absent, "away": i.away,
             "districts": [d for d in (extra.get(i.user_id, {}).get("districts") or "").split(";") if d],
             "territories": [d for d in (extra.get(i.user_id, {}).get("territories") or "").split(";") if d],
             "points": i.load, "days": round(i.load / max(i.capacity, 1), 1), "tasks": len(mine),

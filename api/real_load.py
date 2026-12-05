@@ -74,6 +74,14 @@ def register(app, ctx) -> None:
         return ctx.J({"ok": True, **ctx.write(
             lambda con, today: LD.set_inspector(con, user_id, today, int(sess["user_id"]), capacity, absent, districts))})
 
+    @app.post("/api/real/inspectors/{user_id}/absence")
+    def absence(request: Request, user_id: int, kind: str = Body(...), date_until: str = Body(...), date_from: str = Body(""),
+                reason: str = Body(""), dry_run: bool = Body(False)):
+        """Отсутствие по уважительной причине или больничный: срок и причина. dry_run — показать, что произойдёт."""
+        sess = ctx.require(request, ctx.ADMINS)
+        return ctx.J({"ok": True, "dry_run": dry_run, **ctx.write(lambda con, today: LD.set_absence(
+            con, user_id, today, int(sess["user_id"]), kind, date_from, date_until, reason, dry_run=dry_run))})
+
     @app.post("/api/real/tasks/demo/flood")
     def flood(request: Request, n: int = Body(5000, embed=True)):
         """Только для показа и только главному админу: «утром пришло n заявок»."""

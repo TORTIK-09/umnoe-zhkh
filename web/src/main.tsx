@@ -25,6 +25,20 @@ import { App } from './App';
 import { ThemeProvider } from './theme';
 import './controls.css';
 
+// Пока вкладка была открыта, сайт пересобрали: старых частей страниц на сервере уже нет, и экран не
+// загрузится. Один раз перезагружаем страницу сами; если не помогло — об этом скажет экран ошибки.
+window.addEventListener('vite:preloadError', (event) => {
+  try {
+    const last = Number(sessionStorage.getItem('domovoy-reloaded-at') || 0);
+    if (Date.now() - last < 30_000) return;
+    sessionStorage.setItem('domovoy-reloaded-at', String(Date.now()));
+  } catch {
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(

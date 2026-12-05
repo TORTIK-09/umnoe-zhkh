@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { ChevronDown } from 'lucide-react';
 import { IS_MOCK, api, clearAuthSession, getAuthToken, isTabInitialized, markTabInitialized, switchCity } from './api';
-import type { Cities, PortalEmail, PortalUser } from './api';
-import { fmtNum } from './lib';
+import type { Cities, Meta, PortalEmail, PortalUser } from './api';
+import { fmtNum, plural } from './lib';
 import { AppProvider, useApp, useMetaLoader } from './state';
 import { ErrorBoundary, ErrorBox, Loading } from './ui';
 import { TimeBar } from './TimeBar';
@@ -63,12 +64,11 @@ const WORKER_NAV = [
   { to: '/profile', label: 'Профиль' },
 ];
 
-/** Выбор города: настоящие данные или вымышленный город. Скрыт, если город на сервере один. */
-function CitySwitch({ fallback }: { fallback?: string }) {
+function DatasetSwitch({ fallback }: { fallback?: string }) {
   const [data, setData] = useState<Cities | null>(null);
   useEffect(() => {
     let alive = true;
-    api.cities().then((c) => alive && setData(c));
+    api.cities().then((c) => alive && setData(c)).catch(() => {});
     return () => {
       alive = false;
     };
@@ -76,16 +76,59 @@ function CitySwitch({ fallback }: { fallback?: string }) {
   if (!data || data.cities.length < 2) return fallback ? <b className="workspace-city">{fallback}</b> : null;
   const cur = data.cities.find((c) => c.key === data.current);
   return (
-    <label className="city-switch" title={cur?.about}>
-      <span className="city-switch-label">Город</span>
-      <select value={data.current} onChange={(e) => switchCity(e.target.value)} aria-label="Выбор города">
+    <div className="city-switch" title={cur?.about}>
+      <select value={data.current} onChange={(e) => switchCity(e.target.value)} aria-label="Набор данных">
         {data.cities.map((c) => (
           <option key={c.key} value={c.key}>
             {c.name}
           </option>
         ))}
       </select>
-    </label>
+    </div>
+  );
+}
+
+function WorkspaceTerritory({ meta }: { meta: Meta }) {
+  const districts = meta.work_districts ?? [];
+  const territories = meta.territories ?? [];
+  const real = meta.kind === 'real';
+  const groups = [
+    { names: districts, single: 'Район', heading: 'Районы', units: ['район', 'района', 'районов'] as const },
+    real
+      ? { names: territories, single: 'Муниципалитет', heading: 'Муниципалитеты', units: ['муниципалитет', 'муниципалитета', 'муниципалитетов'] as const }
+      : { names: territories, single: 'Территория', heading: 'Территории', units: ['территория', 'территории', 'территорий'] as const },
+  ].filter(({ names }) => names.length > 0);
+  const primary = groups[0];
+  if (!primary) return null;
+
+  if (primary.names.length === 1 && territories.length <= 1) {
+    const name = primary.names[0];
+    const nameIncludesDistrict = districts.length > 0 && /(^|\s)район(\s|$)/iu.test(name);
+    return (
+      <span className="workspace-territory" title={name}>
+        {!nameIncludesDistrict && <span>{primary.single}</span>}
+        <strong>{name}</strong>
+      </span>
+    );
+  }
+
+  const count = primary.names.length;
+  const [one, few, many] = primary.units;
+  return (
+    <details className="workspace-territory">
+      <summary>
+        {count === 1 ? primary.names[0] : `${count} ${plural(count, one, few, many)}`}
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <div className="workspace-territory-list">
+        {groups.map(({ heading, names }) => (
+          <div key={heading}>
+            <strong>{heading}</strong>
+            <ul>{names.map((name) => <li key={name}>{name}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -172,11 +215,11 @@ function Shell({
               Демо-данные
             </span>
           )}
-          <CitySwitch fallback={meta.city || 'Город'} />
+          <DatasetSwitch fallback={meta.city} />
+          <WorkspaceTerritory meta={meta} />
           {showTimeBar && (
             <span className="workspace-city"><span>{fmtNum(meta.houses)} домов · {fmtNum(meta.appeals)} обращений</span></span>
           )}
-          {(meta.territories ?? []).length > 0 && <span className="territory">{meta.territories?.join(', ')}</span>}
         </>
       } />
       <div className="workspace-body">
@@ -297,7 +340,7 @@ export function App() {
 
   if (!user) {
     return (
-      <AuthPage onAuth={handleAuthSuccess} blockedLink={blockedLink} cityControl={<CitySwitch />} />
+      <AuthPage onAuth={handleAuthSuccess} blockedLink={blockedLink} />
     );
   }
 

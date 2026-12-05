@@ -185,3 +185,74 @@ def test_reassign_respects_three_visits_a_day_and_unknown_is_a_signal(con):
     assert sig["counts"]["unknown"] == 5 and {t["status"] for t in sig["unknown"]} == {"unknown"}
     by = {i["user_id"]: i["unknown"] for i in LD.overview(con, day3 + timedelta(days=1))}
     assert (by[1], by[2]) == (1, 4)
+
+
+# ------------------------------------------------------------------ отсутствие со сроком: уважительная причина, больничный
+def test_absence_with_term_keeps_old_tasks_cancels_visits_and_skips_new(con):
+    old = [_task(con, D, to=1) for _ in range(3)]
+    first = _task(con, D, to=1)
+    T.start(con, first, 1, D, D + timedelta(days=2))                       # первый выезд попадает на больничный
+    again = _task(con, D, to=1)
+    T.start(con, again, 1, D, D)
+    T.resolve(con, again, 1, D, False, "Выдано предписание", D + timedelta(days=3))   # повторный выезд — тоже
+    later = _task(con, D, to=1)
+    T.start(con, later, 1, D, D + timedelta(days=10))                      # выезд после больничного остаётся
+
+    look = LD.set_absence(con, 1, D, 9, "sick", "", T.iso(D + timedelta(days=4)), "", dry_run=True)
+    assert [c["task_id"] for c in look["cancelled"]] == [first, again] and look["left"] == 6
+    assert T.task_row(con, first)["status"] == "in_work"                   # предпросмотр ничего не меняет
+
+    res = LD.set_absence(con, 1, D, 9, "sick", "", T.iso(D + timedelta(days=4)), "ОРВИ, лист нетрудоспособности")
+    assert res["active"] and res["kind_name"] == "Больничный" and res["left"] == 6 and res["others"] == 2
+    assert [(c["task_id"], c["repeat"]) for c in res["cancelled"]] == [(first, False), (again, True)]
+    for t in (first, again):
+        row = T.task_row(con, t)
+        assert row["status"] == "assigned" and row["visit_planned"] is None and row["assignee_id"] == 1
+    assert T.task_row(con, again)["visit_no"] == 2                         # номер выезда не теряется
+    assert T.task_row(con, later)["status"] == "in_work"
+    assert all(_owner(con, t) == 1 for t in old)                           # старые заявки остаются за ним
+    e = con.execute(text("SELECT actor_id, reason FROM t_events WHERE kind = 'visit_cancelled' AND task_id = :t"), {"t": first}).first()
+    assert e[0] == 9 and "больничный: ОРВИ" in e[1] and "отменён" in e[1]
+    assert [v["outcome"] for v in T.visits_of(con, again)] == ["not_solved", "cancelled"]
+
+    assert all(_owner(con, _task(con, D + timedelta(days=k))) in (2, 3) for k in range(5))   # новые — мимо него
+    row = {r["user_id"]: r for r in LD.overview(con, D)}[1]
+    assert row["absent"] and row["away"]["kind"] == "sick" and row["away"]["until"] == T.iso(D + timedelta(days=4))
+
+    with pytest.raises(T.TaskError, match="отсутствие"):                   # на дни отсутствия выезд не назначить
+        T.start(con, first, 1, D, D + timedelta(days=1))
+    T.start(con, again, 1, D, D + timedelta(days=7))
+    assert T.task_row(con, again)["visit_no"] == 2 and len(T.visits_of(con, again)) == 3
+
+
+def test_absence_ends_by_itself_and_can_be_ended_early(con):
+    LD.set_absence(con, 1, D, 9, "valid", "", T.iso(D + timedelta(days=2)), "Вызов в суд свидетелем")
+    assert {i.user_id: i.absent for i in T.inspectors(con, D + timedelta(days=2))}[1] is True
+    assert {i.user_id: i.absent for i in T.inspectors(con, D + timedelta(days=3))}[1] is False    # срок вышел
+    T.tick(con, D + timedelta(days=3))
+    assert con.execute(text("SELECT absent, absent_kind FROM t_inspectors WHERE user_id = 1")).first() == (0, None)
+
+    LD.set_absence(con, 2, D, 9, "sick", "", T.iso(D + timedelta(days=9)), "Больничный лист")
+    LD.set_inspector(con, 2, D, 9, absent=False)                           # «вернулся» раньше срока
+    i = {i.user_id: i for i in T.inspectors(con, D)}[2]
+    assert not i.absent and i.away is None
+
+
+def test_future_absence_starts_on_its_day(con):
+    res = LD.set_absence(con, 1, D, 9, "valid", T.iso(D + timedelta(days=5)), T.iso(D + timedelta(days=6)), "Донорский день")
+    assert res["active"] is False
+    i = {i.user_id: i for i in T.inspectors(con, D)}[1]
+    assert not i.absent and i.away["active"] is False                      # пока на месте и получает заявки
+    assert {i.user_id: i.absent for i in T.inspectors(con, D + timedelta(days=5))}[1] is True
+
+
+def test_absence_checks_input(con):
+    ok = T.iso(D + timedelta(days=3))
+    for kind, since, until, reason in (("vacation", "", ok, "Причина"), ("sick", "", "", "Причина"),
+                                       ("sick", T.iso(D - timedelta(days=1)), ok, "Причина"),
+                                       ("sick", ok, T.iso(D), "Причина"), ("sick", "", ok, " "),
+                                       ("sick", "", T.iso(D + timedelta(days=500)), "Причина")):
+        with pytest.raises(T.TaskError):
+            LD.set_absence(con, 1, D, 9, kind, since, until, reason)
+    with pytest.raises(T.TaskError):
+        LD.set_absence(con, 77, D, 9, "sick", "", ok, "Причина")

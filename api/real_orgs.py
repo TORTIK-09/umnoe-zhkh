@@ -40,6 +40,9 @@ def register_orgs(app, J, data_dir: Path) -> None:
         if html.count(DATA_TAG) != 1:
             raise HTTPException(503, "Страница рейтинга устарела: пересоберите интерфейс")
         with closing(sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            if db_path.name != "domovoy.db":
+                city = (Path(data_dir) / "domovoy.db").resolve().as_uri() + "?mode=ro"
+                db.execute("ATTACH DATABASE ? AS city", [city])
             data = json.dumps(report_data(db), ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         # данные остаются текстом, даже если в названии организации окажется разметка
         return J({"html": html.replace(DATA_TAG, DATA_TAG.replace(">null<", ">" + data.replace("<", "\\u003c") + "<"))})

@@ -133,6 +133,14 @@ def districts_of(con, municipality: str | None = None) -> dict[str, list[str]]:
     return out
 
 
+def inspector_districts(con, user_id: int) -> list[str]:
+    # Схема заявок может ещё не быть инициализирована при первом входе.
+    if not con.execute(text("SELECT 1 FROM pragma_table_info('t_inspectors') WHERE name = 'districts'")).scalar():
+        return []
+    value = con.execute(text("SELECT districts FROM t_inspectors WHERE user_id = :u"), {"u": user_id}).scalar()
+    return [district.strip() for district in (value or "").split(";") if district.strip()]
+
+
 def upsert(con, municipality: str, street_name: str, district: str | None, actor_id: int | None) -> dict:
     name = " ".join(str(street_name or "").split())
     key = norm_street(name)

@@ -88,6 +88,18 @@ export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: s
   }
   render() {
     if (this.state.error) {
+      // не загрузилась часть страницы: сайт обновили, пока вкладка была открыта, — данные тут ни при чём
+      if (/dynamically imported module|Importing a module script failed|preload/i.test(String(this.state.error.message))) {
+        return (
+          <div className="state state-error" role="alert">
+            <div className="state-title">Сайт обновился</div>
+            <div className="state-text">Эта вкладка открыта со старой версии, поэтому экран не загрузился. Обновите страницу.</div>
+            <button className="btn" onClick={() => window.location.reload()}>
+              Обновить страницу
+            </button>
+          </div>
+        );
+      }
       return (
         <div className="state state-error" role="alert">
           <div className="state-title">Экран не удалось отрисовать</div>
