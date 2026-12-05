@@ -104,3 +104,24 @@ def test_house_history(app):
     assert TestClient(app, headers=APP_UA).get(f"/api/real/houses/{t['house_id']}/tasks").status_code == 401
     ca, ha = phone(app, ADMIN)
     assert ca.get(f"/api/real/houses/{t['house_id']}/tasks", headers=ha).json()["total"] == hist["total"]
+
+
+def test_period_summary(app):
+    """Сводка за период (ветка anisim/work): администратору — вся область и нагрузка, инспектору — без чужой нагрузки."""
+    ca, ha = phone(app, ADMIN)
+    s = ca.get("/api/real/summary", headers=ha, params={"period": "month"}).json()
+    assert s["is_admin"] and s["date_from"] <= s["date_to"] and s["appeals_total"] >= 0
+    assert len(s["daily_series"]) >= 28 and all(set(d) == {"date", "count"} for d in s["daily_series"])
+    assert all(t["group_name"] for t in s["top_topics"]) and all(x["status_name"] for x in s["by_status"])
+    custom = ca.get("/api/real/summary", headers=ha, params={"period": "custom", "date_from": "2026-01-01", "date_to": "2026-01-10"}).json()
+    assert (custom["date_from"], custom["date_to"], len(custom["daily_series"])) == ("2026-01-01", "2026-01-10", 10)
+    assert ca.get("/api/real/summary", headers=ha, params={"period": "custom", "date_from": "вчера", "date_to": "x"}).status_code == 422
+    assert ca.get("/api/real/summary", headers=ha, params={"period": "век"}).status_code == 422
+    ci, hi = phone(app, INSP)
+    mine = ci.get("/api/real/summary", headers=hi, params={"period": "week"}).json()
+    assert mine["is_admin"] is False and mine["inspector_load"] == []
+    uid = ci.get("/api/profile", headers=hi).json()["user"]["user_id"]
+    assert ci.get(f"/api/real/summary/inspector/{uid}", headers=hi).status_code == 403
+    one = ca.get(f"/api/real/summary/inspector/{uid}", headers=ha, params={"period": "year"}).json()
+    assert one["user_id"] == uid and one["total"] >= 0
+    assert TestClient(app, headers=APP_UA).get("/api/real/summary").status_code == 401
