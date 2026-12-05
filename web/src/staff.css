@@ -446,8 +446,9 @@
   color: var(--staff-text);
 }
 
+.staff-main:has(> .staff-profile),
 .staff-profile {
-  width: min(100%, 640px);
+  width: 100%;
 }
 
 .staff-profile-heading p {
