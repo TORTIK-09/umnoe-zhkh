@@ -19,6 +19,7 @@ from sqlalchemy import text
 
 from . import tasks as T
 from . import intake
+from . import intake
 
 HERE = Path(__file__).parent
 
@@ -342,7 +343,8 @@ def _set_watch_since(dt: datetime) -> None:
 
 
 def _process_file(engine, file_path: Path, today: date) -> None:
-    """Обрабатывает один файл: импорт или перенос в ошибки."""
+    """Обрабатывает один файл: импорт или перенос в ошибки.
+    По спеке: успешные файлы удаляем, ошибочные — переносим в _errors (не удаляем)."""
     try:
         from sqlalchemy.orm import sessionmaker
         Session = sessionmaker(bind=engine)
@@ -354,7 +356,7 @@ def _process_file(engine, file_path: Path, today: date) -> None:
             # Успех — удаляем файл
             file_path.unlink()
         else:
-            # Ошибки — переносим в _errors
+            # Ошибки — переносим в _errors (НЕ удаляем оригинал, а перемещаем)
             ERRORS_PATH.mkdir(parents=True, exist_ok=True)
             error_file = Path(ERRORS_PATH) / f"{file_path.stem}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
             error_file.write_text(json.dumps({
@@ -363,17 +365,21 @@ def _process_file(engine, file_path: Path, today: date) -> None:
                 "created": result["created"],
                 "skipped": result["skipped_duplicate"],
             }, ensure_ascii=False, indent=2), encoding="utf-8")
-            file_path.unlink()
+            # Перемещаем оригинал в _errors с пометкой
+            error_original = Path(ERRORS_PATH) / f"{file_path.stem}_{datetime.now().strftime('%Y%m%d_%H%M%S')}{file_path.suffix}"
+            file_path.rename(error_original)
     except Exception as e:  # noqa: BLE001
-        # Критическая ошибка — тоже в _errors
+        # Критическая ошибка — переносим в _errors
         ERRORS_PATH.mkdir(parents=True, exist_ok=True)
         error_file = Path(ERRORS_PATH) / f"{file_path.stem}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_crash.json"
         error_file.write_text(json.dumps({
             "file": file_path.name,
             "error": str(e),
         }, ensure_ascii=False, indent=2), encoding="utf-8")
+        # Перемещаем оригинал в _errors
+        error_original = Path(ERRORS_PATH) / f"{file_path.stem}_{datetime.now().strftime('%Y%m%d_%H%M%S')}{file_path.suffix}"
         try:
-            file_path.unlink()
+            file_path.rename(error_original)
         except Exception:
             pass
 

@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import tempfile
+from pathlib import Path
 from fastapi import Body, File, HTTPException, Request, UploadFile
 from sqlalchemy import text
 
 from domovoy.real import importer as IM
-from domovoy.real import tasks as T
 
 
 def register(app, ctx) -> None:
@@ -43,13 +43,10 @@ def register(app, ctx) -> None:
 
         try:
             from pathlib import Path
-            from sqlalchemy import create_engine
-            from sqlalchemy.orm import sessionmaker
+            from sqlalchemy.orm import Session
 
-            engine = create_engine("sqlite:///data/real/domovoy.db")
-            Session = sessionmaker(bind=engine)
-
-            with Session() as con:
+            # Use the same database engine as the main app
+            with Session(ctx.eng) as con:
                 IM.ensure_imports_schema(con)
                 today = ctx.read(lambda c, t: t)  # получаем today
                 result = IM.import_file(con, Path(tmp_path), "button", today, int(sess["user_id"]))
@@ -89,8 +86,9 @@ def register(app, ctx) -> None:
         for f in forbidden:
             try:
                 if p.is_relative_to(f) and p != f:
-                    # Разрешаем подпапки проекта, но не саму папку проекта
-                    pass
+                    raise HTTPException(400, f"Запрещено использовать подпапку системной директории: {f}")
+            except HTTPException:
+                raise
             except Exception:
                 pass
 
@@ -106,9 +104,7 @@ def register(app, ctx) -> None:
         os.environ["DOMOVOY_WATCHDOG_ENABLED"] = "1" if enabled else "0"
 
         if enabled:
-            from sqlalchemy import create_engine
-            engine = create_engine("sqlite:///data/real/domovoy.db")
-            IM.start_watchdog(engine)
+            IM.start_watchdog(ctx.eng)
         else:
             IM.stop_watchdog()
 

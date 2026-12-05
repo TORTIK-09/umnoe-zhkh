@@ -19,10 +19,8 @@ def register(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
 
     def today_of(con) -> date:
         """«Сегодня» системы: последний день данных плюс сдвиг."""
-        return d_max + timedelta(days=int(
-            con.execute(text("SELECT value FROM t_settings WHERE key = :k")),
-                       {"k": "day_shift"}).scalar() or 0
-        ))
+        shift = con.execute(text("SELECT value FROM t_settings WHERE key = :k"), {"k": "day_shift"}).scalar()
+        return d_max + timedelta(days=int(shift or 0))
 
     def now_iso() -> str:
         return datetime.now().isoformat(timespec="seconds")
