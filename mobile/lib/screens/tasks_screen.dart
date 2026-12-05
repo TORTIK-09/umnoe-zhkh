@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../widgets.dart';
 import '../words.dart';
+import 'task_screen.dart';
 
 const _sections = [
   ['unknown', 'Нет отметки о выезде'],
@@ -13,15 +14,22 @@ const _sections = [
   ['scheduled', 'Назначенные'],
 ];
 
-class TasksScreen extends StatelessWidget {
+class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
 
   @override
+  State<TasksScreen> createState() => _TasksScreenState();
+}
+
+class _TasksScreenState extends State<TasksScreen> {
+  final _list = GlobalKey<LoaderState<Map<String, dynamic>>>();
+  int? _selected; // планшет: какая заявка открыта справа
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Мои заявки')),
-      bottomNavigationBar: const SectionsBar(index: 0),
-      body: Loader<Map<String, dynamic>>(
+    final wide = isWide(context);
+    final list = Loader<Map<String, dynamic>>(
+        key: _list,
         load: (api) => api.get('/real/tasks/my'),
         builder: (context, data, reload) {
           final sections = (data['sections'] as Map).cast<String, dynamic>();
@@ -44,16 +52,40 @@ class TasksScreen extends StatelessWidget {
               child: Text('${s[1]} — ${items.length}', style: Theme.of(context).textTheme.titleMedium),
             ));
             for (final t in items) {
-              children.add(_TaskTile(task: t, onBack: reload));
+              children.add(_TaskTile(
+                task: t,
+                onBack: reload,
+                selected: wide && _selected == t['task_id'],
+                onOpen: wide ? () => setState(() => _selected = (t['task_id'] as num).toInt()) : null,
+              ));
             }
           }
           if (children.length == 1) {
             children.add(const Padding(padding: EdgeInsets.all(24), child: Text('Открытых заявок у вас нет.')));
           }
-          // на планшете список не растягиваем на всю ширину
           return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: ListView(children: children)));
         },
-      ),
+      );
+    final selected = _selected;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Мои заявки')),
+      bottomNavigationBar: const SectionsBar(index: 0),
+      body: !wide
+          ? list
+          : Row(children: [
+              SizedBox(width: 400, child: list),
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: selected == null
+                    ? const Center(child: Text('Выберите заявку слева'))
+                    : TaskScreen(
+                        key: ValueKey(selected),
+                        taskId: selected,
+                        embedded: true,
+                        onChanged: () => _list.currentState?.reload(),
+                      ),
+              ),
+            ]),
     );
   }
 }
@@ -78,9 +110,13 @@ class _Tile extends StatelessWidget {
 }
 
 class _TaskTile extends StatelessWidget {
-  const _TaskTile({required this.task, required this.onBack});
+  const _TaskTile({required this.task, required this.onBack, this.selected = false, this.onOpen});
   final Map<String, dynamic> task;
   final Future<void> Function() onBack;
+  final bool selected;
+
+  /// Планшет: открыть справа. Телефон (null): перейти на экран карточки.
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -88,8 +124,13 @@ class _TaskTile extends StatelessWidget {
     final due = task['due_at'];
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      color: selected ? Theme.of(context).colorScheme.primaryContainer : null,
       child: InkWell(
         onTap: () async {
+          if (onOpen != null) {
+            onOpen!();
+            return;
+          }
           await context.push('/tasks/${task['task_id']}');
           await onBack();
         },

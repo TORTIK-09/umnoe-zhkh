@@ -5,6 +5,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'notifier.dart';
+import 'screens/admin_screen.dart';
 import 'screens/calendar_screen.dart';
 import 'screens/house_screen.dart';
 import 'screens/login_screen.dart';
@@ -28,6 +30,7 @@ class DomovoyApp extends ConsumerStatefulWidget {
 
 class _DomovoyAppState extends ConsumerState<DomovoyApp> {
   late final GoRouter _router;
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
@@ -42,7 +45,10 @@ class _DomovoyAppState extends ConsumerState<DomovoyApp> {
         final at = state.matchedLocation;
         if (!session.hasServer) return at == '/server' ? null : '/server';
         if (!session.signedIn) return (at == '/login' || at == '/server') ? null : '/login';
-        if (at == '/login') return '/tasks';
+        if (at == '/login') return session.home;
+        // у каждой роли свои экраны: чужие закрыты и здесь, и на сервере
+        if (session.isInspector && at.startsWith('/admin')) return '/tasks';
+        if (!session.isInspector && (at == '/tasks' || at == '/calendar')) return '/admin';
         return null;
       },
       routes: [
@@ -51,6 +57,8 @@ class _DomovoyAppState extends ConsumerState<DomovoyApp> {
         GoRoute(path: '/tasks', builder: (_, __) => const TasksScreen()),
         GoRoute(path: '/tasks/:id', builder: (_, s) => TaskScreen(taskId: int.parse(s.pathParameters['id']!))),
         GoRoute(path: '/calendar', builder: (_, __) => const CalendarScreen()),
+        GoRoute(path: '/admin', builder: (_, __) => const ReviewScreen()),
+        GoRoute(path: '/admin/load', builder: (_, __) => const LoadScreen()),
         GoRoute(path: '/house/:id', builder: (_, s) => HouseScreen(houseId: int.parse(s.pathParameters['id']!))),
         GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       ],
@@ -68,6 +76,8 @@ class _DomovoyAppState extends ConsumerState<DomovoyApp> {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       routerConfig: _router,
+      scaffoldMessengerKey: _messenger,
+      builder: (context, child) => NewTasksWatcher(messenger: _messenger, child: child ?? const SizedBox.shrink()),
       locale: const Locale('ru'),
       supportedLocales: const [Locale('ru')],
       localizationsDelegates: const [

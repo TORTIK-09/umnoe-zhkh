@@ -16,6 +16,10 @@ class Session extends ChangeNotifier {
 
   bool get hasServer => (serverUrl ?? '').isNotEmpty;
   bool get signedIn => (token ?? '').isNotEmpty && user != null;
+  bool get isInspector => user?['role'] == 'worker';
+
+  /// Первый экран роли: инспектору — его заявки, администратору — «На рассмотрении».
+  String get home => isInspector ? '/tasks' : '/admin';
 
   Api get api => Api(baseUrl: serverUrl ?? '', token: token, trustOwnCertificate: trustOwnCertificate);
 
@@ -47,8 +51,8 @@ class Session extends ChangeNotifier {
   Future<void> signIn(String email, String password) async {
     final res = await api.post('/auth/login', {'email': email, 'password': password, 'client': 'mobile'});
     final role = (res['user'] as Map?)?['role'];
-    if (role != 'worker') {
-      throw ApiError('Приложение пока только для инспекторов. Администратору и жителю — сайт.');
+    if (role != 'worker' && role != 'administrator' && role != 'admin') {
+      throw ApiError('Приложение — для инспекторов и администраторов. Жителю — сайт.');
     }
     token = res['token'] as String?;
     user = (res['user'] as Map).cast<String, dynamic>();

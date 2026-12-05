@@ -90,21 +90,32 @@ class SeverityBadge extends StatelessWidget {
   }
 }
 
-/// Две большие кнопки внизу, как на сайте у инспектора, и профиль.
-class SectionsBar extends StatelessWidget {
+/// Планшет: список слева, карточка справа. Телефон: один экран за раз.
+bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= 840;
+
+/// Разделы внизу экрана. Инспектору — заявки, календарь, профиль; администратору — рассмотрение, нагрузка, профиль.
+class SectionsBar extends ConsumerWidget {
   const SectionsBar({super.key, required this.index});
   final int index;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inspector = ref.watch(sessionProvider).isInspector;
+    final paths = inspector ? const ['/tasks', '/calendar', '/profile'] : const ['/admin', '/admin/load', '/profile'];
     return NavigationBar(
       selectedIndex: index,
-      onDestinationSelected: (i) => context.go(const ['/tasks', '/calendar', '/profile'][i]),
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.assignment_outlined), label: 'Мои заявки'),
-        NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Календарь'),
-        NavigationDestination(icon: Icon(Icons.person_outline), label: 'Профиль'),
-      ],
+      onDestinationSelected: (i) => context.go(paths[i]),
+      destinations: inspector
+          ? const [
+              NavigationDestination(icon: Icon(Icons.assignment_outlined), label: 'Мои заявки'),
+              NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Календарь'),
+              NavigationDestination(icon: Icon(Icons.person_outline), label: 'Профиль'),
+            ]
+          : const [
+              NavigationDestination(icon: Icon(Icons.inbox_outlined), label: 'На рассмотрении'),
+              NavigationDestination(icon: Icon(Icons.groups_outlined), label: 'Нагрузка'),
+              NavigationDestination(icon: Icon(Icons.person_outline), label: 'Профиль'),
+            ],
     );
   }
 }

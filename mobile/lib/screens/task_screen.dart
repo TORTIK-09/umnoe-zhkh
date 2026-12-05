@@ -13,8 +13,14 @@ import '../widgets.dart';
 import '../words.dart';
 
 class TaskScreen extends ConsumerStatefulWidget {
-  const TaskScreen({super.key, required this.taskId});
+  const TaskScreen({super.key, required this.taskId, this.embedded = false, this.onChanged});
   final int taskId;
+
+  /// Карточка в правой половине планшета: без своей шапки, список слева остаётся на экране.
+  final bool embedded;
+
+  /// После действия (взяли в работу, отметили итог) список слева нужно обновить.
+  final VoidCallback? onChanged;
 
   @override
   ConsumerState<TaskScreen> createState() => _TaskScreenState();
@@ -31,6 +37,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
     try {
       await action();
       if (mounted) say(context, done);
+      widget.onChanged?.call();
       await _loader.currentState?.reload();
     } on ApiError catch (e) {
       if (mounted) say(context, e.message); // слова сервера: «на этот день уже три выезда» и т. п.
@@ -168,13 +175,13 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('Заявка № ${widget.taskId}')),
-      body: Loader<Map<String, dynamic>>(
+    final inspector = ref.watch(sessionProvider).isInspector;
+    final body = Loader<Map<String, dynamic>>(
         key: _loader,
         load: (api) => api.get('/real/tasks/${widget.taskId}'),
         builder: (context, t, reload) {
-          final step = t['next_step'];
+          // администратор в приложении только смотрит: действий с заявкой у него нет
+          final step = inspector ? t['next_step'] : null;
           final unknown = t['status'] == 'unknown';
           final visits = (t['visits'] as List? ?? const []).cast<Map<String, dynamic>>();
           final history = (t['history'] as List? ?? const []).cast<Map<String, dynamic>>();
@@ -254,7 +261,8 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
             ),
           );
         },
-      ),
-    );
+      );
+    if (widget.embedded) return body;
+    return Scaffold(appBar: AppBar(title: Text('Заявка № ${widget.taskId}')), body: body);
   }
 }
