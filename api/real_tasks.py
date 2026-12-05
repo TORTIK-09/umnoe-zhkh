@@ -6,6 +6,7 @@ real_load.py и получают тот же ctx. Роль проверяет к
 from __future__ import annotations
 
 import os
+import re
 import threading
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -14,12 +15,19 @@ from fastapi import Body, HTTPException, Query, Request
 from sqlalchemy import text
 
 from domovoy.real import districts as DS
+from domovoy.real import holidays as H
 from domovoy.real import tasks as T
+from domovoy.real import workdays as W
 from domovoy.real.workdays import is_workday
 
 ADMINS = ("administrator", "admin")
 INSPECTOR = ("worker",)
 STAFF = INSPECTOR + ADMINS
+
+
+def workdays_data() -> tuple[frozenset, frozenset]:
+    """Нерабочие дни и рабочие субботы: свои файлы года плюс встроенный список."""
+    return W.calendar()
 
 EVENT_NAMES = {
     "created": "Заявка поступила", "letter_queued": "Подготовлено письмо", "letter_sent": "Письмо отправлено",
@@ -28,6 +36,7 @@ EVENT_NAMES = {
     "moved": "Передана другому инспектору", "postponed": "Сдвинута более срочной", "pinned": "Закреплена",
     "started": "Взята в работу", "visited": "Инспектор прибыл на место", "unknown": "Итог выезда не отмечен",
     "no_visit": "Выезда не было, назначена новая дата", "cant": "Инспектор сообщил «не успеваю»",
+    "file_added": "Добавлен файл", "file_removed": "Удалён файл",
     "rescheduled": "Перенесена дата выезда", "visit_cancelled": "Выезд отменён: инспектор отсутствует", "not_solved": "Проблема не решена, назначен повторный выезд",
     "done": "Закрыта инспектором", "points_changed": "Изменён объём работы", "withdrawn": "Отозвана",
     "rejected": "Отклонена", "redirected": "Запрос перенаправлен", "resolved_reply": "Закрыта: ответили «решено»",
@@ -216,7 +225,7 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             out["reply_uk"] = r.get("uk", "none")
             out["reply_mun_name"] = T.REPLY_NAMES[out["reply_mun"]]
             out["reply_uk_name"] = T.REPLY_NAMES[out["reply_uk"]]
-        for k in ("bucket", "pinned", "why", "position"):
+        for k in ("bucket", "pinned", "why", "position", "visit_outcome", "visit_outcome_name", "visit_note"):
             if k in t:
                 out[k] = t[k]
         return out
@@ -288,17 +297,45 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
         return write(run)                          # план запоминает, что стояло в «сегодня», — нужна запись
 
     @app.get("/api/real/tasks/my/calendar")
-    def my_calendar(request: Request, days: int = Query(14, ge=1, le=42)):
-        """Календарь выездов: по дням, первые и повторные отдельно; просроченные даты — в сегодняшнем дне."""
+    def my_calendar(request: Request, days: int = Query(14, ge=1, le=366), month: str = Query("")):
+        """Календарь выездов: по дням, первые и повторные отдельно.
+
+        days — сколько дней показать (сетка месяца считает сама). month=ГГГГ-ММ — показать
+        ровно этот месяц: дни до «сегодня» берут прошлые выезды из истории, дни после — назначенные.
+        Спека 5, пункт 6а."""
         sess = require(request, INSPECTOR)
+        if month:
+            if re.fullmatch(r"\d{4}-\d{2}", month) is None:
+                raise HTTPException(422, "Месяц — в виде ГГГГ-ММ")
+            y, m = int(month[:4]), int(month[5:])
+            if not 1 <= m <= 12 or not 2000 <= y <= 2100:
+                raise HTTPException(422, "Месяц — от 01 до 12, год — от 2000 до 2100")
+            days = (date(y + (m == 12), (m % 12) + 1, 1) - date(y, m, 1)).days
+        else:
+            y = m = None
 
         def run(con, today):
-            cal = T.calendar(con, int(sess["user_id"]), today, days)
+            start = date(y, m, 1) if y else today
+            cal = T.calendar(con, int(sess["user_id"]), start, days, today)
+            off, _ = workdays_data()
             for d in cal:
                 d["first"], d["repeat"] = decorate(con, d["first"], today), decorate(con, d["repeat"], today)
+                day = T.day(d["date"])
+                d["holiday"] = H.name_of(day, off) if day else None
             new = con.execute(text("SELECT COUNT(*) FROM t_tasks WHERE assignee_id = :u AND status = 'assigned'"),
                               {"u": int(sess["user_id"])}).scalar() or 0
-            return J({"today": T.iso(today), "days": cal, "new_without_date": int(new),
+            # занятость дней месяца: в клетке «2 из 3», полный день — отмечен (пункт 8)
+            first = T.day(cal[0]["date"]) if cal else today
+            last = T.day(cal[-1]["date"]) if cal else today
+            busy = T.busy_days(con, int(sess["user_id"]), max(first, today), last) if cal and last >= today else {}
+            for d in cal:
+                # прошлый день: сколько выездов было; сегодня и дальше — сколько назначено из трёх
+                used = int(busy.get(d["date"], 0)) if d["date"] >= T.iso(today) else len(d["first"]) + len(d["repeat"])
+                d["busy"] = used
+                d["limit"] = T.VISITS_PER_DAY
+                d["past"] = d["date"] < T.iso(today)
+                d["full"] = not d["past"] and used >= T.VISITS_PER_DAY
+            return J({"today": T.iso(today), "month": month or None, "days": cal, "new_without_date": int(new),
                       "view": T.calendar_view(con, int(sess["user_id"]))})
         return read(run)
 
@@ -339,9 +376,12 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
 
     @app.post("/api/real/tasks/{task_id}/resolve")
     def resolve(request: Request, task_id: int, solved: bool = Body(...), note: str = Body(""),
-                next_date: str | None = Body(None), effort_mark: str | None = Body(None)):
-        """Итог выезда: решено — заявка закрыта; не решено — нужна дата повторного выезда."""
-        return act(request, lambda con, uid, today: T.resolve(con, task_id, uid, today, solved, note, next_date, effort_mark))
+                next_date: str | None = Body(None), effort_mark: str | None = Body(None),
+                file_ids: list[int] | None = Body(None)):
+        """Итог выезда: решено — заявка закрыта; не решено — нужна дата повторного выезда.
+        file_ids — файлы, прикреплённые к выезду (пункт 11)."""
+        return act(request, lambda con, uid, today: T.resolve(con, task_id, uid, today, solved, note,
+                                                              next_date, effort_mark, file_ids))
 
     @app.post("/api/real/tasks/{task_id}/cant")
     def cant(request: Request, task_id: int, comment: str = Body("", embed=True)):

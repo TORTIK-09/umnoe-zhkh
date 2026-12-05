@@ -106,6 +106,12 @@ SCHEMA = (
         unparsed_id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, subject TEXT, body TEXT,
         source TEXT, resolved INTEGER NOT NULL DEFAULT 0
     )""",
+    """CREATE TABLE IF NOT EXISTS t_files (
+        file_id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL,
+        visit_no INTEGER, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
+        sha256 TEXT NOT NULL, path TEXT NOT NULL, uploaded_by INTEGER, uploaded_at TEXT NOT NULL)
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_tf_task ON t_files(task_id)",
     "CREATE INDEX IF NOT EXISTS ix_tt_status ON t_tasks(status)",
     "CREATE INDEX IF NOT EXISTS ix_tt_assignee ON t_tasks(assignee_id, status)",
     "CREATE INDEX IF NOT EXISTS ix_tt_house ON t_tasks(house_id, group_code)",
@@ -775,9 +781,10 @@ def _close_visit(con, task_id: int, no: int, outcome: str, note: str | None, tod
 
 
 def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: str = "", next_date=None,
-            effort_mark: str | None = None) -> dict:
+            effort_mark: str | None = None, file_ids: list[int] | None = None) -> dict:
     """Итог выезда. Решено — заявка закрыта. Не решено — назначается повторный выезд, и так до решения.
-    Из «Неизвестно» итог отмечается так же, но с обязательным пояснением и пометкой «отмечено позже»."""
+    Из «Неизвестно» итог отмечается так же, но с обязательным пояснением и пометкой «отмечено позже».
+    file_ids — файлы, прикреплённые к этому выезду (пункт 11)."""
     t = _own(con, task_id, user_id, VISITING)
     note = (note or "").strip()
     no = int(t["visit_no"] or 1)
@@ -789,6 +796,10 @@ def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: st
     stamp = f"Отмечено позже, {today.strftime('%d.%m.%Y')}. " if late else ""
     if solved:
         _close_visit(con, task_id, no, "solved", (stamp + note)[:2000], today)
+        if file_ids:
+            con.execute(text(
+                "UPDATE t_files SET visit_no = :n WHERE file_id = :f AND task_id = :t AND visit_no IS NULL"),
+                [{"n": no, "f": fid, "t": task_id} for fid in file_ids])
         return set_status(con, task_id, "done", today, user_id, "manual", done_at=iso(today), result="solved",
                           visited_at=t["visited_at"] or iso(today),
                           result_text=note[:2000], effort_mark=effort_mark or None, cant_comment=None, cant_at=None,
@@ -799,6 +810,10 @@ def resolve(con, task_id: int, user_id: int, today: date, solved: bool, note: st
     _free_day(con, user_id, planned, today, t)
     _close_visit(con, task_id, no, "not_solved", (stamp + note)[:2000], today)
     _visit(con, task_id, no + 1, planned, today)
+    if file_ids:
+        con.execute(text(
+            "UPDATE t_files SET visit_no = :n WHERE file_id = :f AND task_id = :t AND visit_no IS NULL"),
+            [{"n": no, "f": fid, "t": task_id} for fid in file_ids])
     return set_status(con, task_id, "in_work", today, user_id, "manual", kind="not_solved", visit_no=no + 1,
                       visit_planned=iso(planned), visited_at=t["visited_at"] or iso(today), result_text=note[:2000],
                       reason=f"{stamp}не решено: {note[:300]}. Повторный выезд {planned.strftime('%d.%m.%Y')}")
@@ -839,16 +854,42 @@ def visits_of(con, task_id: int) -> list[dict]:
                                          {"t": task_id}).mappings()]
 
 
-def calendar(con, user_id: int, today: date, days: int = 14) -> list[dict]:
-    """Календарь выездов инспектора: по дням, первые выезды и повторные отдельно. Выезд, итог которого
-    не отметили в его день, в календарь не попадает — такая заявка становится «Неизвестно»."""
-    rows = [dict(r) for r in con.execute(text(
-        "SELECT * FROM t_tasks WHERE assignee_id = :u AND status = 'in_work' AND visit_planned IS NOT NULL"), {"u": user_id}).mappings()]
+VISIT_OUTCOMES = {"solved": "решено", "not_solved": "не решено", "unknown": "неизвестно", "missed": "выезда не было"}
+
+
+def calendar(con, user_id: int, start: date, days: int = 14, today: date | None = None) -> list[dict]:
+    """Календарь выездов инспектора с дня start: по дням, первые выезды и повторные отдельно.
+
+    Сегодня и дальше — назначенные выезды. Прошлые дни — выезды из истории (t_visits) с исходом:
+    решено, не решено, неизвестно, выезда не было; у строки прошлого выезда есть visit_outcome.
+    Выезд, итог которого не отметили в его день, остаётся на своей дате как «неизвестно», а не
+    переезжает в сегодня. Отменённые из-за отсутствия выезды в календарь не попадают."""
+    today = today or start
+    end = start + timedelta(days=days - 1)
+    planned = [dict(r) for r in con.execute(text(
+        "SELECT * FROM t_tasks WHERE assignee_id = :u AND status = 'in_work' AND visit_planned >= :a AND visit_planned <= :b"),
+        {"u": user_id, "a": iso(max(start, today)), "b": iso(end)}).mappings()]
+    past: list[dict] = []
+    if start < today:
+        tasks: dict[int, dict] = {}
+        for v in con.execute(text(
+                "SELECT v.task_id, v.no, v.planned_for, v.arrived_at, v.outcome, v.note FROM t_visits v "
+                "JOIN t_tasks t ON t.task_id = v.task_id WHERE t.assignee_id = :u AND v.outcome IN "
+                "('solved', 'not_solved', 'unknown', 'missed') ORDER BY v.visit_id"), {"u": user_id}).mappings():
+            # состоявшийся выезд стоит на дне, когда отмечен итог; несостоявшийся — на дне, на который был назначен
+            when = day(v["arrived_at"] if v["outcome"] in ("solved", "not_solved") and v["arrived_at"] else v["planned_for"])
+            if when is None or not start <= when < today or when > end:
+                continue
+            tid = int(v["task_id"])
+            if tid not in tasks:
+                tasks[tid] = task_row(con, tid)
+            past.append({**tasks[tid], "visit_no": int(v["no"] or 1), "visit_planned": iso(when),
+                         "visit_outcome": v["outcome"], "visit_outcome_name": VISIT_OUTCOMES[v["outcome"]], "visit_note": v["note"]})
     out = []
     for n in range(days):
-        d = today + timedelta(days=n)
-        mine = [r for r in rows if day(r["visit_planned"]) == d]
-        mine.sort(key=lambda r: (r["visit_planned"], -priority(r, today), r["task_id"]))
+        d = start + timedelta(days=n)
+        mine = [r for r in (past if d < today else planned) if day(r["visit_planned"]) == d]
+        mine.sort(key=lambda r: (-priority(r, today), r["task_id"]))
         out.append({"date": iso(d), "workday": is_workday(d),
                     "first": [r for r in mine if int(r["visit_no"] or 1) <= 1],
                     "repeat": [r for r in mine if int(r["visit_no"] or 1) > 1]})
