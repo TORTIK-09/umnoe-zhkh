@@ -379,7 +379,7 @@ export function WorkerPage({ user }: { user: PortalUser }) {
                             <button
                               type="button"
                               className="btn btn-primary btn-small"
-                              disabled={isBusy || reassignId !== null}
+                              disabled={isBusy}
                               onClick={() => openReassign(c)}
                             >
                               {isBusy ? 'Переназначаем…' : 'Назначить сотруднику'}
@@ -389,7 +389,7 @@ export function WorkerPage({ user }: { user: PortalUser }) {
                             <button
                               type="button"
                               className="btn btn-primary btn-small"
-                              disabled={isBusy || reassignId !== null}
+                              disabled={isBusy}
                               onClick={() => openReassign(c)}
                             >
                               {isBusy ? 'Переназначаем…' : 'Назначить другому сотруднику'}
@@ -490,64 +490,60 @@ export function WorkerPage({ user }: { user: PortalUser }) {
           </div>
         )}
       </Card>
-    </div>
-  );
 
-  // Модальное окно переназначения жалобы (только админ и выше)
-  if (reassignId) {
-    const complaint = items.find((c) => c.complaint_id === reassignId);
-    return (
-      <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Переназначение жалобы">
-        <div className="modal">
-          <div className="modal-head">
-            <h2>Переназначение жалобы №{reassignId}</h2>
-            <button type="button" className="btn btn-small" onClick={() => setReassignId(null)}>
-              Закрыть
-            </button>
-          </div>
-          <div className="modal-body">
-            <form onSubmit={(e) => { e.preventDefault(); handleReassignSubmit(); }}>
-              <div className="field">
-                <label>Инспектор <span className="muted">(обязательно)</span></label>
-                <select
-                  value={reassignWorkerId ?? ''}
-                  onChange={(e) => setReassignWorkerId(e.target.value ? Number(e.target.value) : null)}
-                  required
-                >
-                  <option value="">Выберите сотрудника</option>
-                  {inspectors.map((u) => (
-                    <option key={u.user_id} value={u.user_id}>
-                      {u.full_name} ({u.email})
-                    </option>
-                  ))}
-                </select>
-                {complaint?.worker_name && (
-                  <span className="hint">Текущий исполнитель: {complaint?.worker_name}</span>
-                )}
-              </div>
-              <div className="field">
-                <label>Причина переназначения <span className="muted">(необязательно)</span></label>
-                <textarea
-                  rows={3}
-                  value={reassignReason}
-                  onChange={(e) => setReassignReason(e.target.value)}
-                  placeholder="Укажите, почему жалобу передаёте другому сотруднику..."
-                />
-              </div>
-              <div className="form-actions">
-                <button type="button" className="btn btn-small" onClick={() => setReassignId(null)} disabled={reassignBusy}>
-                  Отмена
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={reassignBusy || !reassignWorkerId}>
-                  {reassignBusy ? 'Переназначаем…' : 'Переназначить'}
-                </button>
-              </div>
-            </form>
+      {/* Модальное окно переназначения жалобы (только админ и выше) */}
+      {reassignId && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Переназначение жалобы">
+          <div className="modal">
+            <div className="modal-head">
+              <h2>Переназначение жалобы №{reassignId}</h2>
+              <button type="button" className="btn btn-small" onClick={() => setReassignId(null)}>
+                Закрыть
+              </button>
+            </div>
+            <div className="modal-body">
+              <form onSubmit={(e) => { e.preventDefault(); handleReassignSubmit(); }}>
+                <div className="field">
+                  <label>Инспектор <span className="muted">(обязательно)</span></label>
+                  <select
+                    value={reassignWorkerId ?? ''}
+                    onChange={(e) => setReassignWorkerId(e.target.value ? Number(e.target.value) : null)}
+                    required
+                  >
+                    <option value="">Выберите сотрудника</option>
+                    {inspectors.map((u) => (
+                      <option key={u.user_id} value={u.user_id}>
+                        {u.full_name} ({u.email})
+                      </option>
+                    ))}
+                  </select>
+                  <span className="hint">Текущий исполнитель: {items.find((c) => c.complaint_id === reassignId)?.worker_name}</span>
+                </div>
+                <div className="field">
+                  <label>Причина переназначения <span className="muted">(необязательно)</span></label>
+                  <textarea
+                    rows={3}
+                    value={reassignReason}
+                    onChange={(e) => setReassignReason(e.target.value)}
+                    placeholder="Укажите, почему жалобу передаёте другому сотруднику..."
+                  />
+                </div>
+                <div className="form-actions">
+                  <button type="button" className="btn btn-small" onClick={() => setReassignId(null)} disabled={reassignBusy}>
+                    Отмена
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={reassignBusy || !reassignWorkerId}>
+                    {reassignBusy ? 'Переназначаем…' : 'Переназначить'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
-      </div>
-    );
-  }
+      )}
+
+    </div>
+  );
 }
 
 
