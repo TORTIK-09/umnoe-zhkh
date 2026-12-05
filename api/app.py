@@ -21,6 +21,7 @@ from sqlalchemy.exc import OperationalError
 from domovoy import config, store
 from domovoy.learn import weights as learn
 from domovoy.rank import explain, score
+from domovoy.real.districts import inspector_districts
 from domovoy.scope.level import IN_APARTMENT
 from domovoy.topics import TOPICS, TOPIC_NAMES
 
@@ -329,11 +330,16 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     def get_meta(request: Request):
         own = territories(request)
         all_districts = sorted(houses["district"].unique().tolist())
+        work_districts = []
+        if (inspector_id := getattr(request.state, "inspector_id", None)) is not None:
+            with eng.connect() as con:
+                work_districts = inspector_districts(con, inspector_id)
         return J({
             "city": meta["city"], "date_min": meta["date_min"], "date_max": meta["date_max"],
             "houses": meta["houses"], "appeals": meta["appeals"], "k": meta["k"],
             "districts": [x for x in all_districts if own is None or x in own],
             "territories": sorted(own) if own is not None else [], "all_districts": all_districts,
+            "work_districts": work_districts,
             "uks": uk_list, "topics": store.TOPIC_META,
             "features": [{"code": f, "label": config.FEATURE_LABELS[f]} for f in F],
             "channels": CHANNELS,

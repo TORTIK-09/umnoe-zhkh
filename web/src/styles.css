@@ -4696,10 +4696,6 @@ table.protocols .r {
 }
 
 /* --- территории ------------------------------------------------------------ */
-.territory {
-  color: var(--accent);
-  font-weight: 600;
-}
 .territory-editor {
   margin-top: 0.35rem;
   font-size: 0.88rem;

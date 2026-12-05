@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from fastapi import Body, HTTPException, Query, Request
 from sqlalchemy import text
 
+from domovoy.real import districts as DS
 from domovoy.real import tasks as T
 from domovoy.real.workdays import is_workday
 
@@ -79,7 +80,6 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             from api.portal import _hash_password, _now_iso      # noqa: PLC0415
             have = con.execute(text("SELECT COUNT(*) FROM portal_users WHERE role = 'worker' AND active = 1")).scalar() or 0
             if have < 6:
-                from domovoy.real import districts as DS             # noqa: PLC0415
                 DS.ensure(con)
                 known = [r[0] for r in con.execute(text(
                     "SELECT district FROM houses WHERE district IS NOT NULL GROUP BY district ORDER BY COUNT(*) DESC, district"))]
@@ -236,9 +236,6 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
             put_setting(con, "last_tick", T.iso(today))
 
     # ------------------------------------------------------------- инспектор
-    def my_districts(con, uid: int) -> list[str]:
-        return T_split(con.execute(text("SELECT districts FROM t_inspectors WHERE user_id = :u"), {"u": uid}).scalar() or "")
-
     @app.get("/api/real/tasks/my")
     def my_tasks(request: Request, municipality: str = Query(""), district: str = Query(""),
                  severity: int = Query(0, ge=0, le=5), due: str = Query("")):
@@ -285,7 +282,7 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
                        "scheduled": sum(1 for r in rows if r["bucket"] == "scheduled"),
                        "done_week": int(done[0]), "done_week_points": int(done[1])},
                 "municipalities": all_mun, "districts": all_dis,
-                "my_territories": T_split(sess.get("district") or ""), "my_districts": my_districts(con, uid),
+                "my_territories": T_split(sess.get("district") or ""), "my_districts": DS.inspector_districts(con, uid),
                 "demo": demo,
             })
         return write(run)                          # план запоминает, что стояло в «сегодня», — нужна запись
