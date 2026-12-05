@@ -172,7 +172,7 @@ export function AnswersSummary() {
               ) : (
                 <>
                   <div className="an-table-wrap">
-                    <table className="an-table">
+                    <table className="an-table an-outcomes">
                       <thead>
                         <tr>
                           <th>Исход ответа</th>
@@ -181,13 +181,22 @@ export function AnswersSummary() {
                         </tr>
                       </thead>
                       <tbody>
-                        {ANSWER_OUTCOMES.map((code) => (
-                          <tr key={code}>
-                            <td>{ANSWER_OUTCOME_LABEL[code]}</td>
-                            <td className="an-num">{fmtNum(s.by_outcome?.[code] ?? 0)}</td>
-                            <td className="an-num">{fmtPct(s.total ? (s.by_outcome?.[code] ?? 0) / s.total : 0)}</td>
-                          </tr>
-                        ))}
+                        {ANSWER_OUTCOMES.map((code) => {
+                          const count = s.by_outcome?.[code] ?? 0;
+                          const share = count / s.total;
+                          return (
+                            <tr key={code} data-outcome={code}>
+                              <td>
+                                {ANSWER_OUTCOME_LABEL[code]}
+                                <span className="an-outcome-track" aria-hidden="true">
+                                  <span style={{ inlineSize: `${Math.min(100, Math.max(0, share * 100))}%` }} />
+                                </span>
+                              </td>
+                              <td className="an-num">{fmtNum(count)}</td>
+                              <td className="an-num">{fmtPct(share)}</td>
+                            </tr>
+                          );
+                        })}
                         <tr>
                           <td>
                             <b>Всего обращений</b>

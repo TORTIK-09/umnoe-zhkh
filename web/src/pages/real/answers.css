@@ -335,6 +335,47 @@
   font-variant-numeric: tabular-nums;
 }
 
+.an-outcomes {
+  --an-outcome-done: #4a7768;
+}
+
+:root[data-theme='dark'] .an-outcomes {
+  --an-outcome-done: #8eb6a7;
+}
+
+.an-outcomes .an-num {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.an-outcome-track {
+  display: block;
+  max-inline-size: 34rem;
+  block-size: 4px;
+  margin-block-start: 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--an-soft);
+}
+
+.an-outcome-track > span {
+  display: block;
+  block-size: 100%;
+  background: var(--an-outcome-color, var(--an-muted));
+}
+
+.an-outcomes [data-outcome='done'] {
+  --an-outcome-color: var(--an-outcome-done);
+}
+
+.an-outcomes [data-outcome='promise'] {
+  --an-outcome-color: var(--an-accent);
+}
+
+.an-outcomes [data-outcome='empty'] {
+  --an-outcome-color: var(--an-alert);
+}
+
 .an-sub {
   display: block;
   font-size: 13px;

@@ -1655,48 +1655,6 @@ mark {
 .ramp-ticks span:last-child {
   transform: translateX(-100%);
 }
-.status-counts button {
-  display: grid;
-  grid-template-columns: 0.7rem 6.4rem 1fr 2.6rem;
-  align-items: center;
-  gap: 0.55rem;
-  width: 100%;
-  border: none;
-  background: transparent;
-  padding: 0.28rem 0.4rem;
-  margin: 0 -0.4rem;
-  width: calc(100% + 0.8rem);
-  border-radius: 5px;
-  text-align: left;
-}
-.status-counts button:hover {
-  background: var(--surface-2);
-}
-.status-counts button.on {
-  background: var(--surface-3);
-  font-weight: 600;
-}
-.status-counts i {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 2px;
-}
-.sc-track {
-  height: 0.5rem;
-  background: var(--surface-2);
-  border-radius: 0 3px 3px 0;
-  overflow: hidden;
-}
-.sc-track b {
-  display: block;
-  height: 100%;
-  border-radius: 0 3px 3px 0;
-  min-width: 2px;
-}
-.status-counts .num {
-  text-align: right;
-  font-weight: 600;
-}
 .toplist li {
   display: flex;
   align-items: center;

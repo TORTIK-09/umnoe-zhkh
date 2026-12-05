@@ -1,12 +1,12 @@
-import logo from './assets/logo-zhkh-kaliningrad.svg';
-import mark from './assets/logo-zhkh-mark.svg';
+import logo from './assets/mudry-nadzor-logo.webp';
+import mark from './assets/mudry-nadzor-mark.png';
 import './brand.css';
 
 export function Brand() {
   return (
-    <div className="domovoy-brand" role="img" aria-label="Домовой — ЖКХ Калининградская область">
-      <img className="brand-signature" src={logo} width={1796} height={755} alt="" />
-      <img className="brand-mark" src={mark} width={48} height={48} alt="" />
+    <div className="domovoy-brand" role="img" aria-label="Мудрый надзор">
+      <img className="brand-signature" src={logo} width={640} height={214} alt="" />
+      <img className="brand-mark" src={mark} width={96} height={96} alt="" />
     </div>
   );
 }

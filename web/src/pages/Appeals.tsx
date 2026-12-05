@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesColumn, ChevronDown, FileText, Link2, MapPin, MessageSquare, Tag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesColumn, ChevronDown, CircleAlert, FileText, Link2, MapPin, MessageSquare, Tag } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import type { Appeal, AppealsPage } from '../api';
@@ -20,21 +20,21 @@ function AppealRow({ appeal, onOpen }: { appeal: Appeal; onOpen: () => void }) {
   const needsCheck = !isNum(appeal.house_id) || !isNum(appeal.addr_confidence) || appeal.addr_confidence < ADDR_CONFIDENT
     || !appeal.topics.some((item) => isNum(item.conf) && item.conf >= TOPIC_CONFIDENT);
   return (
-    <li className="appeal-row">
+    <li className="appeal-row" data-needs-check={needsCheck}>
       <div className="appeal-list-main">
         <h2>
           <Link className="appeal-list-link" id={`appeal-link-${appeal.appeal_id}`} to={`/appeals?id=${appeal.appeal_id}`} onClick={onOpen}>
             Обращение № {appeal.appeal_id}<ArrowRight size={16} aria-hidden="true" />
           </Link>
         </h2>
-        {address && <p className="appeal-list-address">{address}</p>}
+        {address && <p className="appeal-list-address"><MapPin size={16} aria-hidden="true" />{address}</p>}
         <p className="appeal-list-excerpt">{appeal.text.trim() || 'Текст обращения отсутствует'}</p>
       </div>
       <div className="appeal-list-meta">
         <time dateTime={appeal.registered_at}>{fmtDateTime(appeal.registered_at)}</time>
         <span>{channelLabel(appeal.channel)}</span>
-        {topic && <span className="appeal-list-topic">{topic.name || topic.topic}</span>}
-        {needsCheck && <span className="appeal-list-review">Требует проверки</span>}
+        {topic && <span className="appeal-list-topic"><Tag size={14} aria-hidden="true" />{topic.name || topic.topic}</span>}
+        {needsCheck && <span className="appeal-list-review"><CircleAlert size={14} aria-hidden="true" />Требует проверки</span>}
       </div>
     </li>
   );
@@ -95,7 +95,7 @@ function AppealDetails({ appeal, refreshing, onCorrected }: { appeal: Appeal; re
         </div>
       )}
       <div className="appeal-detail-grid">
-        <section className="appeal-reading" aria-labelledby="appeal-reading-title">
+        <section className="appeal-reading" data-answer={showAnswer} aria-labelledby="appeal-reading-title">
           <h2 id="appeal-reading-title">{showAnswer ? 'Ответ ведомства' : 'Содержание'}</h2>
           {showAnswer ? (
             <>
@@ -185,7 +185,7 @@ function AppealScreen({ selectedId, onCorrected }: { selectedId: string; onCorre
   return (
     <div className="page page-appeals appeal-detail">
       <header className="work-page-heading appeal-detail-heading">
-        <Link className="appeal-back" to="/appeals"><ArrowLeft size={17} aria-hidden="true" />Обращения</Link>
+        <Link className="appeal-back" to="/appeals"><ArrowLeft size={17} aria-hidden="true" />К списку обращений</Link>
         <h1 ref={heading} tabIndex={-1}>{valid ? `Обращение № ${appealId}` : 'Обращение'}</h1>
         {q.data?.items[0]?.relevant === false && <p className="appeal-reading-source">Не относится к инспекции</p>}
       </header>
@@ -241,7 +241,14 @@ export function Appeals() {
 
   return (
     <div className="page page-appeals">
-      <header className="work-page-heading"><h1>Обращения</h1></header>
+      <header className="work-page-heading appeal-overview">
+        <h1>Все обращения</h1>
+        <div className="appeal-overview-count" role="status">
+          {q.data && !q.loading && !q.error && (
+            <><span>Найдено</span><strong className="num">{fmtNum(total)}</strong></>
+          )}
+        </div>
+      </header>
       <div className="toolbar work-filters">
         <div className="filters">
           <Select label="Канал" all="Все каналы" value={channel} onChange={set(setChannel)} options={channels} />
@@ -251,7 +258,6 @@ export function Appeals() {
             <span>Только требующие проверки</span>
           </label>
         </div>
-        <div className="toolbar-right"><span className="hint">Найдено <b className="num">{fmtNum(total)}</b></span></div>
       </div>
       <Card pad={false}>
         <Async q={q} rows={10} isEmpty={(data) => !data.items.length}

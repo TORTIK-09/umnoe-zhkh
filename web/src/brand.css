@@ -13,3 +13,9 @@
 .domovoy-brand .brand-mark {
   display: none;
 }
+
+:root[data-theme='dark'] .domovoy-brand .brand-signature {
+  border-radius: 8px;
+  background-color: var(--night-accent-hover);
+  padding: 5px 8px;
+}

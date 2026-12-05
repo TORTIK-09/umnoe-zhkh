@@ -2,7 +2,9 @@
 // отдельно), ниже — новые заявки, в конце — выезды, назначенные на другие дни.
 // У каждой заявки одно главное действие: взять в работу → я на месте → решена / не решена.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, MapPin, Search } from 'lucide-react';
+import { CalendarDays, ChevronRight, CircleAlert, ClipboardList, MapPin, Search } from 'lucide-react';
+import owl from '../../assets/mudry-nadzor-mark.png';
+import { fmtNum } from '../../lib';
 import { errorText, tasksApi } from './api';
 import type { MyTasksResponse, Task } from './api';
 import { BigButton, EmptyState, LoadingLine, Notice, SeverityBadge, countDays, countTasks, dayFull, dayNear, dayWords, weekdayWords } from './kit';
@@ -223,6 +225,33 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
 
   return (
     <div className="tk-tab request-journal">
+      <section className="request-overview" aria-labelledby="tk-my-overview">
+        <h2 id="tk-my-overview">Сводка по моим заявкам</h2>
+        <img src={owl} width={96} height={96} alt="" />
+        <dl>
+          <div className="request-overview-today">
+            <dt><CalendarDays size={16} aria-hidden="true" />Выезды сегодня</dt>
+            <dd>{fmtNum(me.visits_today)}</dd>
+          </div>
+          <div>
+            <dt>Новые заявки</dt>
+            <dd>{fmtNum(me.new)}</dd>
+          </div>
+          <div>
+            <dt>Выезды в другие дни</dt>
+            <dd>{fmtNum(me.scheduled)}</dd>
+          </div>
+          <div className="request-overview-done">
+            <dt>Решено за неделю</dt>
+            <dd>{fmtNum(me.done_week)}</dd>
+          </div>
+        </dl>
+        {me.unknown > 0 && (
+          <p className="request-overview-alert">
+            <CircleAlert size={16} aria-hidden="true" />Нет отметки о выезде: <strong>{fmtNum(me.unknown)}</strong>
+          </p>
+        )}
+      </section>
       <div className={`tk-filterbox${filtersOpen ? ' open' : ''}`}>
         <BigButton className="tk-filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
           {filtersOpen ? 'Свернуть фильтры' : filtered ? `Фильтры · ${shown} из ${data.total}` : 'Фильтры'}
@@ -274,8 +303,7 @@ export default function MyTasks({ onChanged }: TaskTabProps) {
       </div>
 
       <div className="request-list-summary">
-        <span role="status">{loading ? 'Обновляем список…' : filtered ? `Показано ${shown} из ${data.total}` : countTasks(data.total)}</span>
-        <span>{me.unknown > 0 && `Нет отметки: ${me.unknown} · `}Сегодня: {me.visits_today} · Новых: {me.new} · На другие дни: {me.scheduled} · Решено за неделю: {me.done_week}</span>
+        <span role="status"><ClipboardList size={16} aria-hidden="true" />{loading ? 'Обновляем список…' : filtered ? `Показано ${shown} из ${data.total}` : countTasks(data.total)}</span>
       </div>
 
       {error && (

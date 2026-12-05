@@ -362,7 +362,6 @@ export function MapPage() {
     }
     return c;
   }, [dayQ.data]);
-  const totalHouses = arr(dayQ.data?.houses).length;
   const addr = useMemo(() => new Map(arr(geoQ.data?.houses).map((h) => [h.house_id, h.address])), [geoQ.data]);
   const top = useMemo(
     () =>
@@ -378,13 +377,25 @@ export function MapPage() {
       <header className="work-page-heading">
         <h1>Карта домов</h1>
       </header>
+      {dayQ.data && (
+        <ul className="map-risk-overview" aria-label="Дома по статусу риска">
+          {STATUSES.map((status) => (
+            <li key={status} style={{ '--map-status-color': STATUS_COLOR[theme][status] } as CSSProperties}>
+              <button type="button" onClick={() => setOnly(only === status ? null : status)} aria-pressed={only === status}>
+                <strong className="num">{fmtNum(counts[status])}</strong>
+                <span>{status === 'системная' ? 'Системная проблема' : status}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <Card className="map-card" pad={false}>
         <Async q={geoQ} rows={10} isEmpty={(g) => arr(g.houses).length === 0} emptyTitle="Схема города пуста" emptyText="Сервер не вернул ни одного дома.">
           {(geo) => <MapCanvas geo={geo} day={dayMap} networks={networks} only={only} focusNet={focusNet} setFocusNet={setFocusNet} />}
         </Async>
       </Card>
       <aside className="map-side">
-        <Card title="Риск домов">
+        <Card title="Шкала риска">
           <div className="ramp">
             <div className="ramp-bar" style={{ background: `linear-gradient(90deg, ${[0, 14, 32, 57, 84, 100].map((v) => `${riskColor(v, theme)} ${v}%`).join(', ')})` }} />
             <div className="ramp-ticks num">
@@ -395,24 +406,6 @@ export function MapPage() {
               <span style={{ left: '100%' }}>100</span>
             </div>
           </div>
-          <Async q={dayQ} compact rows={4}>
-            {() => (
-              <ul className="status-counts">
-                {STATUSES.map((s) => (
-                  <li key={s}>
-                    <button className={only === s ? 'on' : ''} onClick={() => setOnly(only === s ? null : s)} aria-pressed={only === s}>
-                      <i style={{ background: STATUS_COLOR[theme][s] }} />
-                      <span>{s}</span>
-                      <span className="sc-track">
-                        <b style={{ width: `${totalHouses ? (counts[s] / totalHouses) * 100 : 0}%`, background: STATUS_COLOR[theme][s] }} />
-                      </span>
-                      <span className="num">{fmtNum(counts[s])}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Async>
         </Card>
 
         <Card title="Сетевые аварии" pad={false}>
@@ -424,7 +417,7 @@ export function MapPage() {
                   const id = String(n.net_id);
                   return (
                     <li key={id} className={focusNet === id ? 'on' : ''}>
-                      <button onClick={() => setFocusNet(focusNet === id ? null : id)} title="Показать на карте">
+                      <button type="button" onClick={() => setFocusNet(focusNet === id ? null : id)} aria-pressed={focusNet === id} title="Показать на карте">
                         <div className="net-head">
                           <b>{n.topic_name || n.topic || 'Авария'}</b>
                           <span className="net-kind">

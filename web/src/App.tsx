@@ -34,7 +34,7 @@ const OVERSIGHT_NAV = [
   { to: '/tasks', label: 'Заявки' },
   { to: '/', label: 'Приоритеты' },
   { to: '/map', label: 'Карта' },
-  { to: '/appeals', label: 'Обращения' },
+  { to: '/appeals', label: 'Все обращения' },
   { to: '/topics', label: 'Новые темы' },
   { to: '/proof', label: 'Качество расчёта' },
   { to: '/answers', label: 'Контроль ответов' },
@@ -333,7 +333,7 @@ export function App() {
     return (
       <div className="boot">
         <Brand />
-        <div className="boot-text">Открываем «Домовой»…</div>
+        <div className="boot-text">Открываем приложение…</div>
       </div>
     );
   }
