@@ -866,6 +866,10 @@ def create_app(data_dir: str | Path | None = None, city_key: str | None = None) 
     from api.real_tasks import register_tasks
     register_tasks(app, eng, write_lock, J, meta, d_max)
 
+    # спека 5, пункт 8б: история заявок и решений внутри дома
+    from api.real_houses import register as register_houses
+    register_houses(app, eng, write_lock, J, meta, d_max)
+
     from api.real_answers import register_answers
     register_answers(app, eng, write_lock, J, meta, d_max)
 

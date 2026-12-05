@@ -541,44 +541,6 @@ def register_tasks(app, eng, write_lock, J, meta: dict, d_max: date) -> None:
     for part in (real_letters, real_redirect, real_load, real_districts, real_intake, real_import, real_accidents, real_checks, real_assistant):
         part.register(app, ctx)
 
-    # ------------------------------------------------------------- история дома (спека 5, пункт 8б; нужна приложению)
-    @app.get("/api/real/houses/{house_id}/tasks")
-    def house_tasks(request: Request, house_id: int, limit: int = Query(50, ge=1, le=200)):
-        """Заявки и их исходы по одному дому — чтобы инспектор перед выездом видел, что здесь уже было.
-
-        Видит любой сотрудник: история дома не чужая тайна, а чужие заявки открыть из неё всё равно нельзя."""
-        require(request, STAFF)
-
-        def run(con, today):
-            house = con.execute(text("SELECT address FROM houses WHERE house_id = :h"), {"h": house_id}).first()
-            if not house:
-                raise HTTPException(404, "Такого дома нет")
-            rows = [dict(r) for r in con.execute(text(
-                "SELECT * FROM t_tasks WHERE house_id = :h ORDER BY created_at DESC, task_id DESC LIMIT :n"),
-                {"h": house_id, "n": limit}).mappings()]
-            who = {int(r[0]): r[1] for r in con.execute(text("SELECT user_id, full_name FROM portal_users"))}
-            visits: dict[int, list[dict]] = {}
-            if rows:
-                marks = ", ".join(str(int(r["task_id"])) for r in rows)
-                for v in con.execute(text(
-                        f"SELECT task_id, no, planned_for, arrived_at, outcome, note FROM t_visits WHERE task_id IN ({marks}) "
-                        f"ORDER BY task_id, no")).mappings():
-                    visits.setdefault(int(v["task_id"]), []).append({
-                        "no": v["no"], "planned_for": v["planned_for"], "arrived_at": v["arrived_at"], "outcome": v["outcome"],
-                        "outcome_name": {**T.VISIT_OUTCOMES, "cancelled": "отменён"}.get(v["outcome"] or ""), "note": v["note"]})
-            items = []
-            for t, shown in zip(rows, decorate(con, rows, today)):
-                items.append({
-                    "task_id": shown["task_id"], "created_at": shown["created_at"], "group_name": shown["group_name"],
-                    "severity": shown["severity"], "severity_name": shown["severity_name"], "status": shown["status"],
-                    "status_name": shown["status_name"], "open": t["status"] in ("review",) + T.OPEN, "excerpt": shown["excerpt"],
-                    "closed_at": t.get("done_at") or t.get("closed_at"), "result_text": t.get("result_text"),
-                    "close_reason": t.get("close_reason"), "assignee": who.get(int(t["assignee_id"])) if t.get("assignee_id") else None,
-                    "visits": visits.get(int(t["task_id"]), [])})
-            return J({"house_id": house_id, "address": house[0], "total": len(items),
-                      "open": sum(1 for i in items if i["open"]), "items": items})
-        return read(run)
-
     # карточка — последней: её адрес «/{номер}» иначе перехватит адреса частей 2–4
     @app.get("/api/real/tasks/{task_id}")
     def card(request: Request, task_id: int):

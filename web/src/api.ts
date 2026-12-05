@@ -389,6 +389,56 @@ export interface Ok {
 }
 
 // ---------------------------------------------------------------------------
+// Спека 5, пункт 8б: история заявок и решений внутри дома
+
+export type TaskOutcome = 'resolved' | 'not_resolved' | 'unknown' | 'in_work';
+
+export interface HouseTaskVisit {
+  no: number;
+  planned_for: string | null;
+  arrived_at: string | null;
+  outcome: string | null;
+  note: string | null;
+}
+
+export interface HouseTaskFile {
+  file_id: number;
+  name: string;
+  mime: string;
+  size: number;
+  uploaded_at: string;
+}
+
+export interface HouseTaskItem {
+  task_id: number;
+  date: string | null;
+  theme: string;
+  severity: number;
+  severity_name: string;
+  repeat_appeal: boolean;
+  repeat_visit: boolean;
+  solved_by: string | null;
+  days_spent: number | null;
+  outcome: TaskOutcome;
+  outcome_name: string;
+  status: string;
+  result: string | null;
+  result_text: string | null;
+  close_reason: string | null;
+  visits: HouseTaskVisit[];
+  files: HouseTaskFile[];
+}
+
+export interface HouseTasks {
+  house: { house_id: number; address: string | null; district: string | null };
+  today: string;
+  total: number;
+  counts: { resolved: number; not_resolved: number; unknown: number; in_work: number };
+  avg_days: number | null;
+  items: HouseTaskItem[];
+}
+
+// ---------------------------------------------------------------------------
 // Спека 2: контроль ответов ведомств
 
 export type CaseKind = 'broken_promise' | 'open_promise' | 'returned' | 'ping_pong' | 'ignored';
@@ -888,6 +938,8 @@ export const api = {
     request<HouseCard>('GET', `/houses/${encodeURIComponent(String(id))}`, { date, mode }),
   houseAppeals: (id: number | string, date: string, topic?: string, limit = 100) =>
     request<Appeal[]>('GET', `/houses/${encodeURIComponent(String(id))}/appeals`, { date, topic, limit }),
+  houseTasks: (id: number | string) =>
+    request<HouseTasks>('GET', `/real/houses/${encodeURIComponent(String(id))}/tasks`),
   appeals: (q: AppealsQuery) =>
     request<AppealsPage>('GET', '/appeals', { ...q, uncertain: q.uncertain ? true : undefined }),
   correctAppeal: (id: number, topic: string) =>
@@ -989,6 +1041,8 @@ export const api = {
     request<PortalComplaint>('POST', `/worker/complaints/${complaintId}/resolve`, undefined, {
       resolution_note: resolutionNote,
     }),
+  workerReassignComplaint: (complaintId: number, body: { worker_id: number; reason?: string }) =>
+    request<PortalComplaint>('POST', `/worker/complaints/${complaintId}/reassign`, undefined, body),
   adminUsers: (role = '') => request<{ items: PortalUser[] }>('GET', '/admin/users', { role }),
   adminCreateUser: (body: {
     email: string;

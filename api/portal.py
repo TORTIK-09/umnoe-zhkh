@@ -92,6 +92,7 @@ PORTAL_SCHEMA = (
         worker_id INTEGER,
         worker_name TEXT,
         resolution_note TEXT,
+        reassign_reason TEXT,
         incident_id INTEGER,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -367,6 +368,10 @@ def register_portal(
             con.execute(text("ALTER TABLE portal_users ADD COLUMN notify_email INTEGER NOT NULL DEFAULT 1"))
         if "menu_layout" not in existing_cols:      # вид меню: top — сверху, side — слева; выбор за учётной записью
             con.execute(text("ALTER TABLE portal_users ADD COLUMN menu_layout TEXT"))
+
+        existing_pc_cols = {r[1] for r in con.execute(text("PRAGMA table_info(portal_complaints)")).all()}
+        if "reassign_reason" not in existing_pc_cols:
+            con.execute(text("ALTER TABLE portal_complaints ADD COLUMN reassign_reason TEXT"))
 
         # Настройки почты по умолчанию
         defaults = {
@@ -1820,6 +1825,64 @@ def register_portal(
 
         updated = q_one("SELECT * FROM portal_complaints WHERE complaint_id = :c", c=complaint_id) or {}
         updated["status_label"] = STATUS_LABELS.get("resolved", "Исправлена")
+        updated["email_notification"] = mail
+        return J_fn(updated)
+
+    @router.post("/api/worker/complaints/{complaint_id}/reassign")
+    def worker_reassign_complaint(
+        req: Request,
+        complaint_id: int,
+        worker_id: int = Body(..., embed=True),
+        reason: str = Body("", embed=True),
+    ):
+        """Админ/администратор переназначает жалобу другому работнику ЖКХ."""
+        sess = require_user(req, allowed_roles=("admin", "administrator"))
+        comp = q_one("SELECT * FROM portal_complaints WHERE complaint_id = :c", c=complaint_id)
+        if not comp:
+            raise HTTPException(404, "Жалоба не найдена")
+        if comp["status"] == "resolved":
+            raise HTTPException(409, "Жалоба уже закрыта, переназначать нечего")
+        target = q_one("SELECT * FROM portal_users WHERE user_id = :u AND active = 1 AND role != 'user'", u=worker_id)
+        if not target:
+            raise HTTPException(422, "Выберите действующего сотрудника (работника ЖКХ или администратора)")
+        if int(target["user_id"]) == int(comp.get("worker_id") or 0):
+            raise HTTPException(422, "Этот сотрудник уже ведёт эту жалобу")
+
+        now = _now_iso()
+        prev_name = str(comp.get("worker_name") or "не назначен")
+        t_name = str(target["full_name"])
+        ex_sql(
+            "UPDATE portal_complaints SET worker_id = :wid, worker_name = :wname, updated_at = :u, "
+            "reassign_reason = :r WHERE complaint_id = :cid",
+            wid=int(target["user_id"]),
+            wname=t_name,
+            u=now,
+            r=(reason or "").strip()[:2000],
+            cid=complaint_id,
+        )
+        mail = send_portal_email(
+            to_email=str(comp["user_email"]),
+            subject=f"Жалоба №{complaint_id} передана другому сотруднику ЖКХ",
+            greeting=f"Здравствуйте, {comp['user_name']}!",
+            paragraphs=[
+                f"Ваша жалоба №{complaint_id} передана другому сотруднику ЖКХ.",
+                f"Ранее за ней закреплён: {prev_name}. Новый исполнитель: {t_name}.",
+            ],
+            details=[
+                ("Номер жалобы", f"№ {complaint_id} (обращение #{comp['appeal_id']})"),
+                ("Адрес", str(comp.get("address") or comp.get("raw_address") or "—")),
+                ("Тема", str(comp.get("topic_name") or comp.get("topic") or "—")),
+                ("Был исполнитель", prev_name),
+                ("Новый исполнитель", t_name),
+                ("Причина переназначения", reason or "не указана"),
+            ],
+            kind="complaint_reassigned",
+            user_id=comp.get("user_id"),
+            complaint_id=complaint_id,
+            appeal_id=int(comp["appeal_id"]),
+        )
+        updated = q_one("SELECT * FROM portal_complaints WHERE complaint_id = :c", c=complaint_id) or {}
+        updated["status_label"] = STATUS_LABELS.get(updated.get("status", "in_progress"), updated.get("status", "in_progress"))
         updated["email_notification"] = mail
         return J_fn(updated)
 

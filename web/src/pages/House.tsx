@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { api } from '../api';
-import type { Appeal, HouseCard, Incident, InspectionResult } from '../api';
+import type { Appeal, HouseCard, HouseTasks, Incident, InspectionResult } from '../api';
 import { ContributionBars, TimeChart } from '../charts';
 import type { Marker } from '../charts';
 import {
@@ -399,6 +399,62 @@ function Protocols({ card }: { card: HouseCard }) {
 
 const APPEALS_PAGE_SIZE = 5;
 
+// --- история заявок и решений внутри дома (спека 5, пункт 8б) ---
+
+const OUTCOME_CLASS: Record<string, string> = {
+  resolved: 'task-ok',
+  not_resolved: 'task-bad',
+  unknown: 'task-unknown',
+  in_work: 'task-open',
+};
+
+function HouseTasks({ id }: { id: string }) {
+  const q = useApi<HouseTasks>(() => api.houseTasks(id), [id], `housetasks:${id}`);
+  return (
+    <Async q={q} isEmpty={(d) => d.total === 0} emptyTitle={'Истории заявок нет'} emptyText={'По этому дому ещё не было заявок.'}>
+      {({ counts, avg_days, total, items }) => (
+        <Card title="История заявок" aside={
+          <div className="task-summary">
+            <div><strong>{total}</strong> заявок за год</div>
+            <div><span className="task-ok">{counts.resolved} решено</span></div>
+            <div><span className="task-bad">{counts.not_resolved} не решено</span></div>
+            <div><span className="task-unknown">{counts.unknown} неизвестно</span></div>
+            <div><span className="task-open">{counts.in_work} в работе</span></div>
+            {avg_days != null && <div>Средний срок {avg_days} дн.</div>}
+          </div>
+        }>
+          <div className="tasks-scroll">
+          <table className="table tasks">
+            <thead>
+              <tr>
+                <th>Дата</th>
+                <th>Тема</th>
+                <th className="r">Серьёзность</th>
+                <th className="r">Дней</th>
+                <th>Кто решал</th>
+                <th>Исход</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((it) => (
+                <tr key={it.task_id} className={`task-row ${OUTCOME_CLASS[it.outcome]}`}>
+                  <td className="num"><time dateTime={it.date ?? ''}>{it.date ? fmtDate(it.date) : '—'}</time></td>
+                  <td>{it.theme}</td>
+                  <td className="num r"><span className={`sev sev-${it.severity}`}>{it.severity}</span></td>
+                  <td className="num r">{it.days_spent != null ? it.days_spent : '—'}</td>
+                  <td>{it.solved_by ?? '—'}</td>
+                  <td><span className={`chip chip-outcome ${OUTCOME_CLASS[it.outcome] ?? ''}`}>{it.outcome_name}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
+        </Card>
+      )}
+    </Async>
+  );
+}
+
 function HouseAppeals({ id, date, topics }: { id: string; date: string; topics: { value: string; label: string }[] }) {
   const [topic, setTopic] = useState('');
   const [limit, setLimit] = useState(APPEALS_PAGE_SIZE);
@@ -721,6 +777,7 @@ function HouseView({ card, id, date, reload }: { card: HouseCard; id: string; da
             <Protocols card={card} />
           </HouseDetails>
         )}
+        <HouseTasks id={id} />
       </div>
     </div>
   );
