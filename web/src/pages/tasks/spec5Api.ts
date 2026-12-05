@@ -145,7 +145,33 @@ export interface AccidentAnswer {
   skipped: number;
 }
 
+// --- история заявок дома (спека 5, пункт 8б) -------------------------------------
+export interface HouseTask {
+  task_id: number;
+  created_at: string;
+  group_name: string;
+  severity: number;
+  severity_name: string;
+  status_name: string;
+  open: boolean;
+  excerpt: string;
+  closed_at: string | null;
+  result_text: string | null;
+  close_reason: string | null;
+  assignee: string | null;
+  visits: { no: number; planned_for: string | null; arrived_at: string | null; outcome: string | null; outcome_name: string | null; note: string | null }[];
+}
+export interface HouseHistory {
+  house_id: number;
+  address: string;
+  total: number;
+  open: number;
+  items: HouseTask[];
+}
+
 export const spec5Api = {
+  houseTasks: (houseId: number) => call<HouseHistory>('GET', `/real/houses/${houseId}/tasks`),
+
   template: (taskId: number, to: TemplateTo) => call<LetterTemplate>('GET', `/real/tasks/${taskId}/letter-template`, { to }),
 
   importPreview: (name: string, content_b64: string, mapping?: ImportMapping) =>

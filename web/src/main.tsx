@@ -39,6 +39,16 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload();
 });
 
+// Установка на телефон (спека 6, быстрый путь): служебный сценарий даёт значок на экране, запуск без адресной
+// строки и экран «Нет связи». Данные он не кэширует. Работает только по HTTPS или на localhost.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      /* без него сайт работает как обычно */
+    });
+  });
+}
+
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(

@@ -158,6 +158,9 @@ def _testing() -> bool:
     return os.environ.get("DOMOVOY_TESTING") == "1"
 
 
+MOBILE_SESSION_DAYS = 30
+
+
 class RateLimiter:
     """Счётчик попыток в памяти процесса: не больше `limit` событий за `window` секунд на ключ."""
 
@@ -1009,13 +1012,13 @@ def register_portal(
         return created
 
     # --- Авторизация и защита от пересылки ссылок ---
-    def create_session(user_id: int, req: Request) -> tuple[str, str]:
+    def create_session(user_id: int, req: Request, days: int = 3) -> tuple[str, str]:
         raw_token = secrets.token_urlsafe(32)
         view_key = secrets.token_urlsafe(18)
         th = _sha256(raw_token)
         uah = _ua_hash(req)
         now = datetime.now()
-        exp = (now + timedelta(days=3)).isoformat(timespec="seconds")
+        exp = (now + timedelta(days=days)).isoformat(timespec="seconds")
         ex_sql(
             "INSERT INTO portal_sessions (token_hash, user_id, view_key, user_agent_hash, created_at, expires_at) "
             "VALUES (:th, :uid, :vk, :uah, :c, :e)",
@@ -1170,7 +1173,8 @@ def register_portal(
             # /api/real/tasks — заявки инспектора: роли проверяет каждый маршрут сам (api/real_tasks.py)
             if path in ("/api/meta", "/api/profile", "/api/profile/password", "/api/profile/menu") or path.startswith(
                     ("/api/portal/", "/api/worker/", "/api/admin/", "/api/real/tasks", "/api/real/inspectors", "/api/real/files",
-                     "/api/real/import", "/api/real/accidents", "/api/real/checks", "/api/real/assistant")):
+                     "/api/real/import", "/api/real/accidents", "/api/real/checks", "/api/real/assistant",
+                     "/api/real/houses")):
                 await self.asgi_app(scope, receive, send)
                 return
 
@@ -1424,6 +1428,7 @@ def register_portal(
         resp: Response,
         email: str = Body(...),
         password: str = Body(...),
+        client: str = Body(""),
     ):
         email_clean = (email or "").strip().lower()
         fail_key = f"login:{_client_ip(req)}:{email_clean}"
@@ -1442,11 +1447,16 @@ def register_portal(
                 else "Учётная запись заблокирована администратором"
             )
             raise HTTPException(403, msg)
-        token, view_key = create_session(int(user_row["user_id"]), req)
-        set_session_cookie(req, resp, token)
+        # Мобильное приложение (спека 6) хранит ключ входа в защищённом хранилище телефона и работает по одному
+        # заголовку Authorization: Bearer — ему ключ выдаётся на 30 дней, а не на три, как вкладке браузера.
+        mobile = client.strip().lower() == "mobile"
+        token, view_key = create_session(int(user_row["user_id"]), req, days=MOBILE_SESSION_DAYS if mobile else 3)
+        if not mobile:
+            set_session_cookie(req, resp, token)
         return J_fn({
             "token": token,
             "user": _public_user(user_row, view_key=view_key),
+            **({"expires_in_days": MOBILE_SESSION_DAYS} if mobile else {}),
         })
 
     @router.post("/api/auth/forgot-password")

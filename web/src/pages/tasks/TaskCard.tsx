@@ -7,6 +7,7 @@ import { tasksApi } from './api';
 import type { Task, TaskCard, TaskVisit } from './api';
 import { BigButton, DaysLeft, Dialog, LoadingLine, Mark, Notice, PointsBadge, SeverityBadge, countDays, dayWords, weekdayWords } from './kit';
 import { LetterTemplateBlock } from './LetterTemplate';
+import { HouseHistoryBlock } from './HouseHistory';
 import './request-journal.css';
 
 /** Пометки заявки словами — одинаковые в списке и в карточке. */
@@ -235,6 +236,14 @@ export function TaskCardDialog({ taskId, title, onClose, actions, templates }: {
                   Шаблон сообщения <ChevronDown size={20} aria-hidden="true" />
                 </summary>
                 <LetterTemplateBlock taskId={task.task_id} />
+              </details>
+            )}
+            {task.house_id !== null && (
+              <details className="request-sheet-details">
+                <summary tabIndex={0}>
+                  История заявок дома <ChevronDown size={20} aria-hidden="true" />
+                </summary>
+                <HouseHistoryBlock houseId={task.house_id} currentId={task.task_id} />
               </details>
             )}
             <details className="request-sheet-details" open={!taskActions}>

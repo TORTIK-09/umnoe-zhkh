@@ -1,0 +1,23 @@
+{
+  "name": "Домовой — заявки и выезды",
+  "short_name": "Домовой",
+  "description": "Заявки инспектора, календарь выездов и помощник. Работает с сервером «Домового»: своей базы у приложения нет.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f3ee",
+  "theme_color": "#855820",
+  "categories": ["productivity", "government"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Мои заявки", "url": "./#/tasks/my", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Календарь выездов", "url": "./#/tasks/calendar", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
